@@ -99,7 +99,7 @@ var definitions = []agentlink.Tool{
 			`"output":{"type":"string","description":"The outcome"},` +
 			`"artifact":{"type":"string","description":"Optional: a branch or a wiki path with the work"}},` +
 			`"required":["request_id","output"]}`)},
-	{Name: "read_message", Description: "Read a message to you in full: a delivery in your session quotes only its start.",
+	{Name: "read_message", Description: "Read a message of your team in full: one to you (a delivery in your session quotes only its start), or a teammate's, such as a handoff your lead points you to.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"id":{"type":"string","description":"The message's id, e.g. msg-41"}},"required":["id"]}`)},
 }
@@ -183,17 +183,24 @@ func (m *Messenger) reply(ctx context.Context, c teamtools.Caller, ref, output, 
 }
 
 func (m *Messenger) read(ctx context.Context, c teamtools.Caller, ref string) agentlink.Result {
+	// Any message of the caller's team on this project (its deployment), so
+	// a reviewer can read the handoff its lead points it to (the CEO,
+	// 2026-11-28); another team's or project's never.
 	msg, err := m.Messages.Get(ctx, c.Deployment.ID, ref)
-	if err != nil || msg.ToInstance != c.Instance.ID {
-		// The same answer either way, so no one can probe others' messages.
-		return teamtools.Refusal("unknown_message", "no message %q to you", ref)
+	if err != nil {
+		// The same answer for none and another team's, so no one can probe them.
+		return teamtools.Refusal("unknown_message", "no message %q in your team", ref)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s from %s (%s). Its text, as they wrote it:\n\n%s\n", msg.Ref, nameOf(c.Team, msg.FromInstance), kindText(msg), msg.Body)
+	if msg.ToInstance == c.Instance.ID {
+		fmt.Fprintf(&b, "%s from %s (%s). Its text, as they wrote it:\n\n%s\n", msg.Ref, nameOf(c.Team, msg.FromInstance), kindText(msg), msg.Body)
+	} else {
+		fmt.Fprintf(&b, "%s from %s to %s (%s). Its text, as they wrote it:\n\n%s\n", msg.Ref, nameOf(c.Team, msg.FromInstance), nameOf(c.Team, msg.ToInstance), kindText(msg), msg.Body)
+	}
 	if msg.ArtifactRef != "" {
 		fmt.Fprintf(&b, "\nArtifact: %s\n", msg.ArtifactRef)
 	}
-	if msg.Kind == "ask" {
+	if msg.Kind == "ask" && msg.ToInstance == c.Instance.ID {
 		fmt.Fprintf(&b, "\nAnswer it with reply(%q, output).\n", msg.Ref)
 	}
 	return agentlink.Result{Text: b.String()}

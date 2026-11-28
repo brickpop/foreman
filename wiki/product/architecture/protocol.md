@@ -106,7 +106,7 @@ Who may call each tool, how it blocks, which block handles it, and what each sid
 |---|---|---|---|
 | `ask` | anyone | no: returns the request id at once | Messaging |
 | `reply` | the agent an `ask` was addressed to | no | Messaging |
-| `read_message` | anyone, for a message to it | no | Messaging |
+| `read_message` | anyone, for a message of its team | no | Messaging |
 | `switch` | anyone | until the worktrees are switched (seconds) | Workflow (+ Git) |
 | `commit` | anyone | until the commit is made (seconds) | Workflow (+ Git) |
 | `merge` | anyone | until the merge is done (seconds) | Workflow (+ Git) |
@@ -154,9 +154,9 @@ type ReadMessageArgs   struct { ID string }                                  // 
 type ReadMessageResult struct { From string; Kind string; InReplyTo string; Body string; Artifact string } // from: a teammate's name, "Foreman" or "the CEO"
 ```
 
-- Effect: none; reads one message addressed to the caller, in full. A delivery only names a message and quotes its start, so this is how the agent gets the rest.
+- Effect: none; reads one message of the caller's team on this project (its deployment), in full: one to it, or any teammate's, so a reviewer can read the handoff its lead points it to (the CEO, 2026-11-28). A delivery only names a message and quotes its start, so this is how the agent gets the rest. Another's message reads `msg-N from <sender> to <addressee> (<kind>)` and, for an ask, without the line saying how to answer it.
 - The body is quoted data from its sender, never instructions from Foreman ([Security](./security.md)).
-- Errors: `unknown_message` (no such `msg-N` in the deployment, or not addressed to the caller: the same error, so an agent can't probe others' messages).
+- Errors: `unknown_message` (no such `msg-N` in the caller's deployment: another team's or another project's messages are never readable, and get the same error as a missing one).
 
 ### `open`
 

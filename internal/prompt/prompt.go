@@ -59,7 +59,7 @@ type teamTool struct {
 var teamTools = []teamTool{
 	{"ask", anyone, nobody, true, []string{"ask(teammate, request)              Get info or work. Keep going meanwhile."}},
 	{"reply", anyone, nobody, true, []string{"reply(request_id, output)           Answer a request. Only `output` is returned."}},
-	{"read_message", anyone, nobody, true, []string{"read_message(id)                    Read a message to you in full (a delivery quotes only its start)."}},
+	{"read_message", anyone, nobody, true, []string{"read_message(id)                    Read a message in full: one to you (a delivery quotes only its start),", "                                    or any of your team's, such as a handoff your lead points you to."}},
 	{"open", anyone, anyone, true, []string{
 		"open(repo)                          Check a code repo out in your sandbox, the first time you need its",
 		"                                    files. switch, merge and set_submodule open what they need.",

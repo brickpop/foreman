@@ -31,11 +31,20 @@ var atlas = home.Team{ID: "atlas", Config: home.TeamConfig{
 
 type config struct{}
 
+// beacon is another team, with its own rhea.
+var beacon = home.Team{ID: "beacon", Config: home.TeamConfig{
+	Team: "beacon", Name: "Beacon", Lead: "rhea", Order: []string{"rhea"},
+	Agents: map[string]home.Soul{"rhea": {Name: "Rhea", Role: "team_lead"}},
+}}
+
 func (config) Team(id string) (home.Team, error) {
-	if id != "atlas" {
-		return home.Team{}, home.ErrNotFound
+	switch id {
+	case "atlas":
+		return atlas, nil
+	case "beacon":
+		return beacon, nil
 	}
-	return atlas, nil
+	return home.Team{}, home.ErrNotFound
 }
 
 // Project: every project has a code repo, so every tool is offered.
@@ -258,7 +267,6 @@ func TestRefusals(t *testing.T) {
 		{"mara@ledger", "reply", map[string]string{"request_id": "msg-1", "output": "thanks"}, "not_addressee: msg-1 is your own ask to Tove; a reply comes from them and ends it."},
 		{"tove@ledger", "reply", map[string]string{"request_id": "msg-1", "output": "x", "artifact": "../../etc"}, "bad_artifact:"},
 		{"tove@ledger", "reply", map[string]string{"request_id": "msg-1", "output": ""}, "empty:"},
-		{"ivo@ledger", "read_message", map[string]string{"id": "msg-1"}, "unknown_message:"},
 		{"ivo@ledger", "read_message", map[string]string{"id": "msg-99"}, "unknown_message:"},
 		{"nobody@ledger", "ask", map[string]string{"teammate": "tove", "request": "x"}, "unknown_caller:"},
 	} {
@@ -383,5 +391,45 @@ func TestTheCEOsAnswerNamesItsRequest(t *testing.T) {
 	want := `Message msg-3 from the CEO (answer to req-7): On your approval: Approve Read it with read_message("msg-3"), then go on with what you asked it for.`
 	if got != want {
 		t.Errorf("%q", got)
+	}
+}
+
+// Any agent of the team reads any of its messages, not only its addressee
+// (a handoff the lead points a reviewer to): another team's, on the same
+// project or another, stays unreadable.
+func TestTheTeamReadsItsMessages(t *testing.T) {
+	f := newFixture(t)
+	f.call("mara@ledger", "ask", map[string]string{"teammate": "tove", "request": "build cal"})
+	f.call("tove@ledger", "reply", map[string]string{"request_id": "msg-1", "output": "built, tests pass", "artifact": "wt/tove/cal"})
+	read := f.call("ivo@ledger", "read_message", map[string]string{"id": "msg-2"})
+	if read.Error || !strings.Contains(read.Text, "msg-2 from Tove to Mara (reply to msg-1)") || !strings.Contains(read.Text, "built, tests pass") ||
+		!strings.Contains(read.Text, "Artifact: wt/tove/cal") {
+		t.Errorf("a teammate's reply: %+v", read)
+	}
+	ask := f.call("ivo@ledger", "read_message", map[string]string{"id": "msg-1"})
+	if ask.Error || !strings.Contains(ask.Text, "msg-1 from Mara to Tove (ask)") || strings.Contains(ask.Text, "Answer it with reply") {
+		t.Errorf("a teammate's ask, not for ivo to answer: %+v", ask)
+	}
+
+	// Another team on the same project (deployed after atlas stopped: one
+	// team per project), and the same team on another project.
+	if err := f.db.Deployments().Stop(ctx, "atlas@ledger", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []struct{ deployment, instance string }{{"beacon@ledger", "rhea@ledger"}, {"atlas@relay", "tove@relay"}} {
+		team, project, _ := strings.Cut(other.deployment, "@")
+		if _, err := f.db.Deployments().Deploy(ctx, team, project); err != nil {
+			t.Fatal(err)
+		}
+		agent, _, _ := strings.Cut(other.instance, "@")
+		if err := f.db.Instances().Put(ctx, store.Instance{ID: other.instance, DeploymentID: other.deployment, AgentID: agent, Status: "running", SandboxPath: "/s", Harness: "claude-code"}); err != nil {
+			t.Fatal(err)
+		}
+		for _, ref := range []string{"msg-1", "msg-2"} {
+			res := f.call(other.instance, "read_message", map[string]string{"id": ref})
+			if !res.Error || !strings.HasPrefix(res.Text, "unknown_message:") || strings.Contains(res.Text, "build cal") || strings.Contains(res.Text, "built") {
+				t.Errorf("%s reading %s: %+v", other.instance, ref, res)
+			}
+		}
 	}
 }

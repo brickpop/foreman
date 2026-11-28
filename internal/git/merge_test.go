@@ -648,7 +648,7 @@ func freeFixture(t *testing.T, branch string) (*CLI, []Free) {
 		write(t, filepath.Join(tree, "staged.md"), "staged\n")
 		mustRun(t, tree, "add", "staged.md")
 		write(t, filepath.Join(tree, "README"), "edited\n")
-		frees = append(frees, Free{Repo: dir, Tree: tree})
+		frees = append(frees, Free{Repo: dir, Tree: tree, Head: mustRun(t, tree, "rev-parse", "HEAD")})
 	}
 	return g, frees
 }
@@ -736,6 +736,9 @@ func TestFreeBranchChangesNothingWhenRefused(t *testing.T) {
 				t.Fatal("the merge didn't conflict")
 			}
 		}, nil, ErrMerging},
+		{"new commits since it was checked", func(t *testing.T, frees []Free) {
+			mustRun(t, frees[1].Tree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "more")
+		}, nil, ErrMoved},
 		{"the second repo fails", func(t *testing.T, frees []Free) {
 			// A ref where the backup's would go: update-ref fails there.
 			mustRun(t, frees[1].Repo, "update-ref", "refs/foreman/cleaned/x/y", "main")

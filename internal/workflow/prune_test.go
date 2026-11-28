@@ -1,14 +1,17 @@
 package workflow
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/brickpop/foreman/internal/git"
+	"github.com/brickpop/foreman/internal/home"
 	"github.com/brickpop/foreman/internal/store"
 )
 
@@ -804,6 +807,87 @@ func TestFreeingAgreesWithTheList(t *testing.T) {
 	}
 	if on := f.git(web, "branch", "--show-current"); on != toveMain {
 		t.Errorf("your checkout of web is on %q", on)
+	}
+}
+
+// meanwhile runs before FreeBranch takes the repos' locks: what
+// changes between the cleanup's checks and its work.
+type meanwhile struct {
+	Git
+	before func()
+}
+
+func (g meanwhile) FreeBranch(ctx context.Context, frees []git.Free, branch, backup string, still func() error) error {
+	g.before()
+	return g.Git.FreeBranch(ctx, frees, branch, backup, still)
+}
+
+// withoutWeb is the project with web taken out of it.
+type withoutWeb struct{ Config }
+
+func (c withoutWeb) Project(id string) (home.Project, error) {
+	p, err := c.Config.Project(id)
+	p.Repos = slices.DeleteFunc(p.Repos, func(r home.Repo) bool { return r.ID == "web" })
+	return p, err
+}
+
+// What changed after the cleanup checked a free branch keeps it, its
+// worktrees on it as they were: new commits on it (merged as well), a review
+// opened on it, a problem or a repo gone from the project.
+func TestFreeingRechecksUnderTheLocks(t *testing.T) {
+	both := []BranchPick{{Repo: "api", Branch: toveMain}, {Repo: "web", Branch: toveMain}}
+	for _, tc := range []struct {
+		name   string
+		change func(f *fixture)
+		why    string
+	}{
+		{"new commits", func(f *fixture) {
+			writeFile(f.t, filepath.Join(f.wt("tove", "web"), "late.md"), "late\n")
+			f.git(f.wt("tove", "web"), "add", "late.md")
+			f.git(f.wt("tove", "web"), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "late")
+			// Merged too, so only the tip tells it from what was checked.
+			f.git(filepath.Join(f.root, "ledger", "web"), "merge", "-q", "--ff-only", toveMain)
+		}, "it has new commits in web since it was checked"},
+		{"a review opened", func(f *fixture) {
+			if _, err := f.db.MergeRequests().Save(ctx, store.MergeRequest{ProjectID: "ledger", DeploymentID: "atlas@ledger",
+				Repo: "api", Branch: toveMain, Target: "main", State: store.MergeOpen}); err != nil {
+				f.t.Fatal(err)
+			}
+		}, "a review keeps it in api"},
+		{"a problem now", func(f *fixture) { f.problems["web"] = "missing" }, "web has a problem"},
+		{"a repo gone", func(f *fixture) { f.w.Config = withoutWeb{f.w.Config} }, "web isn't in the project any more"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.w.Git = meanwhile{f.w.Git, func() { tc.change(f) }}
+			heads := map[string]string{}
+			for _, r := range []string{"api", "web"} {
+				heads[r] = f.git(filepath.Join(f.root, "ledger", r), "rev-parse", "refs/heads/"+toveMain)
+			}
+			done, err := f.w.DeleteBranches(ctx, "ledger", both)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(done.Removed) != 0 || len(done.Kept) != 2 {
+				t.Fatalf("removed %+v, kept %+v", done.Removed, done.Kept)
+			}
+			for _, c := range done.Kept {
+				if c.Why != tc.why {
+					t.Errorf("kept %+v, want why %q", c, tc.why)
+				}
+			}
+			for _, r := range []string{"api", "web"} {
+				if on := f.git(f.wt("tove", r), "branch", "--show-current"); on != toveMain {
+					t.Errorf("%s: on %q", r, on)
+				}
+				if refs := f.git(filepath.Join(f.root, "ledger", r), "for-each-ref", "refs/foreman/cleaned/"); refs != "" {
+					t.Errorf("%s: a backup of what stayed: %q", r, refs)
+				}
+			}
+			if at := f.git(filepath.Join(f.root, "ledger", "api"), "rev-parse", "refs/heads/"+toveMain); at != heads["api"] {
+				t.Errorf("api's branch at %s, was %s", at, heads["api"])
+			}
+		})
 	}
 }
 

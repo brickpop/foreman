@@ -247,8 +247,8 @@ func (g *CLI) DeleteBranch(ctx context.Context, dir, branch, backup string) erro
 }
 
 // Free is a worktree to free from a branch: Tree, a worktree of the repo at
-// Repo.
-type Free struct{ Repo, Tree string }
+// Repo, where the branch must still be at Head (the commit checked).
+type Free struct{ Repo, Tree, Head string }
 
 // TreeError is why FreeBranch changed nothing, about one of its worktrees.
 type TreeError struct {
@@ -281,7 +281,8 @@ const undoTimeout = 30 * time.Second
 // deletes branch in each repo, its head first kept under backup (a
 // BackupRef). All of it runs holding every repo's lock (Locked), still called
 // first, once. Nothing changes if still fails, or a worktree isn't on branch
-// (ErrOtherBranch) or is in a merge (ErrMerging), both as a TreeError. If a
+// (ErrOtherBranch) or is in a merge (ErrMerging), or the branch isn't at
+// its Head any more (ErrMoved), each as a TreeError, before any step. If a
 // step fails, everything done is undone, even when ctx is done (undoTimeout):
 // the branch restored, the worktree checked out on it again, and the backup
 // removed once the branch is back at it. What can't be undone is a
@@ -312,6 +313,9 @@ func (g *CLI) FreeBranch(ctx context.Context, frees []Free, branch, backup strin
 			}
 			if heads[i], err = g.Resolve(ctx, f.Repo, "refs/heads/"+branch); err != nil {
 				return &TreeError{f.Tree, err}
+			}
+			if heads[i] != f.Head {
+				return &TreeError{f.Tree, ErrMoved}
 			}
 		}
 		// Each step done, undone in reverse on a failure; an undo that fails

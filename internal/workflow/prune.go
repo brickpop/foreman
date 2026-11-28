@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -594,6 +595,29 @@ func (w *Workflow) freePicks(ctx context.Context, p home.Project, picks []Branch
 // errStarted is still's refusal: the agent is at work again.
 var errStarted = errors.New("started meanwhile")
 
+// keptError is still's refusal when a check no longer passes: why it stays.
+type keptError string
+
+func (e keptError) Error() string { return string(e) }
+
+// freeWhy says why branch can't be freed in its siblings, "" when it can:
+// offered in each, merged or superseded there, and under no open review.
+func (w *Workflow) freeWhy(ctx context.Context, p home.Project, siblings []home.Repo, repos map[string]branchRepo, branch string) string {
+	for _, r := range siblings {
+		state, _ := w.standing(ctx, p, r.ID, r.Path, branch)
+		if _, why := w.offered(p, r, branch, state); why != "" {
+			return why
+		}
+		if state != Merged && state != Superseded {
+			return "no longer merged in " + r.ID
+		}
+		if reviewed(repos[r.ID], branch) != "" {
+			return "a review keeps it in " + r.ID
+		}
+	}
+	return ""
+}
+
 // freeHeld detaches the agent's worktrees from branch and deletes it, in every
 // repo where the agent has it checked out (its siblings) or in none: each
 // checked again, then all at once under the repos' locks, the agent checked
@@ -630,36 +654,60 @@ func (w *Workflow) freeHeld(ctx context.Context, p home.Project, repos map[strin
 			return
 		}
 	}
+	// The tips first: the checks below judge them or later ones, and
+	// FreeBranch frees only these.
 	for _, r := range siblings {
-		b := repos[r.ID]
-		state, _ := w.standing(ctx, p, r.ID, r.Path, branch)
-		if _, why := w.offered(p, r, branch, state); why != "" {
-			keep(why)
+		tip, err := w.Git.Resolve(ctx, r.Path, "refs/heads/"+branch)
+		if err != nil {
+			keep(err.Error())
 			return
 		}
-		if state != Merged && state != Superseded {
-			keep("no longer merged in " + r.ID)
-			return
-		}
-		if reviewed(b, branch) != "" {
-			keep("a review keeps it in " + r.ID)
-			return
-		}
-		frees = append(frees, git.Free{Repo: r.Path, Tree: b.trees[branch]})
+		frees = append(frees, git.Free{Repo: r.Path, Tree: repos[r.ID].trees[branch], Head: tip})
 	}
+	if why := w.freeWhy(ctx, p, siblings, repos, branch); why != "" {
+		keep(why)
+		return
+	}
+	// Under the repos' locks: the agent still not at work, and every check
+	// again on what is there now (a review opened, the project changed).
 	still := func() error {
-		_, at, err := w.atWork(ctx, p.ID, agent)
-		if err == nil && at {
-			err = errStarted
+		if _, at, err := w.atWork(ctx, p.ID, agent); err != nil || at {
+			return cmp.Or(err, errStarted)
 		}
-		return err
+		now, err := w.Config.Project(p.ID)
+		if err != nil {
+			return err
+		}
+		// Each sibling as the project has it now: one gone keeps the branch.
+		var repos []home.Repo
+		fresh := map[string]branchRepo{}
+		for _, r := range siblings {
+			i := slices.IndexFunc(now.Repos, func(n home.Repo) bool { return n.ID == r.ID })
+			if i < 0 {
+				return keptError(r.ID + " isn't in the project any more")
+			}
+			if !now.Repos[i].Ready() {
+				return keptError(r.ID + " has a problem")
+			}
+			if fresh[r.ID], err = w.branchRepo(ctx, now, now.Repos[i]); err != nil {
+				return err
+			}
+			repos = append(repos, now.Repos[i])
+		}
+		if why := w.freeWhy(ctx, now, repos, fresh, branch); why != "" {
+			return keptError(why)
+		}
+		return nil
 	}
 	err := w.Git.FreeBranch(ctx, frees, branch, git.BackupRef("cleaned", w.Now(), branch), still)
 	var tree *git.TreeError
+	var kept keptError
 	var rollback *git.RollbackError
 	switch {
 	case errors.Is(err, errStarted):
 		keep(agent + " started meanwhile")
+	case errors.As(err, &kept):
+		keep(string(kept))
 	case errors.As(err, &rollback):
 		// Not all as it was: what stays, and where the branch's head is kept.
 		keep(rollback.Error())
@@ -671,6 +719,8 @@ func (w *Workflow) freeHeld(ctx context.Context, p home.Project, repos map[strin
 			keep(agent + "'s worktree of " + repo + " is on another branch now")
 		case errors.Is(tree.Err, git.ErrMerging):
 			keep("a merge is under way in " + agent + "'s worktree of " + repo)
+		case errors.Is(tree.Err, git.ErrMoved):
+			keep("it has new commits in " + repo + " since it was checked")
 		default:
 			keep(tree.Err.Error())
 		}

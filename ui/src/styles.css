@@ -9,6 +9,9 @@
    (the CEO, 2026-11-02: functional, yet easy on the eyes). */
 :root {
   color-scheme: light dark;
+  /* The project's bar and the Session's header, border included: what sits below them
+     (the toasts) starts from it. */
+  --barH: 42px;
   --bg: light-dark(#ffffff, #22272e);
   --side: light-dark(#f6f8fa, #1c2128);
   --panel: light-dark(#ffffff, #2d333b);
@@ -78,6 +81,13 @@
   --accInk: light-dark(#1f2328, #22272e);
 }
 
+/* A project's box in the rail: its hue (data-accent on the box) as an opaque tint and a
+   text between the hue and --tx, readable on it (the contrast is tested). */
+[data-accent] {
+  --hueBox: color-mix(in srgb, var(--accTx) 16%, var(--side));
+  --hueBoxTx: color-mix(in srgb, var(--accTx) 70%, var(--tx));
+}
+
 /* Tailwind utilities over the tokens: bg-panel, text-tx3, border-line2… */
 @theme inline {
   --color-bg: var(--bg);
@@ -98,6 +108,8 @@
   --color-accTx: var(--accTx);
   --color-accInk: var(--accInk);
   --color-accSoft: var(--accSoft);
+  --color-hueBox: var(--hueBox);
+  --color-hueBoxTx: var(--hueBoxTx);
   --color-accLine: var(--accLine);
   --color-ok: var(--ok);
   --color-info: var(--info);

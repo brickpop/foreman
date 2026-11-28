@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/brickpop/foreman/internal/home"
 	"github.com/brickpop/foreman/internal/instances"
 	"github.com/brickpop/foreman/internal/store"
 )
@@ -224,6 +225,51 @@ func (f *fakeAgents) Restart(_ context.Context, id string) error {
 	}
 	f.restarted = append(f.restarted, id)
 	return nil
+}
+
+// Shell gives tove's command; each refusal names its own case.
+func (f *fakeAgents) Shell(_ context.Context, id string) (string, error) {
+	switch id {
+	case "tove@ledger":
+		return "podman exec -it --user 1000:1000 -w /w/tove 'abc-tove@ledger' bash", nil
+	case "direct@ledger":
+		return "", instances.ErrNoContainer
+	case "asleep@ledger":
+		return "", instances.ErrNotRunning
+	case "orphan@gone":
+		return "", home.ErrNotFound
+	case "odd@ledger":
+		return "", fmt.Errorf("%w: a quote", instances.ErrUnquotable)
+	}
+	return "", store.ErrNotFound
+}
+
+// The command comes back as text to copy; every case without one is refused
+// with a sentence.
+func TestShellCommandRoute(t *testing.T) {
+	h := withAgents(&fakeAgents{})
+	var got map[string]string
+	decodeBody(t, get(t, h, "/api/instances/tove@ledger/shell"), &got)
+	if got["command"] != "podman exec -it --user 1000:1000 -w /w/tove 'abc-tove@ledger' bash" {
+		t.Errorf("command: %v", got)
+	}
+	for _, tc := range []struct {
+		id, code string
+		status   int
+	}{
+		{"nobody@ledger", "NOT_FOUND", http.StatusNotFound},
+		{"orphan@gone", "NOT_FOUND", http.StatusNotFound}, // its project removed
+		{"direct@ledger", "NO_CONTAINER", http.StatusConflict},
+		{"asleep@ledger", "NOT_RUNNING", http.StatusConflict},
+		{"odd@ledger", "UNQUOTABLE", http.StatusConflict},
+	} {
+		w := get(t, h, "/api/instances/"+tc.id+"/shell")
+		var body struct{ Code, Error string }
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		if w.Code != tc.status || body.Code != tc.code || !strings.HasSuffix(body.Error, ".") {
+			t.Errorf("%s: %d %s; want %d %s, a sentence", tc.id, w.Code, w.Body, tc.status, tc.code)
+		}
+	}
 }
 
 func TestWake(t *testing.T) {

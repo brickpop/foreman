@@ -13,6 +13,7 @@ import {
   useTeams,
   useTick,
 } from "../../app/queries";
+import { MoreIcon } from "../../components/icons";
 import { Drawer } from "../../components/Overlays";
 import { useToast } from "../../components/Toasts";
 import { Button, Loading, Segmented } from "../../components/ui";
@@ -402,7 +403,7 @@ function MoveMenu({
   return (
     <Menu.Root>
       <Menu.Trigger aria-label={`Move ${card.id}`} className="rounded px-1 text-tx4 hover:text-tx2">
-        ⋯
+        <MoreIcon />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content className="z-50 flex min-w-40 flex-col rounded-lg border border-line2 bg-panel p-1 shadow-overlay">

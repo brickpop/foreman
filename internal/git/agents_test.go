@@ -133,6 +133,43 @@ func TestGuardLeavesOtherReposAlone(t *testing.T) {
 	}
 }
 
+// A worktree with its submodules checked out by Foreman is its own: each
+// submodule's .git names its folder in the record's modules/. The guard is
+// set, so OwnWorktree's refusals elsewhere are not just a missing guard.
+func TestOwnWorktreeWithSubmodules(t *testing.T) {
+	ctx := testCtx(t)
+	dep, _, _ := lib(t)
+	r := codeRepo(t, "main")
+	if _, err := run(ctx, r, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", dep, "lib"); err != nil {
+		t.Fatal(err)
+	}
+	if err := New().Commit(ctx, r, "lib", ".gitmodules", "lib"); err != nil {
+		t.Fatal(err)
+	}
+	sandboxes := filepath.Join(t.TempDir(), "sandboxes")
+	wt := filepath.Join(sandboxes, "mara", "api")
+	guard(t, sandboxes, r)
+	if err := local().Prepare(ctx, r, wt, "", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if err := local().SyncSubmodules(ctx, wt, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(wt, "lib", "lib.sol")); err != nil {
+		t.Fatalf("the submodule isn't checked out: %v", err)
+	}
+	if !OwnWorktree(r, wt) {
+		t.Error("a worktree with its submodules checked out is not Foreman's own")
+	}
+	// A nested repo of the agent's own, anywhere in it, is not.
+	if out, err := exec.Command("git", "init", "--quiet", filepath.Join(wt, "docs", "mine")).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if OwnWorktree(r, wt) {
+		t.Error("a worktree holding a repo of the agent's own is Foreman's own")
+	}
+}
+
 // A worktree that moved with the sandboxes (Foreman's folder moved) gets its
 // record back: Prepare points the record at its new folder. A .git may never
 // name another agent's live record, which would take that worktree over.
@@ -202,6 +239,32 @@ func TestGuardRefusesAFolderInsideAWorktree(t *testing.T) {
 	}
 	if _, err := New().Branch(ctx, sub); !errors.Is(err, ErrNotOwnWorktree) {
 		t.Errorf("a plain folder in the worktree: %v, want ErrNotOwnWorktree", err)
+	}
+}
+
+// Sandboxes reached through a symlink (macOS's /var is /private/var): a
+// worktree named through it is still its own.
+func TestOwnWorktreeThroughASymlinkedSandboxes(t *testing.T) {
+	ctx := testCtx(t)
+	r := codeRepo(t, "main")
+	real := filepath.Join(t.TempDir(), "sandboxes")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	guard(t, link, r)
+	wt := filepath.Join(link, "mara", "api")
+	if err := New().Prepare(ctx, r, wt, "", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if !OwnWorktree(r, wt) {
+		t.Error("a worktree named through the sandboxes' symlink is not its own")
+	}
+	if !OwnWorktree(r, filepath.Join(real, "mara", "api")) {
+		t.Error("a worktree named by its real path is not its own")
 	}
 }
 

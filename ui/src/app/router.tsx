@@ -50,7 +50,14 @@ const session = createRoute({
   component: Session,
 });
 
-const inbox = createRoute({ ...section("inbox"), component: Inbox });
+const inbox = createRoute({
+  ...section("inbox"),
+  // request: the question open in the body, beside the side panel's list.
+  validateSearch: (s: Record<string, unknown>): { request?: string } => ({
+    request: text(s.request),
+  }),
+  component: Inbox,
+});
 
 const review = createRoute({
   ...section("inbox/$review"),

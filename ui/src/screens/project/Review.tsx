@@ -1,11 +1,10 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import * as Popover from "@radix-ui/react-popover";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NewComment, RepoDiff, ReviewComment, Review as ReviewData } from "../../api/client";
-import { type DiffLine, diffFiles, type FileDiff, foldedAtFirst } from "../../app/diff";
-import { fileTree, type TreeNode, treeOrder } from "../../app/fileTree";
+import { type DiffLine, type FileDiff, foldedAtFirst } from "../../app/diff";
 import { agentBranch, agentOf, linkLine, projectName, when } from "../../app/model";
 import { reviewOf, sessionOf } from "../../app/project";
 import {
@@ -14,9 +13,7 @@ import {
   useDeployments,
   useProjects,
   useRepoName,
-  useReview,
   useReviewChange,
-  useReviewDiff,
   useTeams,
 } from "../../app/queries";
 import {
@@ -43,12 +40,9 @@ import {
   reviewTeam,
   statusLabel,
   submoduleBlocks,
-  treeWidth,
-  treeWidths,
 } from "../../app/reviews";
 import { TextBox } from "../../components/AgentText";
-import { TreeChildren, TreeRow } from "../../components/FileTree";
-import { BackIcon, Chevron, TickBox } from "../../components/icons";
+import { Chevron, FileChangeIcon, TickBox } from "../../components/icons";
 import { Confirm, Modal } from "../../components/Overlays";
 import { RepoName } from "../../components/RepoName";
 import { useToast } from "../../components/Toasts";
@@ -61,6 +55,7 @@ import {
   SectionTitle,
   Segmented,
 } from "../../components/ui";
+import { fileId, RepoRow, useReviewTree } from "./ReviewTree";
 
 // One review of a lead's branch (wiki/product/features/reviews.md): its files
 // by repo, each file's diff with the CEO's comments on its lines, the general
@@ -81,41 +76,20 @@ type Comments = {
   adding: boolean;
 };
 
-const fileId = (repo: string, path: string) => `file:${repo}/${path}`;
-
 export function Review() {
   const { review: id } = useParams({
     from: "/projects/$project/inbox/$review",
   });
-  const search = useSearch({ from: "/projects/$project/inbox/$review" });
   const navigate = useNavigate({ from: "/projects/$project/inbox/$review" });
-  const review = useReview(id);
+  const { review, diff, since, repos, folds, fold, shut, shutRepo, setReading, pane, pin } =
+    useReviewTree();
   const v = review.data;
-  const since = search.since === true && v !== undefined && hasSince(v);
-  const diff = useReviewDiff(v ? id : "", since);
   const projects = useProjects();
   const teams = useTeams();
   const deployments = useDeployments();
   const toast = useToast();
   const failed = (e: Error) => toast({ title: "Not done", body: e.message, color: "var(--err)" });
   const [composing, compose] = useState<NewComment>();
-  // The CEO's fold or unfold of each file, by fileId; a file not touched yet
-  // is as foldedAtFirst has it. A click in the tree unfolds its file.
-  const [folds, setFolds] = useState<Map<string, boolean>>(new Map());
-  const fold = useCallback(
-    (file: string, on: boolean) => setFolds((now) => new Map(now).set(file, on)),
-    [],
-  );
-  // The repos the CEO folded: their files leave the tree and the diffs (the CEO, 2026-11-05: a
-  // review over many repos is long). A click on a file in the tree opens its repo again.
-  const [shut, setShut] = useState<Set<string>>(new Set());
-  const shutRepo = (repo: string, on: boolean) =>
-    setShut((now) => {
-      const next = new Set(now);
-      if (on) next.add(repo);
-      else next.delete(repo);
-      return next;
-    });
   const add = useCommentChange(id, (c, n: NewComment) => c.reviews.addComment(id, n), failed);
   const edit = useCommentChange(
     id,
@@ -127,12 +101,8 @@ export function Review() {
     (c, comment: string) => c.reviews.deleteComment(id, comment),
     failed,
   );
-  // Worked out once per diff and per change of the comments, not on each
-  // render: a big review has tens of thousands of lines.
-  const repos = useMemo(
-    () => (diff.data ?? []).map((d) => ({ ...d, files: treeOrder(diffFiles(d.diff)) })),
-    [diff.data],
-  );
+  // Worked out once per change of the comments, not on each render: a big review has
+  // tens of thousands of lines.
   const placed = useMemo(() => {
     const shown = new Set(
       repos.flatMap((r) =>
@@ -145,9 +115,6 @@ export function Review() {
   }, [repos, v?.comments, since]);
   // The file the CEO is reading, lit in the tree (the CEO, 2026-11-07). A click in the tree
   // pins its file until the diffs scroll on: a short last file never reaches the top.
-  const [reading, setReading] = useState<string>();
-  const pane = useRef<HTMLDivElement>(null);
-  const pin = useRef<{ id: string; scroll: number }>(undefined);
   const findReading = useCallback(() => {
     const el = pane.current;
     if (!el) return;
@@ -161,7 +128,7 @@ export function Review() {
       return { id: box.id, top, bottom };
     });
     setReading(readingFile(files, view.top, view.bottom));
-  }, []);
+  }, [pane, pin, setReading]);
   // Folding moves the files without a scroll.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on a change of what the diffs show
   useEffect(findReading, [findReading, repos, folds, shut]);
@@ -196,23 +163,12 @@ export function Review() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 flex-col gap-2 border-b border-line px-6 pt-5 pb-4">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/projects/$project/inbox"
-            params={{ project: v.projectId }}
-            aria-label="Back to the Inbox"
-            title="Inbox"
-            className="grid size-8 shrink-0 place-items-center rounded-md border border-line2 text-tx3 hover:border-line3 hover:text-tx"
-          >
-            <BackIcon />
-          </Link>
-          <h1
-            className="min-w-0 truncate text-[22px] font-semibold tracking-[-0.02em]"
-            title={v.title || v.branch}
-          >
-            {v.title || v.branch}
-          </h1>
-        </div>
+        <h1
+          className="min-w-0 truncate text-[22px] font-semibold tracking-[-0.02em]"
+          title={v.title || v.branch}
+        >
+          {v.title || v.branch}
+        </h1>
         <p className="flex flex-wrap items-center gap-2 text-[14px] text-tx3">
           <span>
             {lead?.soul.name ?? v.lead} ·{" "}
@@ -273,26 +229,8 @@ export function Review() {
           />
         )}
       </header>
+      {/* The files' tree is the side panel's (InboxPanel). */}
       <div className="flex min-h-0 flex-1">
-        <FilesPane
-          project={v.projectId}
-          repos={repos}
-          decided={(repo) => decidedAs(v, repo)}
-          shut={shut}
-          onShut={repos.length > 1 ? shutRepo : undefined}
-          reading={reading}
-          onOpen={(repo, path) => {
-            const id = fileId(repo, path);
-            shutRepo(repo, false);
-            fold(id, false);
-            // After the unfold renders, so the file is where it will stay.
-            requestAnimationFrame(() => {
-              document.getElementById(id)?.scrollIntoView({ block: "start" });
-              pin.current = { id, scroll: pane.current?.scrollTop ?? 0 };
-              setReading(id);
-            });
-          }}
-        />
         {/* The padding is inside, not on the scrolling pane: a pane's own padding
             would hold a stuck file header 20px below its top, lines showing above. */}
         <div ref={pane} onScroll={findReading} className="min-w-0 flex-1 overflow-auto px-8">
@@ -379,233 +317,6 @@ export function Review() {
   );
 }
 
-const widthKey = "foreman.reviewTree";
-
-function storedWidth(): number {
-  try {
-    return treeWidth(localStorage.getItem(widthKey));
-  } catch {
-    return treeWidth(null); // Storage blocked: the default width.
-  }
-}
-
-/** How a file changed, by its name in the tree; nothing for an edit. */
-const changeLook: Record<Exclude<FileDiff["change"], "">, string> = {
-  new: "text-ok",
-  deleted: "text-err",
-  renamed: "text-tx3",
-};
-
-/** The changed files, under each repo's row, as a folder tree (the CEO, 2026-11-11): chains of
- * lone folders compacted into one row, folders open at first. Each repo's files scroll, both
- * ways, under its row, which stays; the right border drags (or arrow keys move) the width
- * within treeWidths, kept in this browser. */
-function FilesPane({
-  project,
-  repos,
-  decided,
-  shut,
-  onShut,
-  reading,
-  onOpen,
-}: {
-  project: string;
-  repos: { repo: string; target: string; files: FileDiff[]; gone: boolean; targetGone: boolean }[];
-  decided: (repo: string) => string;
-  /** The repos folded. */
-  shut: Set<string>;
-  /** Folds a repo or brings it back; none with a single repo. */
-  onShut?: (repo: string, on: boolean) => void;
-  /** The file being read, by fileId: lit, or its folded folder lit. */
-  reading?: string;
-  onOpen: (repo: string, path: string) => void;
-}) {
-  const trees = useMemo(() => repos.map((r) => fileTree(r.files)), [repos]);
-  // The folders the CEO folded, by repo and path: every other one is open.
-  const [folded, setFolded] = useState<Set<string>>(new Set());
-  const toggle = (key: string) =>
-    setFolded((now) => {
-      const next = new Set(now);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  const nav = useRef<HTMLElement>(null);
-  // A lit row out of the tree's sight comes into it, the tree moving the least it can.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on a change of the file read only
-  useEffect(() => {
-    nav.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
-  }, [reading]);
-
-  const [width, setWidth] = useState(storedWidth);
-  const drag = useRef<{ x: number; width: number }>(undefined);
-  const keep = (px: number) => {
-    try {
-      localStorage.setItem(widthKey, String(px));
-    } catch {
-      // Storage blocked: the default width next time.
-    }
-  };
-
-  const rows = (repo: string, nodes: TreeNode<FileDiff>[]): ReactNode =>
-    nodes.map((n) => {
-      if (n.kind === "file") {
-        const f = n.item;
-        return (
-          <TreeRow
-            key={f.path}
-            current={fileId(repo, f.path) === reading}
-            title={f.from ? `${f.from} → ${f.path}` : f.path}
-            onClick={() => onOpen(repo, f.path)}
-            after={
-              f.change && <span className={`text-[11px] ${changeLook[f.change]}`}>{f.change}</span>
-            }
-          >
-            {n.name}
-          </TreeRow>
-        );
-      }
-      const key = `${repo}/${n.path}`;
-      const open = !folded.has(key);
-      return (
-        <div key={`${n.path}/`} className="flex flex-col">
-          <TreeRow
-            folder
-            open={open}
-            // Folded over the file being read, the folder is lit in its place.
-            current={!open && reading?.startsWith(fileId(repo, `${n.path}/`))}
-            title={n.path}
-            onClick={() => toggle(key)}
-          >
-            {n.name}
-          </TreeRow>
-          {open && <TreeChildren>{rows(repo, n.children)}</TreeChildren>}
-        </div>
-      );
-    });
-
-  return (
-    <div className="relative flex shrink-0 max-[900px]:hidden" style={{ width }}>
-      {/* The trees scroll down as one list, each repo's row sticking at the top while its files
-          pass under it; sideways, each repo's files scroll on their own (the CEO, 2026-11-11). */}
-      <nav
-        ref={nav}
-        className="flex w-full min-w-0 flex-col gap-5 overflow-y-auto overflow-x-hidden border-r border-line px-3 pb-5 text-[13px]"
-      >
-        {repos.map((r, i) => (
-          <div key={r.repo} className="flex shrink-0 flex-col gap-0.5 first:pt-5">
-            {/* On the page's background, so rows passing under it never show at its corners. */}
-            <div className="sticky top-0 z-10 flex flex-col bg-bg pb-0.5">
-              <RepoRow
-                project={project}
-                repo={r}
-                decided={decided(r.repo)}
-                open={!shut.has(r.repo)}
-                onToggle={onShut && (() => onShut(r.repo, !shut.has(r.repo)))}
-              />
-            </div>
-            {!shut.has(r.repo) && r.files.length > 0 && (
-              <div className="overflow-x-auto">
-                {/* As wide as its widest row, so a long name scrolls its repo's files, not its row. */}
-                <div className="flex w-max min-w-full flex-col">{rows(r.repo, trees[i])}</div>
-              </div>
-            )}
-            {r.files.length === 0 && !shut.has(r.repo) && (
-              <span className={`px-1.5 ${r.targetGone ? "text-err" : "text-tx4"}`}>
-                {r.targetGone ? `${r.target} is gone.` : r.gone ? "Can't show it." : "No changes."}
-              </span>
-            )}
-          </div>
-        ))}
-      </nav>
-      {/* biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA splitter; an <hr> can't be one */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="The file tree's width"
-        aria-valuenow={width}
-        aria-valuemin={treeWidths.min}
-        aria-valuemax={treeWidths.max}
-        tabIndex={0}
-        onPointerDown={(e) => {
-          e.preventDefault(); // no text selected while dragging
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { x: e.clientX, width };
-        }}
-        onPointerMove={(e) => {
-          if (drag.current) setWidth(treeWidth(drag.current.width + e.clientX - drag.current.x));
-        }}
-        onLostPointerCapture={() => {
-          drag.current = undefined;
-          keep(width);
-        }}
-        onKeyDown={(e) => {
-          const by = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
-          if (by === undefined) return;
-          e.preventDefault();
-          const to = treeWidth(width + by);
-          setWidth(to);
-          keep(to);
-        }}
-        className="absolute inset-y-0 -right-[3px] z-20 w-[6px] cursor-col-resize touch-none hover:bg-acc/40 focus-visible:bg-acc/60 focus-visible:outline-none"
-      />
-    </div>
-  );
-}
-
-/** A repo's head, in the tree and over its diffs: `<repo> → <target>` on its own raised band, so
- * one repo reads apart from the next (the CEO, 2026-11-05), and a click folds all its files.
- * Only with two repos or more: a review's only repo doesn't fold (the CEO, 2026-11-07). */
-function RepoRow({
-  project,
-  repo: r,
-  decided,
-  open,
-  onToggle,
-  big = false,
-}: {
-  project: string;
-  repo: { repo: string; target: string; files: FileDiff[] };
-  /** How it was decided (merged, dismissed…), or nothing while open. */
-  decided: string;
-  open: boolean;
-  /** Folds or unfolds its files; none when it doesn't fold. */
-  onToggle?: () => void;
-  /** Over the diffs: roomier, with its counts. */
-  big?: boolean;
-}) {
-  const repoName = useRepoName(project);
-  const added = r.files.reduce((n, f) => n + f.added, 0);
-  const removed = r.files.reduce((n, f) => n + f.removed, 0);
-  const look = `flex min-w-0 shrink-0 items-center gap-2 rounded-md border border-line2 bg-raised text-left text-tx ${onToggle ? "hover:border-line3" : ""} ${big ? "px-3 py-2 text-[13.5px]" : "px-2 py-1.5 text-[12.5px]"}`;
-  const inside = (
-    <>
-      {onToggle && <Chevron open={open} />}
-      <span className="min-w-0 flex-1 truncate font-semibold" title={repoName.title(r.repo)}>
-        {repoName.name(r.repo)} → <span className="font-mono">{r.target}</span>
-        {decided && <span className="font-normal"> · {decided}</span>}
-      </span>
-      {big && r.files.length > 0 && (
-        <span className="shrink-0 text-[12px] font-normal text-tx3">
-          {r.files.length} {r.files.length === 1 ? "file" : "files"}{" "}
-          <span className="text-ok">+{added}</span> <span className="text-err">−{removed}</span>
-        </span>
-      )}
-    </>
-  );
-  if (!onToggle) return <div className={look}>{inside}</div>;
-  return (
-    <button
-      type="button"
-      aria-expanded={open}
-      onClick={onToggle}
-      title={open ? "Fold its files" : "Show its files"}
-      className={look}
-    >
-      {inside}
-    </button>
-  );
-}
-
 function Page({ children }: { children?: ReactNode }) {
   return <div className="flex min-h-full flex-col gap-6 px-6 pt-5">{children}</div>;
 }
@@ -680,7 +391,7 @@ const FileBox = memo(function FileBox({
         <span className="text-tx4">{repo}</span>
         {f.from && <span className="text-tx3">{f.from} →</span>}
         <span className="font-medium text-tx">{f.path}</span>
-        {f.change && <span className="text-tx4">{f.change}</span>}
+        <FileChangeIcon change={f.change} />
         {why && <span className="font-sans text-[12px] text-tx4">{why}</span>}
         <span className="flex-1" />
         <span className="text-[11.5px] text-ok">+{f.added}</span>

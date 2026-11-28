@@ -269,8 +269,13 @@ func run(args []string, stdout io.Writer) error {
 	}
 	login := profileLogins{store: profileStore, adapters: adapters, images: engineImages, terms: newSessions(engineRunner, openLog),
 		project: h.Project}
+	// A shell to copy into an agent's container: only where agents run in one.
+	var containerShell func(container, dir string) (string, error)
+	if running != "direct" {
+		containerShell = podman.ShellCommand
+	}
 	manager = instances.New(instances.Deps{
-		Home: h.Root(), Runner: engineRunner, Direct: running == "direct", Images: engineImages, Git: gitCLI, Config: h,
+		Home: h.Root(), Runner: engineRunner, Direct: running == "direct", ContainerShell: containerShell, Images: engineImages, Git: gitCLI, Config: h,
 		Deployments: state.Deployments(), Instances: state.Instances(), Adapters: adapters, Profile: login.Of,
 		OpenLog: openLog, Publish: publish, Agent: agent,
 		Blocked: func() error { return checklist.Blocked() }, Requests: state.Requests(),
@@ -414,7 +419,7 @@ func run(args []string, stdout io.Writer) error {
 		Maintenance:  maintenanceOf(running, engineRunner, engineImages, podman.Installed),
 		Terminals:    views,
 		ChiefOfStaff: chief,
-		Desktop:      desktop.Detect(),
+		Desktop:      desktop.Detect(h.Folder(), userDir),
 		UI:           files,
 	})
 	return serveUntil(quit, stopSignals, stdout, &http.Server{Handler: handler}, listener, func() {

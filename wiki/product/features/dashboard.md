@@ -6,7 +6,7 @@ tags: [feature, ui, requests]
 
 # Dashboard
 
-The start page: the projects and the teams, each a click from where it is handled. The screen at `/`, opened by the rail's Foreman tile; it was called Home until 2026-10-20, when "home" came to mean only Foreman's folder, `~/.foreman` ([Home](../models/home.md)) (the CEO).
+The start page: the projects and the teams, each a click from where it is handled. The screen at `/`, opened by the rail's Home; it was called Home until 2026-10-20, when "home" came to mean only Foreman's folder, `~/.foreman` ([Home](../models/home.md)) (the CEO).
 
 It was the CEO's inbox until 2026-10-21, when the CEO took the reviews out of it: they are decided in each project's [Inbox](./reviews.md#the-inbox), which has its count on the rail, so a list of them here was the same thing twice. The Dashboard became a page to get started from, and to see the whole at a glance (the CEO, 2026-10-21). Its **At work** section (a card per active deployment) went on 2026-10-31, when the work moved into each project: a project card opens its team at work (the CEO).
 

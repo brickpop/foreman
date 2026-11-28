@@ -216,6 +216,9 @@ export interface AgentsArea {
   stoppedDeployments(): Promise<Deployment[]>;
   /** An instance's session prompt, exactly as composed for its harness. */
   prompt(instance: string): Promise<string>;
+  /** The command for a shell in a live instance's container, in its sandbox (the
+   * folder holding its repos), for the CEO to paste in their own terminal (Podman only). */
+  shell(instance: string): Promise<string>;
   /** Deploys team on project; fresh starts every agent on a new conversation. */
   deploy(team: string, project: string, fresh?: boolean): Promise<Deployment>;
   /** The team's agents that would continue an earlier conversation on project. */
@@ -564,6 +567,8 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
       stoppedDeployments: () => getJSON("/api/deployments?status=stopped"),
       prompt: async (instance) =>
         (await getJSON<{ prompt: string }>(`/api/instances/${id(instance)}/prompt`)).prompt,
+      shell: async (instance) =>
+        (await getJSON<{ command: string }>(`/api/instances/${id(instance)}/shell`)).command,
       deploy: async (team, project, fresh = false) =>
         (
           await request("POST", "/api/deployments", { team, project, fresh })

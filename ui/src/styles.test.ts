@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { projectHues } from "./app/rail";
 import { accents } from "./app/theme";
 import css from "./styles.css?raw";
 
@@ -82,6 +83,21 @@ describe("the palettes", () => {
           contrast(root.attnTx[i], tint),
           `attnTx in its tint on ${surface}`,
         ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    // A project's box in the rail: --hueBoxTx on --hueBox, both mixed from its hue.
+    it(`keeps every project box readable in ${theme}`, () => {
+      const share = (name: string) =>
+        Number(
+          css.match(new RegExp(`--${name}: color-mix\\(in srgb, var\\(--accTx\\) (\\d+)%`))?.[1],
+        ) / 100;
+      expect(share("hueBox")).toBeGreaterThan(0);
+      for (const hue of projectHues) {
+        const own = hue === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${hue}"]`) };
+        const box = mix(own.accTx[i], root.side[i], share("hueBox"));
+        const text = mix(own.accTx[i], root.tx[i], share("hueBoxTx"));
+        expect(contrast(text, box), `${hue} box`).toBeGreaterThanOrEqual(4.5);
       }
     });
 

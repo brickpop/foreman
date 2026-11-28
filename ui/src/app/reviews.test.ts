@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Deployment, MergeRequest, Review, ReviewComment, Team } from "../api/client";
 import { readable } from "./model";
 import {
-  asciiHost,
   commentAt,
   decidedAs,
   diffKey,
@@ -25,9 +24,6 @@ import {
   reviewTeam,
   statusLabel,
   submoduleBlocks,
-  treeWidth,
-  treeWidths,
-  visible,
 } from "./reviews";
 
 const mr = (repo: string, more: Partial<MergeRequest> = {}) =>
@@ -159,7 +155,7 @@ describe("Reviews", () => {
 });
 
 describe("reviewGroups", () => {
-  it("splits what needs the CEO, what waits on a lead and the last ones done", () => {
+  it("splits what waits on a lead from the last ones done", () => {
     const at = (id: string, status: string) => ({ id, status }) as Review;
     const all = [
       at("r1", "merged"),
@@ -170,7 +166,6 @@ describe("reviewGroups", () => {
       at("r6", "withdrawn"),
     ];
     const g = reviewGroups(all);
-    expect(g.needsYou.map((v) => v.id)).toEqual(["r2", "r5"]);
     expect(g.waiting.map((v) => v.id)).toEqual(["r3"]);
     expect(g.done.map((v) => v.id)).toEqual(["r1", "r4", "r6"]);
     expect(statusLabel("withdrawn")).toBe("Withdrawn");
@@ -356,29 +351,6 @@ describe("readingFile", () => {
   });
 });
 
-describe("treeWidth", () => {
-  it("keeps a width within the bounds, rounded", () => {
-    expect(treeWidth(300)).toBe(300);
-    expect(treeWidth(300.6)).toBe(301);
-    expect(treeWidth("412")).toBe(412);
-  });
-
-  it("clamps a width past either bound", () => {
-    expect(treeWidth(10)).toBe(treeWidths.min);
-    expect(treeWidth(-50)).toBe(treeWidths.min);
-    expect(treeWidth(5000)).toBe(treeWidths.max);
-    expect(treeWidth("9999")).toBe(treeWidths.max);
-    expect(treeWidth(Number.POSITIVE_INFINITY)).toBe(treeWidths.start);
-  });
-
-  it("starts at its default when nothing usable is stored", () => {
-    expect(treeWidth(null)).toBe(240);
-    expect(treeWidth("")).toBe(240);
-    expect(treeWidth("wide")).toBe(240);
-    expect(treeWidth(Number.NaN)).toBe(240);
-  });
-});
-
 describe("submoduleBlocks", () => {
   const name = (repo: string) => repo.toUpperCase();
   const sub = (path: string, urls: string[], was: string[] = [], twice = false) => ({
@@ -482,37 +454,5 @@ describe("submoduleBlocks", () => {
       ],
       ["API · Couldn't read the submodules: bad\\u202E line"],
     ]);
-  });
-});
-
-describe("asciiHost", () => {
-  it("shows a host that isn't plain ASCII as punycode, in both URL forms, the rest as written", () => {
-    expect(asciiHost("https://g\u0456thub.com/acme/x.git")).toBe(
-      "https://xn--gthub-n2e.com/acme/x.git",
-    );
-    expect(asciiHost("https://me@g\u0456thub.com:8443/x.git")).toBe(
-      "https://me@xn--gthub-n2e.com:8443/x.git",
-    );
-    expect(asciiHost("git@g\u0456thub.com:acme/x.git")).toBe("git@xn--gthub-n2e.com:acme/x.git");
-    expect(asciiHost("https://github.com@evil.example/caf\u00e9.git")).toBe(
-      "https://github.com@evil.example/caf\u00e9.git",
-    );
-    expect(asciiHost("git@github.com:acme/x.git")).toBe("git@github.com:acme/x.git");
-    expect(asciiHost("../x.git")).toBe("../x.git");
-    // The URL parser drops these from a host: left as written, for visible() to show.
-    expect(asciiHost("https://g\u0456t\u200Dhub.com/x.git")).toBe(
-      "https://g\u0456t\u200Dhub.com/x.git",
-    );
-    expect(asciiHost("https://g\u0456t\thub.com/x.git")).toBe("https://g\u0456t\thub.com/x.git");
-  });
-});
-
-describe("visible", () => {
-  it("escapes every control and invisible formatting character, and keeps the rest", () => {
-    expect(visible("a\u202Eb\u2066c\u061Cd\uFEFFe\u0000f")).toBe(
-      "a\\u202Eb\\u2066c\\u061Cd\\uFEFFe\\u0000f",
-    );
-    expect(visible("https://café.example/ä/x.git")).toBe("https://café.example/ä/x.git");
-    expect(visible("a\u2028b\u2029c")).toBe("a\\u2028b\\u2029c");
   });
 });

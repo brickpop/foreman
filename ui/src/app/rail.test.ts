@@ -9,9 +9,12 @@ import {
   isPopoverShortcut,
   markLabel,
   markOf,
-  needsYou,
+  projectHue,
+  projectHues,
+  projectInitials,
   type RailProject,
   railModel,
+  railTip,
 } from "./rail";
 
 const project = (id: string, name = "") => ({ id, name }) as Project;
@@ -108,7 +111,15 @@ describe("an item's one mark", () => {
     );
     expect(markLabel({ status: "running" })).toBe(". running");
     expect(markLabel(undefined)).toBe("");
-    expect(needsYou(1)).toBe("1 request needs you"); // a badge's tooltip
+  });
+
+  it("puts an item's mark after its name in its tooltip", () => {
+    expect(railTip("Wiki", undefined)).toBe("Wiki");
+    expect(railTip("Acme Web", { count: 3 })).toBe("Acme Web · 3 requests need you");
+    expect(railTip("Session", { status: "running" })).toBe("Session · running");
+    expect(railTip("Dashboard", { count: 1 }, " in other projects")).toBe(
+      "Dashboard · 1 request needs you in other projects",
+    );
   });
 });
 
@@ -162,5 +173,34 @@ describe("the project keys", () => {
     expect(cycleStep({ ...ctrlAlt, code: "ArrowUp" })).toBe(-1);
     expect(cycleStep({ ...ctrlAlt, code: "ArrowLeft" })).toBe(0);
     expect(cycleStep({ ...none, ctrlKey: true, code: "ArrowDown" })).toBe(0);
+  });
+});
+
+describe("a project's box", () => {
+  it("takes the first letters of the first two words", () => {
+    expect(projectInitials("Acme Web", "acme-web")).toBe("AW");
+    expect(projectInitials("acme-web_app.v2", "x")).toBe("AW");
+  });
+
+  it("takes one letter from a single word", () => {
+    expect(projectInitials("productivity", "productivity")).toBe("P");
+  });
+
+  it("skips symbols, and falls back to the id's first letter when nothing is left", () => {
+    expect(projectInitials("(Acme) & Web!", "x")).toBe("AW");
+    expect(projectInitials("Ünïcode 2go", "x")).toBe("Ü2");
+    expect(projectInitials("*** !!", "ledger")).toBe("L");
+  });
+
+  it("gives one letter per word, even one that uppercases to two", () => {
+    expect(projectInitials("ßeta", "x")).toBe("S");
+    expect(projectInitials("ßeta ßeta", "x")).toBe("SS");
+  });
+
+  it("keeps a project's hue, never amber, and spreads projects over the hues", () => {
+    expect(projectHue("ledger")).toBe(projectHue("ledger"));
+    const seen = new Set(Array.from({ length: 60 }, (_, i) => projectHue(`project-${i}`)));
+    expect(projectHues).toEqual(["blue", "green", "purple", "teal", "orange", "pink"]);
+    expect([...seen].sort()).toEqual([...projectHues].sort());
   });
 });

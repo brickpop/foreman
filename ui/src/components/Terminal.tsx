@@ -11,6 +11,7 @@ import { useLook } from "../app/queries";
 import { resolvedColor } from "../app/theme";
 import { type Fitter, fitter } from "./terminalFit";
 import { loadTerminalFont } from "./terminalFonts";
+import { linkHint, openLink } from "./terminalLinks";
 
 // Our terminal component. Screens use this, never xterm.js directly, so the
 // emulator can be replaced in one file (wiki/product/architecture/overview.md#in-the-ui).
@@ -73,6 +74,16 @@ export function Terminal({
 
   useEffect(() => {
     if (!host.current) return;
+    const view = host.current;
+    // A link says how it opens while the pointer is on it (terminalLinks.ts).
+    const hint = {
+      hover: (_: MouseEvent, uri: string) => {
+        view.title = linkHint(uri);
+      },
+      leave: () => {
+        view.title = "";
+      },
+    };
     const term = new XTerm({
       fontFamily: '"JetBrains Mono Variable", monospace',
       fontSize: 13,
@@ -83,11 +94,13 @@ export function Terminal({
       // the selection: Option-drag (Shift-drag off the Mac) still selects.
       macOptionClickForcesSelection: true,
       theme: colors(),
+      // OSC 8 hyperlinks (http and https only, xterm's default).
+      linkHandler: { activate: (e, uri) => openLink(e, uri), ...hint },
     });
     xterm.current = term;
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    term.loadAddon(new WebLinksAddon());
+    term.loadAddon(new WebLinksAddon((e, uri) => openLink(e, uri), hint));
     term.open(host.current);
     fitAddon.fit();
     const fitting = fitter(term, fitAddon);
@@ -95,7 +108,6 @@ export function Terminal({
 
     // The replay (the screen and its scrollback, sent first on every connect)
     // is drawn hidden, then shown at once: no flash of it scrolling by.
-    const view = host.current;
     let replaying = true;
     const show = () => {
       replaying = false;

@@ -2488,3 +2488,46 @@ func TestTheSandboxIsWhereTheFolderIsNow(t *testing.T) {
 		t.Error("no asleep instance to check")
 	}
 }
+
+// The container shell's command: built from the instance's process name and
+// its sandbox, only on an engine with containers, and while the instance is
+// live.
+func TestShellCommandForALiveInstance(t *testing.T) {
+	f := newFixture(t, keepsRunning, 12)
+	var gotContainer, gotDir string
+	f.deps.ContainerShell = func(container, dir string) (string, error) {
+		gotContainer, gotDir = container, dir
+		return "podman exec " + container + " " + dir, nil
+	}
+	f.m = New(f.deps)
+	if _, err := f.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
+		t.Fatal(err)
+	}
+	f.waitStatus("mara@ledger", Running)
+	sandbox := f.hm.Sandbox("ledger", "mara")
+	got, err := f.m.Shell(ctx, "mara@ledger")
+	if err != nil || gotContainer != f.m.processName("mara@ledger") || gotDir != sandbox || got != "podman exec "+gotContainer+" "+sandbox {
+		t.Errorf("command %q, %v (container %q, folder %q)", got, err, gotContainer, gotDir)
+	}
+	for _, tc := range []struct {
+		id   string
+		want error
+	}{
+		{"tove@ledger", ErrNotRunning}, // asleep: no container
+		{"nobody@ledger", store.ErrNotFound},
+	} {
+		if _, err := f.m.Shell(ctx, tc.id); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.id, err, tc.want)
+		}
+	}
+	// What the engine can't quote is refused as such.
+	f.m.ContainerShell = func(string, string) (string, error) { return "", errors.New("a quote") }
+	if _, err := f.m.Shell(ctx, "mara@ledger"); !errors.Is(err, ErrUnquotable) {
+		t.Errorf("unquotable: %v, want ErrUnquotable", err)
+	}
+	// Direct: no container at all.
+	f.m.ContainerShell = nil
+	if _, err := f.m.Shell(ctx, "mara@ledger"); !errors.Is(err, ErrNoContainer) {
+		t.Errorf("no containers: %v, want ErrNoContainer", err)
+	}
+}

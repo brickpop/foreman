@@ -189,3 +189,30 @@ export function applyMention(
   const before = `${text.slice(0, start)}${name} `;
   return { text: before + text.slice(caret), caret: before.length };
 }
+
+/** Whether an agent is at work now (starting or running): not idle, awaiting the CEO,
+ * queued, asleep, done or stopped. */
+export function isWorking(status: string): boolean {
+  return status === "starting" || status === "running";
+}
+
+/** Whether an agent's session runs (its container too, on Podman): not while it
+ * is asleep, stopped or queued. */
+export function hasSession(status: string): boolean {
+  return !["asleep", "stopped", "queued"].includes(status);
+}
+
+/** Whether an agent's container runs, for a shell in it: only while its session is
+ * live (running, idle or awaiting the CEO). Not while starting: the container may not
+ * exist yet. */
+export function containerRuns(status: string): boolean {
+  return ["running", "idle", "awaiting"].includes(status);
+}
+
+/** Why no shell command was copied: the server's sentence, but for a container
+ * that stopped since the menu showed (a race), said with the agent's name. */
+export function shellRefusal(code: string, message: string, name: string): string {
+  return code === "NOT_RUNNING"
+    ? `${name} isn't running: its container starts with its session.`
+    : message;
+}

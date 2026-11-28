@@ -4,16 +4,20 @@ import {
   activeDeployments,
   agentStep,
   applyMention,
+  containerRuns,
   countdown,
   deploymentStatus,
   draftNotice,
+  hasSession,
   isLineShortcut,
+  isWorking,
   linePlaceholder,
   lineShortcut,
   mentionAt,
   mentionMatches,
   rosterOrder,
   sessionAgent,
+  shellRefusal,
   stepAgent,
   stoppedLine,
   waitingOnYou,
@@ -255,5 +259,42 @@ describe("moving between agents by keyboard", () => {
     expect(stepAgent(["lead@p"], "lead@p", 1)).toBe("lead@p");
     expect(stepAgent(roster, "gone@p", 1)).toBe("lead@p");
     expect(stepAgent([], "x@p", 1)).toBeUndefined();
+  });
+});
+
+describe("isWorking", () => {
+  it("holds only while the agent starts or runs", () => {
+    for (const s of ["starting", "running"]) expect(isWorking(s)).toBe(true);
+    for (const s of ["idle", "awaiting", "queued", "asleep", "done", "stopped"])
+      expect(isWorking(s)).toBe(false);
+  });
+});
+
+describe("hasSession", () => {
+  it("is false only while an agent is asleep, stopped or queued", () => {
+    for (const s of ["asleep", "stopped", "queued"]) expect(hasSession(s)).toBe(false);
+    for (const s of ["starting", "running", "awaiting", "idle", "done"])
+      expect(hasSession(s)).toBe(true);
+  });
+});
+
+describe("containerRuns", () => {
+  it("holds only while the session is live, as the server's shell needs", () => {
+    for (const s of ["running", "idle", "awaiting"]) expect(containerRuns(s)).toBe(true);
+    // Starting, the container may not exist yet.
+    for (const s of ["starting", "done", "asleep", "stopped", "queued"])
+      expect(containerRuns(s)).toBe(false);
+  });
+});
+
+describe("shellRefusal", () => {
+  it("names the agent when its container stopped meanwhile, else gives the server's sentence", () => {
+    expect(shellRefusal("NOT_RUNNING", "tic@ledger isn't running: …", "Tic")).toBe(
+      "Tic isn't running: its container starts with its session.",
+    );
+    expect(shellRefusal("UNQUOTABLE", "The command can't be quoted safely.", "Tic")).toBe(
+      "The command can't be quoted safely.",
+    );
+    expect(shellRefusal("", "Write permission denied.", "Tic")).toBe("Write permission denied.");
   });
 });

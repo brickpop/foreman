@@ -536,6 +536,67 @@ func TestReflogNamesTheFallbackAddressWithoutAnIdentity(t *testing.T) {
 	}
 }
 
+// Only the worktree Prepare made is Foreman's own: a .git an agent rewrote
+// (to a git folder of its own, to another agent's record, as a symlink or a
+// folder) is not, whatever it points at. A worktree linked with relative
+// paths (worktree.useRelativePaths) still is.
+func TestOwnWorktree(t *testing.T) {
+	ctx := testCtx(t)
+	r := codeRepo(t, "main")
+	sandboxes := filepath.Join(t.TempDir(), "sandboxes")
+	guard(t, sandboxes, r)
+	wt, other := filepath.Join(sandboxes, "mara", "api"), filepath.Join(sandboxes, "tove", "api")
+	for _, dir := range []string{wt, other} {
+		if err := New().Prepare(ctx, r, dir, "", "main"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(wt, ".git")
+	made, err := os.ReadFile(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !OwnWorktree(r, wt) || !OwnWorktree(r, other) {
+		t.Fatal("a worktree Prepare made is not Foreman's own")
+	}
+	if OwnWorktree(codeRepo(t, "main"), wt) {
+		t.Error("a worktree of another repo is Foreman's own")
+	}
+	record, _ := strings.CutPrefix(strings.TrimSpace(string(made)), "gitdir: ")
+	planted := filepath.Join(sandboxes, "mara", "planted")
+	if _, err := run(ctx, t.TempDir(), "init", "--quiet", planted); err != nil {
+		t.Fatal(err)
+	}
+	otherLink, _ := os.ReadFile(filepath.Join(other, ".git"))
+	for name, plant := range map[string]func() error{
+		"a git folder of its own":   func() error { return os.WriteFile(link, []byte("gitdir: "+filepath.Join(planted, ".git")+"\n"), 0o644) },
+		"another agent's record":    func() error { return os.WriteFile(link, otherLink, 0o644) },
+		"no gitdir line":            func() error { return os.WriteFile(link, []byte(record+"\n"), 0o644) },
+		"a symlink to the record":   func() error { return os.Symlink(filepath.Join(other, ".git"), link) },
+		"a git folder in its place": func() error { return os.Mkdir(link, 0o755) },
+		"none":                      func() error { return nil },
+	} {
+		if err := os.RemoveAll(link); err != nil {
+			t.Fatal(err)
+		}
+		if err := plant(); err != nil {
+			t.Fatal(err)
+		}
+		if OwnWorktree(r, wt) {
+			t.Errorf("%s: Foreman's own", name)
+		}
+	}
+	// As git 2.48's worktree.useRelativePaths writes them, both ways.
+	relRecord, _ := filepath.Rel(wt, record)
+	relBack, _ := filepath.Rel(record, link)
+	_ = os.RemoveAll(link)
+	write(t, link, "gitdir: "+relRecord+"\n")
+	write(t, filepath.Join(record, "gitdir"), relBack+"\n")
+	if !OwnWorktree(r, wt) {
+		t.Error("a worktree linked with relative paths is not Foreman's own")
+	}
+}
+
 // An agent's repo folder exists before it opens the repo (Foreman mounts it
 // at start): opening makes the worktree in that empty folder, under the
 // guard as Foreman runs it.

@@ -43,7 +43,8 @@ export function Toasts({ children }: { children: ReactNode }) {
       {children}
       <div
         // pointer-events-auto: an open dialog turns pointer events off everywhere else.
-        className="pointer-events-auto fixed top-5 right-5 z-[60] flex w-80 flex-col gap-2"
+        // Below the project's bar, never over its buttons (the CEO, 2026-11-28).
+        className="pointer-events-auto fixed top-[calc(var(--barH)+10px)] right-5 z-[60] flex w-80 flex-col gap-2"
         aria-live="polite"
         role="status"
       >

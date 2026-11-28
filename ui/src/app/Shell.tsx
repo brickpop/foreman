@@ -14,6 +14,7 @@ import {
   useSettings,
   useTeams,
 } from "./queries";
+import { railItemWidth, railWidth } from "./rail";
 import { hasUnsentLine } from "./unsentLines";
 
 // The frame every screen lives in (wiki/product/features/app-shell.md): the
@@ -34,7 +35,15 @@ export function Shell() {
     <Toasts>
       <LiveEvents />
       <UnsentLinesGuard />
-      <div className="grid h-screen grid-cols-[44px_minmax(0,1fr)] max-[760px]:grid-cols-[minmax(0,1fr)]">
+      <div
+        className="grid h-screen grid-cols-[var(--rail-w)_minmax(0,1fr)] max-[760px]:grid-cols-[minmax(0,1fr)]"
+        style={
+          {
+            "--rail-w": `${railWidth}px`,
+            "--rail-item": `${railItemWidth}px`,
+          } as React.CSSProperties
+        }
+      >
         <button
           type="button"
           aria-label="Menu"

@@ -16,6 +16,7 @@ import {
   ReviewWithdrawn,
 } from "../api/types/workflow";
 import type { DiffLine } from "./diff";
+import { shownUrl, visible } from "./text";
 
 // The Reviews screens' logic (wiki/product/features/reviews.md), apart from
 // their components so it can be tested.
@@ -252,11 +253,11 @@ export function commentAt(
   return undefined;
 }
 
-/** The Inbox's reviews: what needs the CEO, what waits on a lead, and the last ones done (the
- * server lists only those, newest first). */
+/** The Inbox's reviews past the CEO: what waits on a lead, and the last ones done (the server
+ * lists only those, newest first). What needs the CEO is the project's open requests
+ * (app/inbox.ts). */
 export function reviewGroups(reviews: Review[]) {
   return {
-    needsYou: reviews.filter((v) => v.status === ReviewNeedsYou),
     waiting: reviews.filter((v) => v.status === ReviewChangesRequested),
     done: reviews.filter((v) => !isOpen(v)),
   };
@@ -277,51 +278,6 @@ export function readingFile(files: FileSpan[], top: number, bottom: number): str
   const crossing = files.find((f) => f.top <= top && f.bottom > top);
   if (crossing) return crossing.id;
   return files.find((f) => f.top > top && f.top < bottom)?.id;
-}
-
-/** The file tree's width bounds, in px (the CEO, 2026-11-11): the CEO drags it within them. */
-export const treeWidths = { min: 180, max: 560, start: 240 };
-
-/** A width for the tree, from a drag or a stored value: within the bounds, the start width when
- * it isn't a number (nothing stored, or something else). */
-export function treeWidth(px: number | string | null): number {
-  const n = typeof px === "string" ? Number.parseFloat(px) : px;
-  if (n === null || !Number.isFinite(n)) return treeWidths.start;
-  return Math.round(Math.min(treeWidths.max, Math.max(treeWidths.min, n)));
-}
-
-/** A control or invisible character: a bidi override, a zero-width space, a line
- * or paragraph separator. */
-const hidden = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-const hiddenAll = new RegExp(hidden.source, "gu");
-
-/** Text an agent wrote, made safe to read: each control or invisible formatting
- * character (bidi overrides, zero-width ones) shows as its code, `\u202E`, so it
- * can't reorder or hide what's around it (Audy, 2026-11-28). */
-export function visible(text: string): string {
-  return text.replace(
-    hiddenAll,
-    (c) => `\\u${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`,
-  );
-}
-
-/** A URL with its host as punycode when the host isn't plain ASCII, so a
- * lookalike (`gіthub.com`, a Cyrillic і) can't pass for the real one (Revy,
- * 2026-11-28): `https://xn--gthub-n2e.com/…`. Both `scheme://[user@]host/…` and
- * git's `[user@]host:path` forms; the rest of the URL stays as written. */
-export function asciiHost(url: string): string {
-  const m =
-    url.match(/^([a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?)([^/?#:]+)/i) ??
-    url.match(/^((?:[^/@:]+@)?)([^/:]+)(?=:)/);
-  // Only a host with letters beyond ASCII. One with a control or invisible
-  // character is left for visible() to show: the URL parser would drop it.
-  if (!m || /^[ -~]*$/.test(m[2]) || hidden.test(m[2])) return url;
-  try {
-    const host = new URL(`http://${m[2]}`).hostname;
-    return m[1] + host + url.slice(m[0].length);
-  } catch {
-    return url; // not a host a URL can hold: shown as written, made visible()
-  }
 }
 
 /** One entry of the submodule notice: what the branch does (`lead`) to a path, its
@@ -360,7 +316,7 @@ export function submoduleBlocks(
       ];
     return (d.submodules ?? []).map((s) => {
       const path = visible(s.path);
-      const shown = (u: string) => visible(asciiHost(u));
+      const shown = shownUrl;
       const urls = s.urls.map(shown);
       const notes = [
         ...(s.twice

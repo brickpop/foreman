@@ -1,9 +1,9 @@
 import * as Popover from "@radix-ui/react-popover";
-import { Link, useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { type RepoBranch, type Repo as RepoInfo, useClient } from "../../api/client";
 import { withoutTitle } from "../../app/frontmatter";
-import { projectName, repoName, repoTitle, when } from "../../app/model";
+import { projectName, when } from "../../app/model";
 import {
   useDeploymentOn,
   useRepoFile,
@@ -59,24 +59,6 @@ export function Repo() {
     });
   return (
     <div className="flex h-full min-h-[420px] flex-col gap-3 px-6 pt-6 pb-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/projects/$project/repos"
-          params={{ project: project.id }}
-          aria-label="Back to the repos"
-          title="Repos"
-          className="grid size-8 shrink-0 place-items-center rounded-md border border-line2 text-tx3 hover:border-line3 hover:text-tx"
-        >
-          <BackIcon />
-        </Link>
-        <h1
-          title={repoTitle(project, id)}
-          className="m-0 min-w-0 truncate text-[18px] font-semibold"
-        >
-          {repoName(project, id)}
-        </h1>
-        <span className="font-mono text-[12.5px] text-tx4">{id}/</span>
-      </div>
       {repos.isError && <p className="m-0 text-[13px] text-err">{repos.error.message}</p>}
       {repos.isPending && <Loading rows={6} />}
       {repos.data && !repo && (

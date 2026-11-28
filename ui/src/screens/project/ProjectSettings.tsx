@@ -44,7 +44,7 @@ function Configuration({ project }: { project: Project }) {
     "└─ state.db               deployments, sessions, requests (runtime)",
   ].join("\n");
   return (
-    <section className="flex max-w-[760px] flex-col gap-6 px-6 pt-6 pb-12">
+    <section className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-6 pt-6 pb-12">
       <GroupCard title="General">
         <ProjectNameField project={project} />
         <Folders project={project} folder={folder} />

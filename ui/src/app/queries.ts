@@ -83,6 +83,24 @@ export function useOpenFolder() {
   });
 }
 
+/** What the toast says once a shell command is copied: one place, so a line can join it. */
+export const shellCopied = { title: "Shell command copied", body: "Paste it in your terminal." };
+
+/** The command for a shell in an agent's container, in its sandbox: read while the
+ * button copying it shows, so a click copies at once (Safari allows a copy only
+ * inside the click). Foreman never runs it. */
+export function useShellCommand(instance: string) {
+  const c = useClient();
+  return useQuery({
+    queryKey: ["shell", instance],
+    queryFn: () => c.agents.shell(instance),
+    retry: false,
+    // Dropped as the button goes (its container stopped): a restarted container is
+    // read afresh, and a refusal never leaves an earlier command to copy.
+    gcTime: 0,
+  });
+}
+
 /** Opens a terminal at an agent's worktree. A failure shows as a toast. */
 export function useOpenTerminal() {
   const c = useClient();

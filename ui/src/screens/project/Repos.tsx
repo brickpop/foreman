@@ -17,7 +17,7 @@ import { keys, useDeployments, useRepos } from "../../app/queries";
 import { AddRepo } from "../../components/AddRepo";
 import { BranchCleanup } from "../../components/BranchCleanup";
 import { FolderBrowser, useFolderBrowser } from "../../components/FolderBrowser";
-import { RepoIcon } from "../../components/icons";
+import { MoreIcon, RepoIcon } from "../../components/icons";
 import { Confirm, Modal } from "../../components/Overlays";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toasts";
@@ -28,7 +28,7 @@ import { useProject } from "./useProject";
 // code repo, wherever it is on disk, each opening its own page (Repo), with
 // what keeps agents from using it; then its HQ. Added, created,
 // located, renamed, removed and given their default branch here, from each
-// card's ⋯ menu; renaming and removing wait until no team is deployed. Each
+// card's menu (three dots); renaming and removing wait until no team is deployed. Each
 // repo shows by its name (repoName); its id is made from that name.
 
 type Changing = {
@@ -424,7 +424,7 @@ function RepoMenu({
         aria-label={`Change ${shown}`}
         className="grid size-7 place-items-center rounded-md text-tx3 hover:bg-hover hover:text-tx data-[state=open]:bg-hover"
       >
-        ⋯
+        <MoreIcon />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content

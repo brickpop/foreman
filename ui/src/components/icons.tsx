@@ -1,13 +1,26 @@
+import type { FileDiff } from "../app/diff";
+
 // The few icons the UI draws, inline: no icon library for a handful of shapes.
 // They take the text color and size of where they sit.
 
+/** Three dots in a row: a menu of more actions (a repo card's). */
+export function MoreIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0">
+      <circle cx="3.5" cy="8" r="1.25" fill="currentColor" />
+      <circle cx="8" cy="8" r="1.25" fill="currentColor" />
+      <circle cx="12.5" cy="8" r="1.25" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** A chevron pointing right; rotated 90° when open. */
-export function Chevron({ open }: { open: boolean }) {
+export function Chevron({ open, size = "size-3" }: { open: boolean; size?: string }) {
   return (
     <svg
       viewBox="0 0 16 16"
       aria-hidden="true"
-      className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+      className={`${size} shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
     >
       <path
         d="M6 4l4 4-4 4"
@@ -205,6 +218,24 @@ export function ForemanFolderIcon({ size = "size-3.5" }: { size?: string }) {
 // The rail's icons (wiki/product/features/app-shell.md#the-rail): one
 // meaning each, drawn at the rail's size.
 
+/** A house: Home, the Dashboard. */
+export function HomeIcon({ size = "size-[18px]" }: { size?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className={`${size} shrink-0`}>
+      <path d="M2 7.5L8 2.5l6 5M3.5 6.5v7h3.25v-4h2.5v4h3.25v-7" {...line} />
+    </svg>
+  );
+}
+
+/** A plus: a new project. */
+export function PlusIcon({ size = "size-[18px]" }: { size?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className={`${size} shrink-0`}>
+      <path d="M8 3v10M3 8h10" {...line} />
+    </svg>
+  );
+}
+
 /** A terminal window: a project's Session. */
 export function SessionIcon({ size = "size-[18px]" }: { size?: string }) {
   return (
@@ -297,3 +328,28 @@ export function MenuIcon({ size = "size-[18px]" }: { size?: string }) {
     </svg>
   );
 }
+
+/** How a file changed, as GitHub shows it (the CEO, 2026-11-28): a box with a plus (added,
+ * --ok), a minus (deleted, --err), or for a changed file an arrow (renamed) or a dot (edited),
+ * both --tx3. */
+export function FileChangeIcon({ change }: { change: FileDiff["change"] }) {
+  const { mark, color, label } = fileChanges[change];
+  return (
+    <svg viewBox="0 0 16 16" role="img" aria-label={label} className={`size-3.5 shrink-0 ${color}`}>
+      <title>{label}</title>
+      <rect x="2" y="2" width="12" height="12" rx="2.5" {...line} />
+      {mark === "dot" ? (
+        <circle cx="8" cy="8" r="2" fill="currentColor" />
+      ) : (
+        <path d={mark} {...line} />
+      )}
+    </svg>
+  );
+}
+
+const fileChanges = {
+  new: { mark: "M8 5v6M5 8h6", color: "text-ok", label: "Added" },
+  deleted: { mark: "M5 8h6", color: "text-err", label: "Deleted" },
+  renamed: { mark: "M5 8h6M8.5 5.5L11 8l-2.5 2.5", color: "text-tx3", label: "Renamed" },
+  "": { mark: "dot", color: "text-tx3", label: "Edited" },
+} as const;

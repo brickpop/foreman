@@ -9,19 +9,32 @@ import { Loading } from "../../components/ui";
 import { useProject } from "./useProject";
 
 // The Repos' file trees, in the side panel (wiki/product/features/repos.md): the
-// project's repos, its HQ last; the repo open unfolds into its files on the branch shown.
+// project's repos, its HQ last; each repo opened unfolds into its files on its branch.
 
 type At = { repo: string; branch: string };
 
-/** The repos, only the one open unfolded (the CEO, 2026-11-28): a click on another
- * goes to its page, a click on the one open does nothing. Picking a file opens it
- * in the page. */
+/** The repos, each opened one unfolded on its branch (the CEO, 2026-11-28): a click on
+ * another repo goes to its page and unfolds it too; a click on an open repo folds it.
+ * Picking a file opens it in the page, on its repo and branch. */
 export function RepoFiles({ onPicked }: { onPicked: () => void }) {
   const project = useProject();
   const repos = useRepos(project.id);
   const navigate = useNavigate();
   const current = useParams({ strict: false }).repo;
   const search: { branch?: string; path?: string } = useSearch({ strict: false });
+  // The repos opened, each at the branch last shown on its page, and those folded since.
+  // Going to another repo, or another branch, opens it.
+  const [opened, setOpened] = useState(new Map<string, string | undefined>());
+  const [folded, setFolded] = useState(new Set<string>());
+  const [shown, setShown] = useState<string>();
+  const now = current && `${current}@${search.branch ?? ""}`;
+  if (now !== shown) {
+    setShown(now);
+    if (current) {
+      setOpened(new Map(opened).set(current, search.branch));
+      setFolded(without(folded, current));
+    }
+  }
   if (repos.isError)
     return <p className="m-0 px-1.5 text-[12.5px] text-err">{repos.error.message}</p>;
   if (repos.isPending) return <Loading rows={4} />;
@@ -31,39 +44,42 @@ export function RepoFiles({ onPicked }: { onPicked: () => void }) {
     list.some((r) => r.id === id),
   );
   return ids.map((id) => {
-    const open = id === current;
-    const at = open && shownAt(list, id, search.branch);
+    const open = opened.has(id) && !folded.has(id);
+    const at = open && shownAt(list, id, opened.get(id));
     return (
       <div key={id} className="flex flex-col">
         <TreeRow
           folder
           open={open}
-          current={open && !search.path}
+          current={id === current && !search.path}
           title={repoTitle(project, id)}
           icon={<RepoIcon />}
           onClick={() => {
-            if (!open)
+            if (open) setFolded(new Set(folded).add(id));
+            else if (id === current) setFolded(without(folded, id));
+            else
               navigate({
                 to: "/projects/$project/repos/$repo",
                 params: { project: project.id, repo: id },
+                search: { branch: opened.get(id) },
               });
           }}
         >
           {repoName(project, id)}
         </TreeRow>
-        {open && at && (
+        {at && (
           <TreeChildren>
             {/* Keyed by branch: another branch's tree starts folded. */}
             <Tree
               key={at.branch}
               project={project.id}
               at={at}
-              path={search.path ?? ""}
+              path={id === current ? (search.path ?? "") : ""}
               onPick={(path) => {
                 navigate({
                   to: "/projects/$project/repos/$repo",
                   params: { project: project.id, repo: id },
-                  search: { branch: search.branch, path },
+                  search: { branch: opened.get(id), path },
                 });
                 onPicked();
               }}
@@ -73,6 +89,13 @@ export function RepoFiles({ onPicked }: { onPicked: () => void }) {
       </div>
     );
   });
+}
+
+/** A copy of a set, without one entry. */
+function without(set: Set<string>, id: string): Set<string> {
+  const next = new Set(set);
+  next.delete(id);
+  return next;
 }
 
 /** The branch's files as a tree: a folder opens in place (read when opened),

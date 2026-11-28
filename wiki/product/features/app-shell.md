@@ -10,7 +10,7 @@ The frame every screen lives in: a fixed left rail, a main area, and the overlay
 
 ## Layout
 
-A two-column grid: the rail **44px**, main area `minmax(0, 1fr)`, full viewport height. The main area scrolls as a whole, except on a project's [Session](./sessions.md), which fills the height and scrolls inside its terminal. Every screen has the same slim sides, 24px ([Project page → Layout](./project-page.md#layout)).
+A two-column grid: the rail **66px** (the CEO, 2026-11-28), main area `minmax(0, 1fr)`, full viewport height. The main area scrolls as a whole, except on a project's [Session](./sessions.md), which fills the height and scrolls inside its terminal. Every screen has the same slim sides, 24px ([Project page → Layout](./project-page.md#layout)).
 
 **One breakpoint** (basic responsiveness): under 760px the rail hides behind a menu button (three lines) at the top left and opens as a 260px overlay. On a project's page the button sits at the left of its bar, which leaves it room; elsewhere the content starts below it; everything else keeps its layout and scrolls horizontally where it needs the width (e.g. the 880px [board](./board.md)). Touch is not a goal (the CEO, 2026-11-28).
 
@@ -18,15 +18,22 @@ Screens: [Dashboard](./dashboard.md); a [Project](./project-page.md), with its s
 
 ## The rail
 
-One column, `--side` background, `--line` right border, each icon with one meaning always (the CEO, 2026-11-28: one column only). Top to bottom:
+One column, `--side` background, `--line` right border, each icon with one meaning always (the CEO, 2026-11-28: one column only). Every item is a 36px-wide row, centered in the column (`--tx3`, `--hover` on hover, the current place `--raised` `--tx`, an `--acc` outline for keyboard focus), with a [tooltip](#tooltips) and an `aria-label` of its name. Top to bottom (the CEO, 2026-11-28; Dessy's specs):
 
-1. **The Foreman tile**: a 28px accent square with "F" (`--acc`, `--accInk`, Mono 700 12px). A click always goes to the **Dashboard**, where the tile shows raised (`--raised`), as an open section does; a ring shows only for keyboard focus. Its badge sits on its top right, inside the rail. Resting on it opens the [project popover](#the-project-popover).
-2. **The open project's sections**, one icon each (18px, in a 36px row, `--tx3`; the open one `--raised` `--tx`), with a tooltip and an `aria-label` of its name: **Session** (a terminal window), **Inbox** (a tray), **Board** (columns), **Repos** (a fork), **Wiki** (a book), **Team** (two people), **Project settings** (sliders). Off a project (the Dashboard, Settings, the Chief of Staff) there are none: only the tile and the gear.
-3. **Foreman settings** at the bottom, a gear: opens [Settings](./settings.md), and shows active on every Settings page, the team and agent pages included. Sliders and gear never look alike.
+1. **Home**, fixed at the top: a 28px accent square (`--acc`) with a house (18px, `--accInk`). A click always goes to the **Dashboard**, where it shows raised (`--raised`), as an open section does; a ring shows only for keyboard focus. Its badge sits on its top right, inside the rail. `Ctrl+Alt+P` opens the [project popover](#the-project-popover) beside it.
+2. **The middle**, the only part that scrolls when the rail overflows (its scrollbar hidden, a 12px fade at each edge with more beyond it; the current section scrolls into view as the page loads and on a project switch):
+   - **The open project's sections**, one icon each (18px): **Session** (a terminal window), **Inbox** (a tray), **Board** (columns), **Repos** (a fork), **Wiki** (a book), **Team** (two people), **Project settings** (sliders).
+   - A divider (`--line`), then **every other visible project as a box**: 28px, radius 6, 1–2 initials (11px 600) of how it shows, the first letters of its first two words (split on spaces, `-`, `_`, `.`), or of its only word, letters and digits only (none left: its id's first letter). Its hue comes from its id, the same every time (FNV-1a onto six: blue, green, purple, teal, orange, pink; never amber), in its hue, on a soft tint of it (`--hueBox`, `--hueBoxTx`), readable at 4.5:1 or more. Its mark sits over the box's top right corner, clear of the initials. A click opens its **Session**. `projectInitials` and `projectHue` in `ui/src/app/rail.ts`.
+
+   Off a project (the Dashboard, Settings, the Chief of Staff) there are no sections and no divider: every visible project shows as a box under Home.
+3. **The footer**, fixed (a `--line` border above):
+   - **Hidden projects** (a chevron pointing down), only while some project is [hidden](../models/project-config.md#the-project-record): a menu right of the rail, bottom-aligned, a row per hidden project with its box, name and mark; Escape closes it, back to the button.
+   - **New project** (a plus): opens [Add a project](./add-project.md).
+   - **Foreman settings**, a gear: opens [Settings](./settings.md), and shows active on every Settings page, the team and agent pages included. Sliders and gear never look alike.
 
 The icons are drawn by hand in `ui/src/components/icons.tsx`, like the others: no icon library.
 
-**Which project is open:** every project page starts with [the project's bar](./project-page.md#the-projects-bar), `<project> · <Section>`; the project popover marks it, and the browser tab says `<project> · Foreman`.
+**Which project is open:** every project page starts with [the project's bar](./project-page.md#the-projects-bar), `<project> · <Section>`; the project popover marks it, and the browser tab says `<project> · Foreman`. The open project has no box in the rail.
 
 ### Badges
 
@@ -35,12 +42,16 @@ One mark per item: a **needs-you badge** (`--attn`, `--attnInk`, Mono 600 10px, 
 | Where | Shows |
 |---|---|
 | Foreman tile | The badge with what needs the CEO in every project but the open one (on the Dashboard: all of them, hidden ones included) |
-| Each project in the popover | Its badge, else its busy dot, else nothing |
-| Folded **More** | One mark for the hidden projects: their badge total, else the first busy one's dot |
+| Each project in the popover, and each box | Its badge, else its busy dot, else nothing |
+| Folded **More**, and **Hidden projects** | One mark for the hidden projects: their badge total, else the first busy one's dot |
 | Inbox icon | The open project's badge |
 | Session icon | The open project's busy dot |
 
-Each mark has a tooltip saying what it means: the status, or `3 requests need you`. Screen readers hear the mark in the item's name: `Foreman, Dashboard. 3 requests need you in other projects`, `Inbox. 2 requests need you`, `Session. running`.
+Every mark sits over its item's top right corner, reaching 4px past it, so a `9+` stays well inside the rail. The item's tooltip says what it means, after its name. Screen readers hear the mark in the item's name: `Foreman, Dashboard. 3 requests need you in other projects`, `Inbox. 2 requests need you`, `Session. running`.
+
+### Tooltips
+
+Every rail item shows its name in a tooltip (the CEO, 2026-11-28; Radix Tooltip): at once when the pointer rests on it or the keyboard focuses it, switching to the next item with no delay, closing as the pointer leaves. It sits 4px past the rail's edge, centered on the item (`--panel`, `--line2` border, the overlay shadow, radius 6, 12px `--tx`, no arrow). It reads the name, then the mark: `Wiki`, `Acme Web · 3 requests need you`, `Session · running`, `Hidden projects (4)`, `Dashboard · 2 requests need you in other projects`. None in the narrow overlay, where the names show. Screen readers hear only the item's name, once: the tooltip is for the eye.
 
 ### The project popover
 
@@ -50,27 +61,26 @@ Beside the rail, at the tile's top, with no gap (`--panel`, `--line2` border, ra
 - **More (N)**: the hidden projects, folded, with one mark while folded; open while one of them is the open project.
 - A divider, then **`+ New project`**, which opens [Add a project](./add-project.md).
 
-**Opening and closing** (`useHoverMenu`): it opens after the pointer rests **300ms** on the tile, so passing over it opens nothing, and closes **200ms** after the pointer leaves both the tile and the popover, when an item is picked, or on Escape. Opened by the pointer, it leaves the keyboard where it was (the terminal, say).
-
-**Keyboard:** focusing the tile opens the popover at once, the focus staying on the tile: **Enter** still goes to the Dashboard, **↓** moves into the list, at the open project. In the list, ↑/↓ move, typing a letter jumps to a project, Enter opens it, Escape closes the popover and puts the focus back on the tile.
+**Opening and closing:** `Ctrl+Alt+P`, or **↓** on the focused tile, opens it, the focus on the open project (the pointer doesn't open it, because the tooltips and boxes show the projects: the CEO, 2026-11-28). It closes when an item is picked (the focus left on the page), on a click outside, or on Escape (the focus back on the tile, its tooltip not shown). In the list, ↑/↓ move, typing a letter jumps to a project, Enter opens it, Escape closes the popover and puts the focus back on the tile.
 
 **Shortcuts**, caught by the window before the terminal (as [Line's](./sessions.md) is), by key position so any layout works:
 
 - **`Ctrl+Alt+P`** opens the popover from anywhere, the focus on the open project. `Ctrl+K` is not used: shells use it.
 - **`Ctrl+Alt+↓` / `Ctrl+Alt+↑`** moves to the next or previous visible project by name, round the ends, keeping the section (a repo's or a review's page opens that section's top, the Repos list or the Inbox). Hidden projects are skipped; from one of them, or from no project, it goes to the first visible one.
 
-**Narrow screens:** in the 260px overlay the project list shows inline under the tile (no hovering), the icons show their names with each badge or dot at the row's right end, and picking anything closes the overlay.
+**Narrow screens:** the 260px overlay keeps the rail's order, each item with its name beside its icon or box and its badge or dot at the row's right end. **`Hidden projects (n)`** moves to the end of the scroll area, after a divider, and unfolds its list in place; the footer keeps `New project` and `Foreman settings`. Picking anything else closes the overlay. No popover there.
 
 Data: projects from the [home](../models/home.md), instances from the runtime state ([Deployment](../models/deployment.md)), the badges from open [requests](../models/request.md). All of it updates live from server events ([API](../architecture/api.md)).
 
 ## The side panel
 
-260px between the rail and the page (`--side`, a `--line` right border), on the **Wiki** and **Repos** sections only, holding their file trees: the wiki's ([Wiki reader](./wiki-reader.md#file-tree)), or the project's repos, each unfolding into its files ([Repos → A repo's page](./repos.md#a-repos-page)). The pages have no tree column of their own: one tree only (the design the CEO accepted on 2026-11-28).
+Between the rail and the page, 260px at first (`--side`, a `--line` right border), on the **Wiki**, **Repos** and **Inbox** sections only, holding their file trees: the wiki's ([Wiki reader](./wiki-reader.md#file-tree)), the project's repos, each unfolding into its files ([Repos → A repo's page](./repos.md#a-repos-page)), or the Inbox's entries, and on a review its changed files ([Reviews → The Inbox](./reviews.md#the-inbox); the CEO, 2026-11-28). The pages have no tree column of their own: one tree only (the design the CEO accepted on 2026-11-28).
 
-- **The rail opens it:** Wiki or Repos clicked from another section opens that section and the panel; clicked again there, it opens or closes the panel and stays on the page (the entry or file open stays). Other icons leave it as it was.
-- **Remembered** open or closed in this browser (`foreman.sidePanel`), one state for both. Open on a first visit.
-- **Keyboard:** the trees keep their keys (Tab moves through the rows, Enter or Space opens a file or folds a folder). The panel is a labelled region: `Wiki files`, `Repo files`. On its own section, the rail's Wiki or Repos icon says whether the panel is open (`aria-expanded`) and points at it (`aria-controls`).
-- **Under 760px** it opens over the page (as the rail's overlay, a dimmed backdrop), from a toggle named after it (**`Wiki files`**, **`Repo files`**) at the right end of the project's bar, or from the rail, and closes when a file is picked, on Escape, or a click beside it. Opening, the keyboard goes to the selected row (else the first); closing, back to the toggle. It never shows on its own as a page loads, and follows the window as it crosses 760px.
+- **The rail opens it:** Wiki, Repos or Inbox clicked from another section opens that section and the panel; clicked again there, it opens or closes the panel and stays on the page (the entry or file open stays). Other icons leave it as it was.
+- **Its width is the CEO's** (the CEO, 2026-11-28): dragged by its right border (a `col-resize` cursor; the border also takes focus, and the arrow keys move it 16px) between 180px and 560px, and never so wide that the page beside it keeps less than 480px (Dessy, 2026-11-28: a narrower window holds it narrower, the width set coming back as the window widens), one width for every section's panel, remembered in this browser (`foreman.sidePanelWidth`). Over the page (under 760px) it stays 260px, with no handle.
+- **Remembered** open or closed in this browser (`foreman.sidePanel`), one state for all three. Open on a first visit.
+- **Keyboard:** the trees keep their keys (Tab moves through the rows, Enter or Space opens a file or folds a folder). The panel is a labelled region: `Wiki files`, `Repo files`, `Inbox` (`Changed files` on a review). On its own section, the rail's Wiki, Repos or Inbox icon says whether the panel is open (`aria-expanded`) and points at it (`aria-controls`).
+- **Under 760px** it opens over the page (as the rail's overlay, a dimmed backdrop), from a toggle named after it (**`Wiki files`**, **`Repo files`**, **`Inbox`**; narrow screens are not a goal for the Inbox's) at the right end of the project's bar, or from the rail, and closes when a file is picked, on Escape, or a click beside it. Opening, the keyboard goes to the selected row (else the first); closing, back to the toggle. It never shows on its own as a page loads, and follows the window as it crosses 760px.
 
 ## Overlays
 
@@ -78,7 +88,7 @@ Data: projects from the [home](../models/home.md), instances from the runtime st
 |---|---|---|
 | Side sheet (board card) | Fixed right, `min(460px, 100vw)` wide, full height, `--panel`, `--line2` left border | 44 |
 | Modals ([Deploy](./deploy-team.md), [Add project](./add-project.md)) | Centered panel `min(520px, 100%)`, at most the window's height less the backdrop padding (it scrolls past that), padding 24, radius 14, on a `rgba(5,6,7,0.55)` backdrop with 20px padding; its title with a close `×` at the right (the CEO, 2026-11-04), as drawers have | 50 |
-| Toasts | Fixed top 20px, right 20px, 320px wide, gap 8 | 60 |
+| Toasts | Fixed 10px below the [project's bar](./project-page.md#the-projects-bar) and the Session's header (both `--barH`, 42px), never over their buttons (the CEO, 2026-11-28); right 20px, 320px wide, gap 8 | 60 |
 
 Drawers and the side sheet overlay the content; they don't push it. Clicking outside a drawer or the side sheet closes it (except on another board card, which the side sheet then shows: [Board](./board.md#interactions)), and clicking a modal backdrop closes the modal. Escape closes the topmost overlay, and modals trap focus. The exception is a modal holding a terminal (the Connect dialog, [Settings](./settings.md#profiles)): it closes through its own buttons only, since Escape belongs to the terminal ([Design system](../design/design-system.md#accessibility-v1-scope)).
 

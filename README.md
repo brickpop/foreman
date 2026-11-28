@@ -37,9 +37,17 @@ Foreman prints a URL with an access token and opens it in your browser. Use that
 
 Foreman's folder, `~/foreman/`, holds what is yours: `hq/`, Foreman's HQ (a git repo with your teams and `instructions.md`, your instructions to every agent); `projects/<project>/`, each project's HQ (`hq/`, a git repo with its wiki and `project.toml`) and its files for and from the agents (`files/`); and `worktrees/<project>/<agent>/`, the agents' worktrees, where you can look at their work and run it. Back up `hq/` and `projects/`; `worktrees/` can go (every commit is in your repos, and Foreman makes a worktree again when its agent needs it). To put the folder elsewhere, stop Foreman, move it, and set `foreman_folder` in `~/.foreman/settings.toml` (inside your home folder).
 
+The Session header can open a terminal at an agent's worktree, on macOS and Linux. On macOS it uses Terminal. On Linux with a display, it uses the first of these on your `PATH`: `x-terminal-emulator` (your system's default), `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `wezterm`, `foot`, `tilix`, `terminator`, `xterm`. With none, there is no Terminal button. There is nothing to set up.
+
 A project is its HQ plus a set of git repos anywhere in your home folder. Agents never work in your checkouts: each gets its own git worktree of each repo, and work reaches `main` only when you merge it.
 
 Ctrl-C stops Foreman and its agents: they go to sleep, and wake with their conversation when work arrives on the next run (a second Ctrl-C leaves them running instead).
+
+## Security
+
+An agent can write anything in its worktree, its `.git` file included. Foreman's own git never follows that file: it takes the worktree's git folder from the code repo's record. Before Foreman opens a terminal there, it also checks that every `.git` in the worktree is still a link Foreman made: the root's to its record, a submodule's to its folder in that record. Otherwise, a git-aware shell prompt could run a command the agent planted in a git config. Under Podman, agents can't change the code repo's own git folder, so these checks hold. Under the `direct` engine there is no isolation, and they prove nothing.
+
+Other files in a worktree can still run code when you open a shell or a tool there: a `.envrc` for direnv, an editor's project settings, a build script you run. Treat an agent's worktree as untrusted code, as you would a stranger's pull request.
 
 ## Develop
 

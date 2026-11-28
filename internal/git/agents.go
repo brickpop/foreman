@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -189,6 +190,58 @@ func recordOf(repo, path, configured, sandboxes string) (record, root string, ok
 func within(p, folder string) bool {
 	rel, err := filepath.Rel(folder, p)
 	return err == nil && rel != "." && filepath.IsLocal(rel)
+}
+
+// OwnWorktree says whether a shell in worktree would run git only on the git
+// folders Foreman made for it, as a git-aware shell prompt does through each
+// .git it finds. The worktree must be one Foreman's git trusts (locate) of
+// repo, its .git a plain file naming that same record, and every other .git
+// in it a plain file naming a submodule's folder in the record's modules/:
+// git status at the root goes into each submodule through its .git. It only
+// reads files: running git in a folder an agent controls is the danger.
+func OwnWorktree(repo, worktree string) bool {
+	// root is the worktree as locate found it, from the sandboxes' real
+	// folder: worktree itself may be reached through a symlink to them.
+	record, root, err := locate(worktree)
+	if err != nil || record == "" {
+		return false
+	}
+	// A worktree's own record, not a submodule's (worktree is its root).
+	gitDir, err := filepath.EvalSymlinks(filepath.Join(repo, ".git"))
+	if err != nil || filepath.Dir(record) != filepath.Join(gitDir, "worktrees") {
+		return false
+	}
+	if target, ok := gitLink(root); !ok || target != record {
+		return false
+	}
+	modules := filepath.Join(record, "modules")
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Name() != ".git" || p == filepath.Join(root, ".git") {
+			return nil
+		}
+		if target, ok := gitLink(filepath.Dir(p)); !ok || !within(target, modules) {
+			return errNotOwn
+		}
+		if d.IsDir() {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	return err == nil
+}
+
+var errNotOwn = errors.New("not Foreman's")
+
+// gitLink is where dir's .git points, as a real path, when it is a plain
+// file (not a folder, not a symlink).
+func gitLink(dir string) (string, bool) {
+	if info, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	return gitFile(dir)
 }
 
 // repairRecord links a worktree and its record again after one of them

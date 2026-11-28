@@ -22,6 +22,7 @@ import {
   applyMention,
   countdown,
   draftNotice,
+  hasSession,
   isLineShortcut,
   linePlaceholder,
   lineShortcut,
@@ -41,7 +42,7 @@ import { Terminal, type TerminalHandle } from "../../components/Terminal";
 import { useToast } from "../../components/Toasts";
 import { Button, CopyButton, Dot, LeadTag, Loading, Spinner } from "../../components/ui";
 import { ProjectBar } from "../Project";
-import { AgentBranch, FilesMenu, WorktreesMenu } from "./SessionHeader";
+import { AgentBranch, EnterShell, FilesMenu, WorktreesMenu } from "./SessionHeader";
 import { useProject } from "./useProject";
 
 // A project's Session section (wiki/product/features/sessions.md): the team
@@ -117,7 +118,7 @@ export function Session() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Under 760px, room on the left for the menu button, as the project's bar has. */}
-      <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5 max-[760px]:pl-14">
+      <div className="flex h-(--barH) shrink-0 items-center gap-2.5 border-b border-line px-4 max-[760px]:pl-14">
         <Dot status={d.status} title={d.status} />
         <h1 className="m-0 min-w-16 truncate text-[15px] font-semibold">
           {projectNameOf(project)}{" "}
@@ -135,6 +136,13 @@ export function Session() {
         {instance && <AgentBranch key={instance.id} shown={instance} />}
         {d.needsYou && <Dot title="Needs you" />}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {instance && (
+            <EnterShell
+              key={instance.id}
+              shown={instance}
+              name={team?.config.agents[instance.agentId]?.name ?? instance.agentId}
+            />
+          )}
           {instance && (
             <WorktreesMenu
               key={instance.id}
@@ -304,7 +312,7 @@ function AgentSession({
   };
   // The shortcut: open Line; from the terminal, back into Line; from Line, close it.
   // Asleep, stopped or queued: no session runs; the body says why, and what to do.
-  const asleep = ["asleep", "stopped", "queued"].includes(instance.status);
+  const asleep = !hasSession(instance.status);
   const toggleLine = () => {
     if (asleep) return;
     if (!lineMode) setLineMode(true);

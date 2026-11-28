@@ -1,9 +1,18 @@
 import type { Instance, Project, Request } from "../api/client";
+import { openRequests } from "./inbox";
 import { projectName } from "./model";
 import { deploymentStatus } from "./sessions";
+import type { Accent } from "./theme";
 
 // What the rail and its project popover show (wiki/product/features/app-shell.md#the-rail): each project's needs-you count and busy status, the one mark
 // each place shows, and the keys that switch projects.
+
+/** The rail's width, in px (the CEO, 2026-11-28): the grid's first column, and what the side
+ * panel and the rail's menus are placed by. */
+export const railWidth = 66;
+
+/** The width of each rail item, centered in the rail. */
+export const railItemWidth = 36;
 
 export type RailProject = {
   id: string;
@@ -31,14 +40,13 @@ export function railModel(
   instances: Instance[],
   requests: Request[],
 ): RailModel {
-  const open = requests.filter((r) => r.status === "open");
   const row = (p: Project): RailProject => {
     const on = instances.filter((i) => i.deploymentId.split("@")[1] === p.id);
     const status = deploymentStatus(on);
     return {
       id: p.id,
       name: projectName([p], p.id),
-      inbox: open.filter((r) => r.projectId === p.id).length,
+      inbox: openRequests(requests, p.id).length,
       ...(on.length > 0 && busy.includes(status) && { busy: status }),
     };
   };
@@ -74,21 +82,52 @@ export function elsewhere(model: RailModel, open?: string): number {
     .reduce((n, p) => n + p.inbox, 0);
 }
 
+/** A project's box in the rail: 1–2 initials of how it shows, the first letters of its first
+ * two words (split on spaces, "-", "_", "."), or of its only word. Letters and digits only;
+ * with none, the id's first letter. */
+export function projectInitials(name: string, id: string): string {
+  const words = name
+    .split(/[\s\-_.]+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
+    .filter(Boolean);
+  // Uppercased first, so a letter that uppercases to two ("ß" → "SS") still gives one.
+  const first = (w: string) => Array.from(w.toUpperCase())[0] ?? "";
+  return words.length > 0 ? words.slice(0, 2).map(first).join("") : first(id);
+}
+
+/** The boxes' hues, fixed: never amber, which marks what needs the CEO. */
+export const projectHues: readonly Accent[] = ["blue", "green", "purple", "teal", "orange", "pink"];
+
+/** A project's hue, the same every time: its id hashed (FNV-1a) onto the hues. */
+export function projectHue(id: string): Accent {
+  let h = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(id)) h = Math.imul(h ^ byte, 0x01000193);
+  return projectHues[(h >>> 0) % projectHues.length];
+}
+
 /** A badge's text: the count, capped at 9+. */
 export function badgeText(count: number): string {
   return count > 9 ? "9+" : String(count);
 }
 
 /** A needs-you count in words: "3 requests need you". */
-export function needsYou(count: number): string {
+function needsYou(count: number): string {
   return `${count} ${count === 1 ? "request needs" : "requests need"} you`;
+}
+
+/** A mark in words, e.g. "3 requests need you", "running". */
+function markWords(mark: NonNullable<Mark>, where: string): string {
+  return "status" in mark ? mark.status : `${needsYou(mark.count)}${where}`;
 }
 
 /** What a screen reader hears after an item's name, e.g. ". 3 requests need you". */
 export function markLabel(mark: Mark, where = ""): string {
-  if (!mark) return "";
-  if ("status" in mark) return `. ${mark.status}`;
-  return `. ${needsYou(mark.count)}${where}`;
+  return mark ? `. ${markWords(mark, where)}` : "";
+}
+
+/** A rail item's tooltip: its name, then its mark, e.g. "Acme Web · 3 requests need you". */
+export function railTip(name: string, mark: Mark, where = ""): string {
+  return mark ? `${name} · ${markWords(mark, where)}` : name;
 }
 
 /** The project `step` (1 next, -1 previous) moves to from `open`, by name among the

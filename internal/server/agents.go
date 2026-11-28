@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
+	"github.com/brickpop/foreman/internal/home"
 	"github.com/brickpop/foreman/internal/instances"
 	"github.com/brickpop/foreman/internal/store"
 )
@@ -30,6 +32,9 @@ type Agents interface {
 	// Restart stops a running instance and starts it again, on its project's
 	// profile as it is now; one that isn't up is left as it is.
 	Restart(ctx context.Context, instance string) error
+	// Shell is the command for a shell in a live instance's container, in
+	// its sandbox, for the CEO to copy; the server never runs it.
+	Shell(ctx context.Context, instance string) (string, error)
 }
 
 // deployRequest is the body of POST /api/deployments.
@@ -57,6 +62,26 @@ func agentRoutes(mux *http.ServeMux, a Agents) {
 			writeError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		default:
 			writeJSON(w, http.StatusOK, map[string]string{"prompt": text})
+		}
+	})
+	mux.HandleFunc("GET /api/instances/{id}/shell", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		command, err := a.Shell(r.Context(), id)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("There is no agent %s.", id))
+		case errors.Is(err, home.ErrNotFound):
+			writeError(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("%s's project isn't in Foreman any more.", id))
+		case errors.Is(err, instances.ErrNoContainer):
+			writeError(w, http.StatusConflict, "NO_CONTAINER", "Agents run without containers on this machine (engine = \"direct\"), so there is no container shell to copy.")
+		case errors.Is(err, instances.ErrNotRunning):
+			writeError(w, http.StatusConflict, "NOT_RUNNING", fmt.Sprintf("%s isn't running: its container exists only while it runs.", id))
+		case errors.Is(err, instances.ErrUnquotable):
+			writeError(w, http.StatusConflict, "UNQUOTABLE", "The command can't be quoted safely: its folder or container name holds a quote, a backslash or a control character.")
+		case err != nil:
+			writeError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+		default:
+			writeJSON(w, http.StatusOK, map[string]string{"command": command})
 		}
 	})
 	for _, action := range []struct {

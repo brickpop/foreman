@@ -28,6 +28,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -87,13 +88,18 @@ type Deps struct {
 	Runner runner.Runner
 	// Direct: the runner has no containers (the Direct engine), so it mounts
 	// nothing, and a run may open any repo, one added since it started too.
-	Direct      bool
-	Images      runner.Images
-	Git         Git
-	Config      Config
-	Deployments store.Deployments
-	Instances   store.Instances
-	Adapters    map[string]harness.Adapter // by harness name (claude-code, …)
+	Direct bool
+	// ContainerShell is the command for a shell in a running instance's
+	// container (its process name) in a folder, for the CEO to paste
+	// (podman.ShellCommand), or why it can't be quoted safely; nil on an
+	// engine without containers.
+	ContainerShell func(container, dir string) (string, error)
+	Images         runner.Images
+	Git            Git
+	Config         Config
+	Deployments    store.Deployments
+	Instances      store.Instances
+	Adapters       map[string]harness.Adapter // by harness name (claude-code, …)
 	// Profile is the profile a project's agents run on (a harness and its
 	// credentials) and its folder, as it is when asked: a change reaches
 	// each agent at its next start.
@@ -158,6 +164,11 @@ var (
 	ErrInvalid = errors.New("instances: can't deploy")
 	// ErrNotReady means agents can't start yet (Deps.Blocked).
 	ErrNotReady = errors.New("agents can't start yet")
+	// ErrNoContainer: the engine runs agents without containers (Direct).
+	ErrNoContainer = errors.New("instances: no container on this engine")
+	// ErrUnquotable: the shell command can't be quoted safely
+	// (podman.ShellCommand refused it).
+	ErrUnquotable = errors.New("instances: the shell command can't be quoted safely")
 )
 
 // stopGrace is how long a harness gets to end before it is killed.
@@ -293,6 +304,36 @@ func (m *Manager) Prompt(ctx context.Context, id string) (string, error) {
 		return "", err
 	}
 	return m.compose(inst, dep, team, project), nil
+}
+
+// Shell is the command for a shell in instance id's container, in its
+// sandbox (the folder holding its repos), for the CEO to copy into their own
+// terminal: only on an engine with containers, and while the instance is live
+// (its container exists only then). Built from Foreman's data alone.
+func (m *Manager) Shell(ctx context.Context, id string) (string, error) {
+	if m.ContainerShell == nil {
+		return "", ErrNoContainer
+	}
+	inst, err := m.Instances.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	dep, err := m.Deployments.Get(ctx, inst.DeploymentID)
+	if err != nil {
+		return "", err
+	}
+	project, err := m.Config.Project(dep.ProjectID)
+	if err != nil {
+		return "", err // home.ErrNotFound: the project was removed while deployed
+	}
+	if !m.Live(id) {
+		return "", ErrNotRunning
+	}
+	command, err := m.ContainerShell(m.processName(id), project.Sandbox(inst.AgentID))
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrUnquotable, err)
+	}
+	return command, nil
 }
 
 // Wait waits for the starts and room-making under way to finish (at

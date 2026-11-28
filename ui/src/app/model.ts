@@ -72,9 +72,9 @@ export function ordered(requests: Request[]): Request[] {
   );
 }
 
-/** The open requests answered where they show (Dashboard, a project's
- * Inbox): every kind but reviews, which are decided on their own page
- * (wiki/product/features/requests.md). In list order. */
+/** The open requests answered where they show (the Dashboard): every kind but
+ * reviews, which are decided on their own page (wiki/product/features/requests.md).
+ * In list order. */
 export function inbox(requests: Request[]): Request[] {
   return ordered(requests.filter((r) => r.status === "open" && r.kind !== "review"));
 }

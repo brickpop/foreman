@@ -1,0 +1,42 @@
+// Text an agent wrote, made safe to show (Audy, Revy, 2026-11-28): wherever Foreman shows a
+// path, URL or reason an agent chose (a review's submodule notice, a terminal link's hint).
+
+/** A control or invisible character: a bidi override, a zero-width space, a line
+ * or paragraph separator. */
+const hidden = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const hiddenAll = new RegExp(hidden.source, "gu");
+
+/** Text an agent wrote, made safe to read: each control or invisible formatting
+ * character (bidi overrides, zero-width ones) shows as its code, `\u202E`, so it
+ * can't reorder or hide what's around it (Audy, 2026-11-28). */
+export function visible(text: string): string {
+  return text.replace(
+    hiddenAll,
+    (c) => `\\u${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`,
+  );
+}
+
+/** A URL with its host as punycode when the host isn't plain ASCII, so a
+ * lookalike (`gіthub.com`, a Cyrillic і) can't pass for the real one (Revy,
+ * 2026-11-28): `https://xn--gthub-n2e.com/…`. Both `scheme://[user@]host/…` and
+ * git's `[user@]host:path` forms; the rest of the URL stays as written. */
+export function asciiHost(url: string): string {
+  const m =
+    url.match(/^([a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?)([^/?#:]+)/i) ??
+    url.match(/^((?:[^/@:]+@)?)([^/:]+)(?=:)/);
+  // Only a host with letters beyond ASCII. One with a control or invisible
+  // character is left for visible() to show: the URL parser would drop it.
+  if (!m || /^[ -~]*$/.test(m[2]) || hidden.test(m[2])) return url;
+  try {
+    const host = new URL(`http://${m[2]}`).hostname;
+    return m[1] + host + url.slice(m[0].length);
+  } catch {
+    return url; // not a host a URL can hold: shown as written, made visible()
+  }
+}
+
+/** A URL an agent wrote, as shown to the CEO: its host as punycode, its invisible
+ * characters as codes. */
+export function shownUrl(url: string): string {
+  return visible(asciiHost(url));
+}

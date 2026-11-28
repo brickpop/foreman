@@ -137,7 +137,7 @@ function Heading({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className={`${look} w-full rounded-md text-left hover:brightness-125`}
+        className={`${look} w-full rounded-md text-left hover:bg-hover`}
       >
         <Chevron open={open ?? false} />
         {inside}

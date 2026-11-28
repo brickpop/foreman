@@ -41,7 +41,7 @@ Foreman binds `127.0.0.1` only, so the URL works on this machine alone (the CEO,
 
 ### Opening folders
 
-The Session header opens an agent's worktrees and the project's files in the desktop's file manager, and a worktree in a terminal ([Sessions → Worktrees and Files](../features/sessions.md#worktrees-and-files)). The server runs a program on the CEO's machine for it, so:
+The Session header opens an agent's worktrees and the project's files in the desktop's file manager, and a worktree in a terminal ([Sessions → Enter shell, Worktrees and Files](../features/sessions.md#enter-shell-worktrees-and-files)). The server runs a program on the CEO's machine for it, so:
 
 - **The browser never names a path.** `POST /api/desktop/open` takes an instance, an instance and a repo, or a project and `inbox` or `shared`; `POST /api/desktop/terminal` takes an instance and a repo. The server works out the folder (the instance's sandbox, `<folder>/projects/<project>/files/<inbox or shared>`, `<sandbox>/<repo>` for a code repo of the instance's project). Nothing else can be opened.
 - **Only a real folder.** An absolute path to a directory, not a symlink (an agent could point one anywhere). A worktree must also resolve to exactly `<sandbox>/<repo>`, so no link on the way leads out of the sandbox.

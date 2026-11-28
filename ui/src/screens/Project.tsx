@@ -69,6 +69,7 @@ export function ProjectBar({ section }: { section: Section }) {
               <Link
                 to="/projects/$project/repos"
                 params={{ project: id }}
+                activeOptions={{ exact: true }}
                 className="!text-tx3 hover:!text-tx"
               >
                 {label}

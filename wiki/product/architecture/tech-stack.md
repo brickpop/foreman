@@ -170,7 +170,7 @@ Testing approach:
 - **Go:** standard `testing`. Components are tested through their real interfaces: a real SQLite in a temp dir, a real git repo in a temp dir, the Direct engine with `fakeharness`. No mocks of things we own.
 - **The fake harness** is the key test tool: a scripted program that prints output (including ANSI), waits for stdin, goes idle, and calls the team tools. The Terminal, Instance manager, Messaging and Workflow are then testable end to end, deterministically, without models or network.
 - **Podman runner:** integration tests behind a build tag, run when Podman is present.
-- **Web:** Vitest + Testing Library for components with logic (board, terminal pane wiring, request panels); Playwright for flows.
+- **Web:** Vitest. Pure logic runs in Node. A component with logic (a form, the board, request panels) runs in a DOM: its test file starts with `// @vitest-environment happy-dom` (happy-dom, the one DOM dev dependency) and uses `ui/src/test/dom.tsx` to render it, find a field by its label or a button by its name, type and click, faking the client with `ClientContext`. `NewProject.test.tsx` and `AddRepo.test.tsx` are the pattern. Playwright for flows.
 
 Runtime prerequisites on the CEO's machine: `git`, `podman` (with `podman machine` on macOS), and the harness accounts. The README will cover setup in a few steps.
 

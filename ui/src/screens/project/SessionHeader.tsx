@@ -61,9 +61,31 @@ const trigger =
   "inline-flex shrink-0 items-center gap-1 rounded-md border border-line2 px-2 py-0.5 text-[12px] text-tx3 outline-none hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-acc data-[state=open]:bg-hover data-[state=open]:text-tx";
 const panel = "z-50 rounded-lg border border-line2 bg-panel p-1.5 shadow-overlay";
 
+/** The header's controls at its right end: the shown agent's, then Files ▾. */
+export function HeaderActions({ shown, name }: { shown?: Instance; name: string }) {
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-1.5">
+      {shown && <AgentActions key={shown.id} shown={shown} name={name} />}
+      <FilesMenu />
+    </span>
+  );
+}
+
+/** The shown agent's controls: Enter shell and Worktrees ▾. One element keyed by the agent,
+ * so a switch starts both afresh; two siblings sharing that key left a stale copy behind at
+ * each switch (one more Enter shell every time). */
+function AgentActions({ shown, name }: { shown: Instance; name: string }) {
+  return (
+    <>
+      <EnterShell shown={shown} name={name} />
+      <WorktreesMenu shown={shown} name={name} />
+    </>
+  );
+}
+
 /** Worktrees ▾: a row per repo where the shown agent has a branch checked out, its
  * branch being the header's (AgentBranch). */
-export function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
+function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
   const project = useProject();
   // Opened by the pointer, the focus stays on the trigger: no ring on a button
   // the CEO didn't move to. Opened by the keyboard, it goes to the first button.
@@ -159,7 +181,7 @@ export function WorktreesMenu({ shown, name }: { shown: Instance; name: string }
 /** [Enter shell], left of Worktrees ▾ (the CEO, 2026-11-28): copies the command for a
  * shell inside the agent's container, in its sandbox, for the CEO to paste in their own
  * terminal. Only on Podman, while the container runs. */
-export function EnterShell({ shown, name }: { shown: Instance; name: string }) {
+function EnterShell({ shown, name }: { shown: Instance; name: string }) {
   const podman = useSettings().data?.settings.engine === "podman";
   if (!podman || !containerRuns(shown.status)) return null;
   return <CopyShell instance={shown.id} name={name} />;
@@ -207,7 +229,7 @@ const item =
 
 /** Files ▾: the project's file folders, opened on the desktop. Only where Foreman's
  * machine can open folders. */
-export function FilesMenu() {
+function FilesMenu() {
   const project = useProject();
   const { canOpen } = useDesktop();
   const open = useOpenFolder();

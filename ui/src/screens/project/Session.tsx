@@ -42,7 +42,7 @@ import { Terminal, type TerminalHandle } from "../../components/Terminal";
 import { useToast } from "../../components/Toasts";
 import { Button, CopyButton, Dot, LeadTag, Loading, Spinner } from "../../components/ui";
 import { ProjectBar } from "../Project";
-import { AgentBranch, EnterShell, FilesMenu, WorktreesMenu } from "./SessionHeader";
+import { AgentBranch, HeaderActions } from "./SessionHeader";
 import { useProject } from "./useProject";
 
 // A project's Session section (wiki/product/features/sessions.md): the team
@@ -135,23 +135,10 @@ export function Session() {
         </h1>
         {instance && <AgentBranch key={instance.id} shown={instance} />}
         {d.needsYou && <Dot title="Needs you" />}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {instance && (
-            <EnterShell
-              key={instance.id}
-              shown={instance}
-              name={team?.config.agents[instance.agentId]?.name ?? instance.agentId}
-            />
-          )}
-          {instance && (
-            <WorktreesMenu
-              key={instance.id}
-              shown={instance}
-              name={team?.config.agents[instance.agentId]?.name ?? instance.agentId}
-            />
-          )}
-          <FilesMenu />
-        </span>
+        <HeaderActions
+          shown={instance}
+          name={instance ? (team?.config.agents[instance.agentId]?.name ?? instance.agentId) : ""}
+        />
       </div>
       {instance && (
         <AgentTabs

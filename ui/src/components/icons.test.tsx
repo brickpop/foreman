@@ -9,7 +9,7 @@ describe("a file's change icon", () => {
     ["new", "Added", "text-ok"],
     ["deleted", "Deleted", "text-err"],
     ["renamed", "Renamed", "text-tx3"],
-    ["", "Edited", "text-attn"],
+    ["", "Edited", "text-attnTx"],
   ] as const)("names a %s file %s, in its color", (change, label, color) => {
     const html = renderToStaticMarkup(<FileChangeIcon change={change} />);
     expect(html).toContain(`aria-label="${label}"`);

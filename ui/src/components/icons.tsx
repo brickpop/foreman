@@ -168,10 +168,11 @@ export function FolderIcon({ open, size = "size-4" }: { open: boolean; size?: st
   );
 }
 
-/** A page with a folded corner: a file tree's file row. */
+// The page outline FileIcon and FileChangeIcon share.
 const filePath =
   "M4 1.5h5.5L12.5 4.5V14a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5zM9.5 1.5v3h3";
 
+/** A page with a folded corner: a file tree's file row. */
 export function FileIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0">
@@ -330,7 +331,7 @@ export function MenuIcon({ size = "size-[18px]" }: { size?: string }) {
 }
 
 /** How a file changed, as a file icon in its color, at the left of its row (the CEO,
- * 2026-11-28): a plus (added, --ok), a minus (deleted, --err), a dot (edited, --attn, GitHub's
+ * 2026-11-28): a plus (added, --ok), a minus (deleted, --err), a dot (edited, --attnTx, GitHub's
  * "modified") or an arrow (renamed, --tx3). */
 export function FileChangeIcon({ change }: { change: FileDiff["change"] }) {
   const { mark, color, label } = fileChanges[change];
@@ -355,5 +356,5 @@ const fileChanges = {
     color: "text-tx3",
     label: "Renamed",
   },
-  "": { mark: "dot", color: "text-attn", label: "Edited" },
+  "": { mark: "dot", color: "text-attnTx", label: "Edited" },
 } as const;

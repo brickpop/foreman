@@ -164,7 +164,7 @@ export function Review() {
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 flex-col gap-2 border-b border-line px-6 pt-5 pb-4">
         <h1
-          className="min-w-0 truncate text-[22px] font-semibold tracking-[-0.02em]"
+          className="min-w-0 truncate text-[22px] font-semibold tracking-[-0.02em] text-accTx"
           title={v.title || v.branch}
         >
           {v.title || v.branch}

@@ -278,6 +278,7 @@ func TestRedact(t *testing.T) {
 		{"https://ceo:pw@host/x", "ceo@host: ceo's repo; ceo:pw@host", "***@host: ceo's repo; ***:***@host"},           // a short user only as user@ or user:
 		{"https://u:p x@host/x", "u:p x@host", "***:***@host"},                                                         // unparsable, as typed
 		{"https://ceo:fake#s3/cr?et@host/x?private_token=t0ken-value", "fake#s3/cr?et and t0ken-value", "*** and ***"}, // / ? # in the password
+		{"https://host/x.git?private_token=fake@s3cret-v", "?private_token=fake@s3cret-v", "?private_token=***"},       // an @ in a query value
 		{"https://u:Fa@host/x", "Failed: u:Fa@host, :Fa@", "Failed: ***:***@host, :***@"},                              // a short password only where it is
 		{"ssh://git:Fa@host/x", "Failed: git:Fa@host", "Failed: git:***@host"},
 	} {

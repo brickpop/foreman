@@ -743,3 +743,49 @@ func TestFollowACaseOnlyRenameFromAnotherMachine(t *testing.T) {
 		t.Errorf("this machine's row: %+v", rows[0].Repos)
 	}
 }
+
+// A repo removed on another machine loses its row here at the next load: its
+// folder and worktrees stay. A row that may still be a rename (holding a
+// repo's first commit, waiting for the team to stop) stays.
+func TestForgetARepoRemovedOnAnotherMachine(t *testing.T) {
+	h := loaded(t, nil)
+	if _, _, err := h.NewProject(ctx, "ledger", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	api, web := codeRepo(t, "dev/api"), codeRepo(t, "dev/web")
+	for name, path := range map[string]string{"api": api, "web": web} {
+		if _, err := h.AddRepo(ctx, "ledger", name, path, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wt := sandboxWorktree(t, h, "ledger", "mara", "web", web)
+	deployed := true
+	h.deployed = func(context.Context, string) bool { return deployed }
+	editRecords(t, h, "ledger", func(repos map[string]RepoRecord) {
+		delete(repos, "web")               // removed there
+		repos["ledger-api"] = repos["api"] // renamed there: waits here
+		delete(repos, "api")
+	})
+	names := func() []string {
+		rows, _ := h.machine.List(ctx)
+		var out []string
+		for _, m := range rows[0].Repos {
+			out = append(out, m.Name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := names(); !slices.Equal(got, []string{"api"}) {
+		t.Errorf("rows %v, want only the waiting rename's", got)
+	}
+	if !exists(web) || !exists(wt) {
+		t.Error("the removed repo's folder or worktree went")
+	}
+	deployed = false
+	if _, err := h.Checked("ledger"); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); !slices.Equal(got, []string{"ledger-api"}) {
+		t.Errorf("rows after the stop %v", got)
+	}
+}

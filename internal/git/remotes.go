@@ -226,7 +226,13 @@ func Redact(text, remote string) string {
 			}
 		}
 	}
-	if _, query, ok := strings.Cut(host, "?"); ok {
+	// The query after the host, and after the first ?, both: a value may
+	// hold an @ that the user info's last @ took.
+	for _, from := range []string{host, rest} {
+		_, query, ok := strings.Cut(from, "?")
+		if !ok {
+			continue
+		}
 		query, _, _ = strings.Cut(query, "#")
 		for _, kv := range strings.Split(query, "&") {
 			if _, v, ok := strings.Cut(kv, "="); ok && len(v) >= 8 {

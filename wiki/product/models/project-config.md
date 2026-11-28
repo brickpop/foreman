@@ -57,6 +57,10 @@ default_branch = "main"
 - **While a team is deployed on the project here**, nothing moves: its agents work in the old worktrees. The repo shows "Renamed from <old-id> on another machine: stop the team here, and Foreman follows." as its problem, and can't be used until then. Locating it meanwhile (Locate…, or Clone it) is refused with the same text (`409 DEPLOYED`): located, to its own folder or another clone, the rename would never be followed. Stopping the team rescans the project, so it follows at once. A team running on another machine is out of Foreman's sight: its agents lose the repo until it stops (their worktrees and uncommitted work stay), and the next deployment has it under its new id.
 - **Two rows holding it** (two clones of the repo), or a worktree already at the new id: nothing moves. The repo shows "not on this machine yet: Locate it", or "<path> is in the way: move it, and Foreman follows.". Locating repairs the path; the old worktrees then stay, for the branch cleanup.
 
+### A removal made on another machine
+
+A repo removed elsewhere leaves its row here (its path). On load, Foreman forgets this machine's rows of a project's repos its record no longer has, in any case, so they don't pile up for the rename check above to read on every scan. A row holding the first commit of one of the record's repos stays: it may be a rename that waits, or one left to Locate. Only the row goes: the folder and the agents' worktrees stay, as a removal here leaves them.
+
 ## The project's folder
 
 Every path of a project follows from [Foreman's folder](./home.md#foremans-folder) and its id; the CEO picks none (the CEO, 2026-11-08, replacing a folder the CEO picked per project, 2026-10-28):

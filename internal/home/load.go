@@ -359,6 +359,7 @@ func (h *Home) project(ctx context.Context, id string, r Record, here store.Proj
 		paths[strings.ToLower(m.Name)] = m.Path
 	}
 	followed := h.follow(ctx, p, r, here.Repos, paths)
+	h.dropRemoved(ctx, p.ID, r, here.Repos)
 	for _, id := range sortedKeys(r.Repos) {
 		rec := r.Repos[id]
 		path := paths[strings.ToLower(id)]
@@ -371,6 +372,29 @@ func (h *Home) project(ctx context.Context, id string, r Record, here store.Proj
 	}
 	p.Problems = normalize(p.Problems)
 	return p
+}
+
+// dropRemoved forgets this machine's rows of the project's repos that its
+// record no longer has, in any case (removed on another machine: the record
+// travels, the rows don't), so they don't pile up for follow to check on
+// every scan. A row holding one of the record's repos' first commit stays: a
+// rename that waits, or one left to Locate. Only the row goes: the folder
+// and the agents' worktrees stay, as a removal here leaves them. Called with
+// h.mu held, after follow.
+func (h *Home) dropRemoved(ctx context.Context, project string, r Record, rows []store.RepoRecord) {
+	ids := sortedKeys(r.Repos)
+	for _, m := range rows {
+		if slices.ContainsFunc(ids, func(id string) bool {
+			return strings.EqualFold(id, m.Name) || h.checkRepo(ctx, m.Path, r.Repos[id].RootCommit) == ""
+		}) {
+			continue
+		}
+		if err := h.machine.RemoveRepo(ctx, project, m.Name); err != nil {
+			slog.Warn("forgetting a repo removed on another machine", "project", project, "repo", m.Name, "err", err)
+			continue
+		}
+		slog.Info("forgot a repo removed on another machine", "project", project, "repo", m.Name, "path", m.Path)
+	}
 }
 
 // follow carries this machine's part of the project's repos renamed on

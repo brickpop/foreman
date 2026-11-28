@@ -23,7 +23,7 @@ import {
   shownAt,
 } from "../../app/repos";
 import { Frontmatter, FrontmatterError } from "../../components/Frontmatter";
-import { Chevron } from "../../components/icons";
+import { BackIcon, Chevron } from "../../components/icons";
 import { Markdown, type ResolvedLink } from "../../components/Markdown";
 import { Button, Empty, Loading, Panel, Segmented } from "../../components/ui";
 import { useProject } from "./useProject";
@@ -67,7 +67,7 @@ export function Repo() {
           title="Repos"
           className="grid size-8 shrink-0 place-items-center rounded-md border border-line2 text-tx3 hover:border-line3 hover:text-tx"
         >
-          ←
+          <BackIcon />
         </Link>
         <h1
           title={repoTitle(project, id)}
@@ -157,8 +157,8 @@ function BranchPicker({
         className="flex h-12 max-w-[320px] shrink-0 items-center gap-2 rounded-lg border border-line2 bg-panel px-3 text-[13px] text-tx hover:border-line3 data-[state=open]:border-acc"
       >
         <span className="truncate font-mono">{at.branch}</span>
-        <span className="rotate-90 text-tx4">
-          <Chevron open={false} />
+        <span className="text-tx4">
+          <Chevron open />
         </span>
       </Popover.Trigger>
       <Popover.Portal>
@@ -291,8 +291,15 @@ function LastCommit({
       ) : (
         <span className="flex-1 text-tx4">No commits yet.</span>
       )}
-      <span className="shrink-0 rounded-md bg-raised px-2 py-1 text-[12.5px] text-tx2">
-        {history ? "← Files" : `${first.total} ${first.total === 1 ? "commit" : "commits"}`}
+      <span className="flex shrink-0 items-center gap-1 rounded-md bg-raised px-2 py-1 text-[12.5px] text-tx2">
+        {history ? (
+          <>
+            <BackIcon />
+            Files
+          </>
+        ) : (
+          `${first.total} ${first.total === 1 ? "commit" : "commits"}`
+        )}
       </span>
     </button>
   );

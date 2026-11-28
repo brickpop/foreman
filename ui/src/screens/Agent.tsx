@@ -5,6 +5,7 @@ import { useOpenChiefOfStaff } from "../app/chiefOfStaff";
 import { roleLabel } from "../app/model";
 import { sessionOf } from "../app/project";
 import { useInstances, useProjectName, usePrompt, useSaveSoul, useTeams } from "../app/queries";
+import { CheckIcon } from "../components/icons";
 import { useToast } from "../components/Toasts";
 import { Button, Dot, Loading } from "../components/ui";
 import { Crumbs } from "./Settings";
@@ -87,7 +88,10 @@ function Editor({ team, id, saved }: { team: Team; id: string; saved: Soul }) {
   const set = <K extends keyof Soul>(key: K, value: Soul[K]) => commit({ ...draft, [key]: value });
   const running = (instances.data ?? []).filter((i) => i.id.startsWith(`${id}@`));
   const savedNote = savedAt > 0 && (
-    <span className="text-[12.5px] text-ok">✓ Saved. Applies on every project.</span>
+    <span className="flex items-center gap-1 text-[12.5px] text-ok">
+      <CheckIcon size="size-3.5" />
+      Saved. Applies on every project.
+    </span>
   );
 
   return (

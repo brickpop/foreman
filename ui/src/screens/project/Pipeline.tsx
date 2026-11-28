@@ -14,6 +14,7 @@ import {
   useTeams,
 } from "../../app/queries";
 import { reposWith } from "../../app/repos";
+import { CheckIcon } from "../../components/icons";
 import { RepoName } from "../../components/RepoName";
 import { RequestPanel } from "../../components/RequestPanel";
 import { Button, Empty, Loading, Panel } from "../../components/ui";
@@ -284,7 +285,9 @@ function MergedRow({
   return (
     <div className="flex flex-col gap-1.5">
       <span className="flex items-center gap-2">
-        <span className="text-ok">✓</span>
+        <span className="text-ok">
+          <CheckIcon />
+        </span>
         <span className="font-medium">{title || mr.branch}</span>
         <span className="text-[13px] text-tx4">
           <RepoName project={project} id={mr.repo} /> · merged to {mr.target} · {when(mr.mergedAt)}

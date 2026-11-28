@@ -44,7 +44,7 @@ A 1-2-3 flow:
    - the team: its name, purpose, playbook and escalation rules;
    - **one tab per member** (its name; the lead first), each showing the role, personality, skills and the full job description. On a hire or refine, the new or changed member is marked and selected, and a changed field shows what it was.
    - **`Adjust team`** closes the preview and puts the focus back in the terminal, where the CEO says what to change; the CoS proposes again. `Show preview` in the header reopens the last one.
-3. **Create.** **`Create <Name>`** (a new team) or **`Save <Name>`** (an existing one) writes the file, one commit. A new team opens its [Team page](./team-page.md) (Members); for a changed one the preview closes and the header shows `✓ Saved <Name>`. A refusal (the team changed meanwhile, a newer proposal) shows under the buttons.
+3. **Create.** **`Create <Name>`** (a new team) or **`Save <Name>`** (an existing one) writes the file, one commit. A new team opens its [Team page](./team-page.md) (Members); for a changed one the preview closes and the header shows a check icon and `Saved <Name>`. A refusal (the team changed meanwhile, a newer proposal) shows under the buttons.
 
 Leaving the page stops the session, a second later (coming straight back, or opening it from another entry point, keeps it; closing the browser tab stops it at once); a proposal not yet created is dropped (the CoS still has it in its conversation and can propose it again). The session can't start while Podman isn't ready, nor before the `default` profile is connected: the page says so, with a link to Settings → Agents → Profiles. Under 900px wide, the preview takes the whole width while open.
 

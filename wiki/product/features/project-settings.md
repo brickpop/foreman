@@ -14,7 +14,7 @@ Padding `24px 24px 48px`. One column, at most 760px wide, of four [cards](../des
 
 1. **General**: Name, Folders, Profile, then Visibility.
 2. **Rules**, `project.toml` after the title (12.5px `--tx4`, as Settings says where each card is kept): What comes to you, Merges, then the file itself ("The file").
-3. **How it works**, **collapsed** at first (a `›` in its header turns down when open; the CEO: reference text, out of the way): Where things live, then How work flows.
+3. **How it works**, **collapsed** at first (a chevron in its header turns down when open; the CEO: reference text, out of the way): Where things live, then How work flows.
 4. **Danger zone**, its border and title in `--err`: Remove.
 
 The blocks:

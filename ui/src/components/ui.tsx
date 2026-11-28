@@ -1,7 +1,7 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { type ButtonHTMLAttributes, type ReactNode, useId, useState } from "react";
 import { saysLead } from "../app/model";
-import { CheckIcon, CopyIcon } from "./icons";
+import { CheckIcon, Chevron, CopyIcon } from "./icons";
 
 // The design system's small building blocks (wiki/product/design/design-system.md):
 // screens use these, never raw styles for the same thing.
@@ -132,7 +132,9 @@ export function GroupCard({
             onClick={() => setOpen(!open)}
             className="-mx-4 -my-2 flex flex-1 items-center gap-2 self-stretch px-4 py-2 text-left"
           >
-            <span className={`text-tx4 transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+            <span className="text-tx4">
+              <Chevron open={open} />
+            </span>
             {label}
           </button>
         ) : (

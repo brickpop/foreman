@@ -47,7 +47,7 @@ import {
 } from "../../app/reviews";
 import { TextBox } from "../../components/AgentText";
 import { TreeChildren, TreeRow } from "../../components/FileTree";
-import { Chevron } from "../../components/icons";
+import { BackIcon, Chevron, TickBox } from "../../components/icons";
 import { Confirm, Modal } from "../../components/Overlays";
 import { RepoName } from "../../components/RepoName";
 import { useToast } from "../../components/Toasts";
@@ -203,7 +203,7 @@ export function Review() {
             title="Inbox"
             className="grid size-8 shrink-0 place-items-center rounded-md border border-line2 text-tx3 hover:border-line3 hover:text-tx"
           >
-            ←
+            <BackIcon />
           </Link>
           <h1
             className="min-w-0 truncate text-[22px] font-semibold tracking-[-0.02em]"
@@ -672,7 +672,9 @@ const FileBox = memo(function FileBox({
         onClick={toggle}
         className={`sticky top-0 z-10 flex w-full items-center gap-2 bg-raised px-3.5 py-2.5 text-left font-mono text-[12.5px] hover:brightness-110 ${folded ? "" : "border-b border-line2"}`}
       >
-        <span className="w-3 text-tx3">{folded ? "▸" : "▾"}</span>
+        <span className="text-tx3">
+          <Chevron open={!folded} />
+        </span>
         <span className="text-tx4">{repo}</span>
         {f.from && <span className="text-tx3">{f.from} →</span>}
         <span className="font-medium text-tx">{f.path}</span>
@@ -987,9 +989,7 @@ function DecisionBar({
             aria-label="Other ways to merge"
             className="rounded-l-none border-l border-l-line2 px-2"
           >
-            <span className="inline-block rotate-90">
-              <Chevron open={false} />
-            </span>
+            <Chevron open />
           </Button>
         </Menu.Trigger>
         <Menu.Portal>
@@ -1061,7 +1061,9 @@ function DecisionBar({
                 aria-label="The repos to merge"
                 className="flex min-w-0 items-center gap-2 rounded-[7px] border border-line2 bg-panel px-2.5 py-1 font-mono text-[12.5px] hover:border-line3 data-[state=open]:border-acc"
               >
-                <span className="shrink-0 text-[10px] text-tx4">▸</span>
+                <span className="text-tx4">
+                  <Chevron open />
+                </span>
                 <span className="min-w-0 truncate">
                   {open.map((m, i) => (
                     <span key={m.repo}>
@@ -1075,7 +1077,7 @@ function DecisionBar({
                               : "text-tx2"
                         }
                       >
-                        {unticked.has(m.repo) ? "☐" : "☑"} {repoName.name(m.repo)}
+                        <TickBox ticked={!unticked.has(m.repo)} /> {repoName.name(m.repo)}
                       </span>
                     </span>
                   ))}

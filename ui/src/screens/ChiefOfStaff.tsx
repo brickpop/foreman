@@ -5,6 +5,7 @@ import { ApiError, type Proposal, useClient } from "../api/client";
 import { memberChanges, openerOf, soulFields, soulText } from "../app/chiefOfStaff";
 import { harnessLabel, roleLabel, roster } from "../app/model";
 import { cosProposalKey, keys, useCosProposal, useProfiles, useTeams } from "../app/queries";
+import { CheckIcon } from "../components/icons";
 import { TeamPlaybook } from "../components/TeamPlaybook";
 import { Terminal, type TerminalHandle } from "../components/Terminal";
 import { Button } from "../components/ui";
@@ -82,7 +83,12 @@ export function ChiefOfStaff() {
           {harness ? `${harnessLabel(harness)} · default` : "default"}
         </span>
         <span className="flex-1" />
-        {saved && <span className="text-[13px] text-ok">✓ Saved {saved}</span>}
+        {saved && (
+          <span className="flex items-center gap-1 text-[13px] text-ok">
+            <CheckIcon size="size-3.5" />
+            Saved {saved}
+          </span>
+        )}
         {proposal && !previewing && (
           <Button variant="small" onClick={() => setPreviewing(true)}>
             Show preview

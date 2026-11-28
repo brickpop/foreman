@@ -44,8 +44,8 @@ export function Select<T extends string | number>({
         <span className={`min-w-0 flex-1 truncate ${current || !placeholder ? "" : "text-tx4"}`}>
           {current?.label ?? placeholder ?? String(value)}
         </span>
-        <span className="rotate-90 text-tx4">
-          <Chevron open={false} />
+        <span className="text-tx4">
+          <Chevron open />
         </span>
       </Menu.Trigger>
       <Menu.Portal>

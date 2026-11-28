@@ -18,6 +18,7 @@ import { cosSearch } from "./chiefOfStaff";
 import { type TeamTab, teamTabs } from "./model";
 import { type TeamView, teamViews } from "./project";
 import { Shell } from "./Shell";
+import { flag, text } from "./search";
 import { settingsTab } from "./settings";
 
 // One route per screen (wiki/product/features/app-shell.md), and one per
@@ -27,8 +28,6 @@ import { settingsTab } from "./settings";
 const root = createRootRoute({ component: Shell });
 
 const dashboard = createRoute({ getParentRoute: () => root, path: "/", component: Dashboard });
-
-const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 
 const projectRoute = createRoute({
   getParentRoute: () => root,
@@ -57,7 +56,7 @@ const review = createRoute({
   ...section("inbox/$review"),
   // since: the change since the CEO last requested changes, instead of against its target.
   validateSearch: (s: Record<string, unknown>): { since?: true } =>
-    s.since === true || s.since === "1" ? { since: true } : {},
+    flag(s.since) ? { since: true } : {},
   component: Review,
 });
 
@@ -90,7 +89,7 @@ const repoRoute = createRoute({
   ): { branch?: string; path?: string; history?: true } => ({
     branch: text(s.branch),
     path: text(s.path),
-    ...(s.history === true || s.history === "1" ? { history: true as const } : {}),
+    ...(flag(s.history) ? { history: true as const } : {}),
   }),
   component: Repo,
 });

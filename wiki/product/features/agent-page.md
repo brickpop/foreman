@@ -19,10 +19,10 @@ In Settings, at `/settings/teams/<team>/agents/<agent>` (the CEO, 2026-11-02), i
 - No harness choice (the CEO, 2026-10-18): an agent runs on its project's [profile](../architecture/session-runner.md#credentials), chosen in [Project settings](./project-settings.md); see [Agent soul → What it runs on](../models/agent-soul.md#what-it-runs-on).
 - **"Personality"**: textarea (3 rows, 15px).
 - **"Skills"**: chips with `×`, and a `+ add` input (Enter adds; blank and duplicate skills are ignored).
-- **"Job description"**: a Mono textarea (6 rows, `--term`). Its label shows `✓ Saved. Applies on every project.` (12.5px `--ok`) for 3 s after a save.
+- **"Job description"**: a Mono textarea (6 rows, `--term`). Its label shows a check icon and `Saved. Applies on every project.` (12.5px `--ok`) for 3 s after a save.
 - **`Refine with Chief of Staff`** (outline): the [Chief of Staff](./chief-of-staff.md#the-page), to refine this agent.
 
-**Saving**: no save button. Text fields (personality, skills input, job description) save on blur or Enter; removing a skill saves immediately. Each save writes the team file ([API](../architecture/api.md), `PUT /api/teams/:id/agents/:agent`) and shows `✓ Saved. Applies on every project.` for 3 s. Each instance gets the new prompt at its next start; running ones aren't told ([Team definition → Reload](../models/team-definition.md#reload)). A save that conflicts with a change made elsewhere meanwhile (the CEO's editor, another tab, a Chief of Staff proposal saved) never drops the edit: it stays in the field and a prompt offers **Keep mine** (saves it over the new version) or **Take theirs** (drops it). Low priority.
+**Saving**: no save button. Text fields (personality, skills input, job description) save on blur or Enter; removing a skill saves immediately. Each save writes the team file ([API](../architecture/api.md), `PUT /api/teams/:id/agents/:agent`) and shows a check icon and `Saved. Applies on every project.` for 3 s. Each instance gets the new prompt at its next start; running ones aren't told ([Team definition → Reload](../models/team-definition.md#reload)). A save that conflicts with a change made elsewhere meanwhile (the CEO's editor, another tab, a Chief of Staff proposal saved) never drops the edit: it stays in the field and a prompt offers **Keep mine** (saves it over the new version) or **Take theirs** (drops it). Low priority.
 
 ## The session prompt
 

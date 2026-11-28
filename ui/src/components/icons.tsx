@@ -85,6 +85,39 @@ export function ReloadIcon() {
   );
 }
 
+/** A chevron pointing left, 16px with the Chevron's stroke: back (to the list, to the files). */
+export function BackIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0">
+      <path
+        d="M10 4l-4 4 4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** A checkbox drawn, not one to click: shows a choice made elsewhere (the repos to
+ * merge, in their trigger). Ticked, as a checked box: the accent with a tick. */
+export function TickBox({ ticked }: { ticked: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="inline size-3.5 shrink-0 align-[-2px]">
+      {ticked ? (
+        <>
+          <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="var(--acc)" />
+          <path d="M4.5 8.5l2.5 2.5 4.5-5" {...line} stroke="var(--accInk)" strokeWidth={1.8} />
+        </>
+      ) : (
+        <rect x="2" y="2" width="12" height="12" rx="2.5" {...line} />
+      )}
+    </svg>
+  );
+}
+
 /** A tick: done (Copied). */
 export function CheckIcon({ size = "size-4" }: { size?: string }) {
   return (

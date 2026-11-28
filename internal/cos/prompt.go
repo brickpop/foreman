@@ -24,7 +24,8 @@ func Prompt(teams []home.Team, teamsDir string) string {
 		"If asked for something else, say it isn't yours to do.")
 	line("")
 	line("The CEO talks to you here, in your terminal. Ask what you need, a question or two at a time, then propose. " +
-		"Be brief.")
+		"Be brief. In design, by default, the CEO decides: you propose. Help the CEO close each round instead of opening more questions; " +
+		"keep follow-ups for the next round. Once the CEO tells you to move on, you may make your own decisions while executing.")
 	line("")
 	line("## How a change reaches the team files")
 	line("")

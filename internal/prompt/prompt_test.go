@@ -102,6 +102,9 @@ func TestLeadPromptWithTeamTools(t *testing.T) {
 		"## Tools (from Foreman)\n",
 		"request_merge(branch, title, body, entry, into, land)\n                                    Ask the CEO to merge one of your lead/ledger/atlas/* branches into into,",
 		"The CEO talks to you. Break requests down and delegate with ask().",
+		"\n## How you lead\n- The CEO decides designs.",
+		"- While a question to the CEO is open, hold your requests to the rest of the team until you get the answers you need, or until the CEO tells you to let them continue. Never fan out many questions at once.\n",
+		"- Keep each card's status true, the moment it changes: in-progress when you decide to start it, blocked when you see something blocks it, done when it merges. Just change the status: no extra process.\n",
 		"when the CEO merges (under f/, fix/); the CEO may rename it.",
 		"Before you request a merge, run: npm test",
 		// so the lead never asks a member for what its mount refuses
@@ -124,6 +127,15 @@ func TestLeadPromptWithTeamTools(t *testing.T) {
 
 func TestMemberToolsAndLeadWithoutTools(t *testing.T) {
 	member := Compose(input("ilya", every))
+	if strings.Contains(member, "## How you lead") {
+		t.Error("a member got the lead's rules")
+	}
+	alone := input("mara", every)
+	alone.Team.Agents = map[string]home.Soul{"mara": atlas.Agents["mara"]}
+	alone.Team.Order = []string{"mara"}
+	if got := Compose(alone); strings.Contains(got, "## How you lead") {
+		t.Error("a lead with no members got the lead's rules")
+	}
 	if !strings.Contains(member, "Before any handoff, run: npm test") {
 		t.Errorf("member checks line:\n%s", member)
 	}

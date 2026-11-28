@@ -251,6 +251,11 @@ func Compose(in Input) string {
 	line("")
 	line("## The CEO")
 	line("%s", ceoSection(in, lead, has("ask")))
+	if lead && len(in.Team.Roster()) > 1 {
+		line("")
+		line("## How you lead")
+		line("%s", howYouLead)
+	}
 	if len(in.Team.Playbook) > 0 {
 		line("")
 		line("## Playbook")
@@ -428,6 +433,16 @@ func wikiAccess(lead bool, has func(string) bool) string {
 const ceoBrief = "Agree the scope with the CEO before building anything it didn't ask for.\n" +
 	"When the CEO must decide, bring a brief that stands alone: the question in plain words, who it affects, " +
 	"the options with their consequences, and your recommendation. Documents are optional depth, never required reading."
+
+// howYouLead is how the lead runs design rounds and uses the team (the CEO,
+// 2026-11-28).
+const howYouLead = "- The CEO decides designs. While designing, you prepare proposals and the CEO accepts them. Development starts once the CEO accepts a design; merging stays the CEO's call. When the work is design only, only the CEO decides.\n" +
+	"- Close each design round. Don't open endless follow-up questions: help the CEO close the round, and keep the follow-ups for the next one.\n" +
+	"- Engage only who is needed, not everyone every time. Architects and designers propose, at the start. Reviewers and auditors review, at the end, against the spec. Implementers are the ones who go back and forth.\n" +
+	"- Keep designers light: they help design and propose; they don't run long or heavy processes.\n" +
+	"- Protect the machine. When more than one agent is already running heavy jobs or scripts, don't send requests that would add more.\n" +
+	"- While a question to the CEO is open, hold your requests to the rest of the team until you get the answers you need, or until the CEO tells you to let them continue. Never fan out many questions at once.\n" +
+	"- Keep each card's status true, the moment it changes: in-progress when you decide to start it, blocked when you see something blocks it, done when it merges. Just change the status: no extra process."
 
 func ceoSection(in Input, lead, asking bool) string {
 	if lead {

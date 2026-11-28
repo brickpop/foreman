@@ -297,3 +297,37 @@ default_branch = "main"
 		t.Errorf("repos/acme: %v", entries)
 	}
 }
+
+// No refusal of a clone shows the credentials in its URL: its checks, and
+// the clone itself (offline, through a stand-in ssh that prints what it was
+// given), for a code repo and a project's HQ.
+func TestCloneRefusalsHideCredentials(t *testing.T) {
+	h := loaded(t, nil)
+	if _, _, err := h.NewProject(ctx, "ledger", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	ssh := filepath.Join(t.TempDir(), "ssh")
+	writeFile(t, ssh, "#!/bin/sh\necho \"fake ssh: $*\" >&2\nexit 1\n")
+	if err := os.Chmod(ssh, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_SSH_COMMAND", ssh)
+	for _, remote := range []string{
+		"ftp://fixture:fake-s3cret@host.invalid/me/x.git",       // not a transport Foreman clones from
+		"https://fixture:fake-s3cret@host.invalid/me/../../etc", // out of repos/
+		"https://fake-s3cret@host.invalid/me/.hidden.git",       // not a folder name
+		"ssh://git:fake-s3cret@host.invalid/me/x.git",           // git and ssh fail
+		"https://fixture:fake-s3cret@127.0.0.1:1/me/x.git",      // no server
+		"https://fixture:fake-s3cret%zz@host.invalid/me/x.git",  // unparsable: taken as scp-like
+		"fixture:fake-s3cret@github.com/me/x.git",               // pasted without https://
+	} {
+		_, err := h.CloneRepo(ctx, "ledger", "x", remote, "")
+		if !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), "fake-s3cret") {
+			t.Errorf("repo from %s: %v", remote, err)
+		}
+	}
+	_, _, err := h.NewProject(ctx, "relay", "", "ssh://git:fake-s3cret@host.invalid/me/hq.git")
+	if !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), "fake-s3cret") || !strings.Contains(err.Error(), "git:***@host.invalid") {
+		t.Errorf("HQ: %v", err)
+	}
+}

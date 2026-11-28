@@ -185,6 +185,90 @@ func originHasCredentials(remote string) bool {
 	return hasUser && (strings.EqualFold(scheme, "https") || strings.EqualFold(scheme, "http") || strings.Contains(user, ":"))
 }
 
+// Redact is text, an error about remote, with remote's secrets taken out:
+// a password (also in a URL without its scheme, user:secret@host/path), each
+// query value (?private_token=…), and an http(s) URL's user, often a token.
+// Each reads *** wherever it appears, as written or decoded; a user or a
+// value shorter than 8 characters, likely a plain word, only as user@ or
+// user:, or =value; a password shorter than 4 only as user:pass@. So what git
+// or ssh printed about remote never reaches the CEO's screen or a log.
+func Redact(text, remote string) string {
+	scheme, rest, ok := strings.Cut(remote, "://")
+	if !ok {
+		scheme, rest = "", remote
+	}
+	// The user info is everything before the last @: a password may hold
+	// / ? or #, and a path's @ taken as one only hides more.
+	var everywhere, asUser, asValue []string
+	var first []string // replaced before the rest: a short password's user:pass@
+	host := rest
+	if at := strings.LastIndex(rest, "@"); at >= 0 {
+		host = rest[at+1:]
+		user, password, hasPassword := strings.Cut(rest[:at], ":")
+		web := strings.EqualFold(scheme, "https") || strings.EqualFold(scheme, "http")
+		switch {
+		case !hasPassword:
+		case len(password) >= 4:
+			everywhere = append(everywhere, password)
+		default:
+			// So short it would show as *** in any word: only where it is.
+			shown := user
+			if web {
+				shown = "***"
+			}
+			first = append(first, user+":"+password+"@", shown+":***@", ":"+password+"@", ":***@")
+		}
+		if web {
+			if len(user) >= 8 {
+				everywhere = append(everywhere, user)
+			} else {
+				asUser = append(asUser, user)
+			}
+		}
+	}
+	if _, query, ok := strings.Cut(host, "?"); ok {
+		query, _, _ = strings.Cut(query, "#")
+		for _, kv := range strings.Split(query, "&") {
+			if _, v, ok := strings.Cut(kv, "="); ok && len(v) >= 8 {
+				everywhere = append(everywhere, v)
+			} else if ok {
+				asValue = append(asValue, v)
+			}
+		}
+	}
+	replace := first
+	for _, s := range withDecoded(everywhere) {
+		replace = append(replace, s, "***")
+	}
+	for _, u := range withDecoded(asUser) {
+		replace = append(replace, u+"@", "***@", u+":", "***:")
+	}
+	for _, v := range withDecoded(asValue) {
+		replace = append(replace, "="+v, "=***")
+	}
+	return strings.NewReplacer(replace...).Replace(text)
+}
+
+// withDecoded is each non-empty secret as written and percent-decoded, the
+// longest first: one may hold another.
+func withDecoded(secrets []string) []string {
+	var out []string
+	for _, s := range secrets {
+		if s == "" {
+			continue
+		}
+		out = append(out, s)
+		if decoded, err := url.QueryUnescape(s); err == nil && decoded != s {
+			out = append(out, decoded)
+		}
+		if decoded, err := url.PathUnescape(s); err == nil && decoded != s {
+			out = append(out, decoded)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int { return len(b) - len(a) })
+	return out
+}
+
 func sameGitHubRepo(a, b string) bool {
 	path := githubRepoPath(a)
 	return path != "" && path == githubRepoPath(b)

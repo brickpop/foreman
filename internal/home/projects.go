@@ -49,6 +49,7 @@ var (
 // project's, kept) is taken over as it is. Nothing this call made is left
 // behind if a step fails. created is false for a takeover.
 func (h *Home) NewProject(ctx context.Context, id, name, clone string) (p Project, created bool, err error) {
+	defer func() { err = redact(err, clone) }()
 	h.mu.Lock()
 	defer h.unlock()
 	if !validProjectName(id) {

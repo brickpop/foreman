@@ -41,7 +41,8 @@ func (h *Home) pristine(ctx context.Context) bool {
 // teams, instructions and projects. The clone must be on main, as every HQ
 // is, and hold what an HQ holds. The HQ's folder stays (the watcher keeps
 // following it): its contents are swapped.
-func (h *Home) Restore(ctx context.Context, url string) error {
+func (h *Home) Restore(ctx context.Context, url string) (err error) {
+	defer func() { err = redact(err, url) }()
 	h.mu.Lock()
 	defer h.unlock()
 	if !h.pristine(ctx) {
@@ -99,7 +100,9 @@ func swapContents(dir, from string) error {
 // BringHere clones the HQ of a project not on this machine (from another
 // machine's records) from the origin its record keeps, into its place. Its
 // code repos are then located or cloned one by one (CloneMissingRepo).
-func (h *Home) BringHere(ctx context.Context, id string) (Project, error) {
+func (h *Home) BringHere(ctx context.Context, id string) (_ Project, err error) {
+	var url string
+	defer func() { err = redact(err, url) }()
 	h.mu.Lock()
 	defer h.unlock()
 	p, err := h.found(id)
@@ -109,7 +112,7 @@ func (h *Home) BringHere(ctx context.Context, id string) (Project, error) {
 	if p.Here {
 		return Project{}, fmt.Errorf("%w: %s is on this machine already, at %s", ErrExists, id, p.Path)
 	}
-	url := p.Remote
+	url = p.Remote
 	if url == "" {
 		return Project{}, fmt.Errorf("%w: %s's record keeps no HQ origin to clone it from: its HQ never had one where it was made. Push it there, then run Foreman there once", ErrInvalid, id)
 	}

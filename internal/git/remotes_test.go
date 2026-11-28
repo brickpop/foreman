@@ -263,3 +263,55 @@ func TestNoFolderFails(t *testing.T) {
 		t.Error("HasBranch: true")
 	}
 }
+
+func TestRedact(t *testing.T) {
+	for _, tc := range []struct{ remote, text, want string }{
+		{"https://fixture:s3cr%40t@host/me/x.git", "https://fixture:s3cr%40t@host/me/x.git: s3cr@t refused", "https://***:***@host/me/x.git: *** refused"},
+		{"https://ghp_fake@host/me/x.git", "auth failed for ghp_fake@host", "auth failed for ***@host"},
+		{"ssh://git:s3cret@host/me/x.git", "fake ssh: git:s3cret@host git-upload-pack", "fake ssh: git:***@host git-upload-pack"},
+		{"ssh://git@host/me/x.git", "git@host: Permission denied", "git@host: Permission denied"}, // a user only: no secret
+		{"git@host:me/x.git", "git@host: Permission denied", "git@host: Permission denied"},
+		{"https://host/me/x.git", "not found", "not found"},
+		{"https://u:p%zz@host/x", "p%zz", "***"},                                                            // not decodable: as written
+		{"fixture:ghp_token@github.com/me/x.git", "fixture:ghp_token@github.com", "fixture:***@github.com"}, // no scheme
+		{"https://host/x.git?private_token=fake%2Bs3cret&ref=main", "?private_token=fake%2Bs3cret&ref=main, fake+s3cret on main", "?private_token=***&ref=***, *** on main"},
+		{"https://ceo:pw@host/x", "ceo@host: ceo's repo; ceo:pw@host", "***@host: ceo's repo; ***:***@host"},           // a short user only as user@ or user:
+		{"https://u:p x@host/x", "u:p x@host", "***:***@host"},                                                         // unparsable, as typed
+		{"https://ceo:fake#s3/cr?et@host/x?private_token=t0ken-value", "fake#s3/cr?et and t0ken-value", "*** and ***"}, // / ? # in the password
+		{"https://u:Fa@host/x", "Failed: u:Fa@host, :Fa@", "Failed: ***:***@host, :***@"},                              // a short password only where it is
+		{"ssh://git:Fa@host/x", "Failed: git:Fa@host", "Failed: git:***@host"},
+	} {
+		if got := Redact(tc.text, tc.remote); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.remote, got, tc.want)
+		}
+	}
+}
+
+// A failed clone's error quotes git and ssh, never the credentials in the
+// URL: offline, through a stand-in ssh that prints what it was given.
+func TestCloneFailureHidesCredentials(t *testing.T) {
+	ctx := testCtx(t)
+	ssh := filepath.Join(t.TempDir(), "ssh")
+	write(t, ssh, "#!/bin/sh\necho \"fake ssh: $*\" >&2\nexit 1\n")
+	if err := os.Chmod(ssh, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_SSH_COMMAND", ssh)
+	g := New()
+	for _, source := range []string{
+		"ssh://git:fake-s3cret@host.invalid/me/x.git",
+		"https://fixture:fake-s3cret@127.0.0.1:1/me/x.git",
+		"https://fake-s3cret@127.0.0.1:1/me/x.git",
+		"-https://fixture:fake-s3cret@host.invalid/me/x.git",
+	} {
+		err := g.Clone(ctx, source, filepath.Join(t.TempDir(), "x"))
+		if err == nil || strings.Contains(err.Error(), "fake-s3cret") {
+			t.Errorf("%s: %v", source, err)
+		}
+	}
+	// The stand-in ran, so the redaction, not a quiet git, kept it out.
+	err := g.Clone(ctx, "ssh://git:fake-s3cret@host.invalid/me/x.git", filepath.Join(t.TempDir(), "x"))
+	if err == nil || !strings.Contains(err.Error(), "git:***@host.invalid git-upload-pack") {
+		t.Errorf("ssh's own words: %v", err)
+	}
+}

@@ -225,10 +225,11 @@ func (g *CLI) Prepare(ctx context.Context, repo, worktree, branch, base string) 
 // exist yet, as the CEO: their SSH keys, agent and credential helper. It
 // never prompts: with no terminal (its own session) and GIT_TERMINAL_PROMPT=0,
 // a missing credential fails with git's message. Only the usual transports
-// are allowed, so a URL can't run a command (ext::).
+// are allowed, so a URL can't run a command (ext::). Its error never shows
+// source's credentials (Redact).
 func (g *CLI) Clone(ctx context.Context, source, dir string) error {
 	if strings.HasPrefix(source, "-") {
-		return fmt.Errorf("%q is not a git URL or path", source)
+		return errors.New("a git URL or path can't start with -")
 	}
 	cmd := command(ctx, filepath.Dir(dir), "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always",
 		"-c", "protocol.ssh.allow=always", "-c", "protocol.git.allow=always", "-c", "protocol.file.allow=always",
@@ -238,7 +239,7 @@ func (g *CLI) Clone(ctx context.Context, source, dir string) error {
 	var errOut bytes.Buffer
 	cmd.Stderr = &errOut
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("git clone: %w: %s", err, strings.TrimSpace(errOut.String()))
+		return fmt.Errorf("git clone: %w: %s", err, Redact(strings.TrimSpace(errOut.String()), source))
 	}
 	return nil
 }

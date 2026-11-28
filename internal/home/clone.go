@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/brickpop/foreman/internal/git"
 )
 
 // Cloning code repos (wiki/backlog/portable-projects.md): besides a folder
@@ -16,6 +18,24 @@ import (
 // without .git (me/ledger-api; a GitLab subgroup keeps its groups). Foreman
 // clones only there, and never moves or deletes a clone once added: it is
 // the CEO's, like any repo of theirs.
+
+// redact is err with remote's secrets taken out of its text (git.Redact),
+// for every clone entry point's error, so no refusal can quote them; errors.Is
+// still sees through it.
+func redact(err error, remote string) error {
+	if err == nil {
+		return nil
+	}
+	return &redactedError{err, git.Redact(err.Error(), remote)}
+}
+
+type redactedError struct {
+	err  error
+	text string
+}
+
+func (e *redactedError) Error() string { return e.text }
+func (e *redactedError) Unwrap() error { return e.err }
 
 // cloneDir is where a repo cloned from remote goes: repos/<its URL's path>.
 // Only a URL with a host (ssh, scp-like, http(s), git): a local repo is
@@ -87,7 +107,8 @@ func (h *Home) clone(ctx context.Context, remote, dir, root string) (undo func()
 // CloneRepo adds a repo to a project, named name (repoName), cloned from remote into
 // repos/ (or the clone already there), with def as its default branch: for
 // "", main when it has one, else the branch the remote's checkout is on.
-func (h *Home) CloneRepo(ctx context.Context, project, name, remote, def string) (Project, error) {
+func (h *Home) CloneRepo(ctx context.Context, project, name, remote, def string) (_ Project, err error) {
+	defer func() { err = redact(err, remote) }()
 	h.mu.Lock()
 	defer h.unlock()
 	p, ok := h.snap.projects[project]
@@ -124,7 +145,9 @@ func (h *Home) CloneRepo(ctx context.Context, project, name, remote, def string)
 // its record keeps (a repo not on this machine yet): into repos/, or the
 // clone already there when it is the same repo. Refused while a rename made
 // on another machine waits (renameWaits).
-func (h *Home) CloneMissingRepo(ctx context.Context, project, name string) (Project, error) {
+func (h *Home) CloneMissingRepo(ctx context.Context, project, name string) (_ Project, err error) {
+	var remote string
+	defer func() { err = redact(err, remote) }()
 	h.mu.Lock()
 	defer h.unlock()
 	p, ok := h.snap.projects[project]
@@ -138,7 +161,7 @@ func (h *Home) CloneMissingRepo(ctx context.Context, project, name string) (Proj
 	if err := h.renameWaits(ctx, project, name); err != nil {
 		return Project{}, err
 	}
-	remote := h.snap.records.Records[project].Repos[name].Remote
+	remote = h.snap.records.Records[project].Repos[name].Remote
 	if remote == "" {
 		return Project{}, fmt.Errorf("%w: %s has no remote recorded to clone it from: pick its folder", ErrInvalid, name)
 	}

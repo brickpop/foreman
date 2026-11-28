@@ -238,10 +238,15 @@ function Row({
       {b.stray && b.state === "unmerged" && (
         <span className="shrink-0 text-[12px] text-attnTx">not merged</span>
       )}
-      {b.stays ? (
+      {b.stray && (
         // A stray worktree's folder may be long: cut, whole in the tooltip.
+        <span className="min-w-0 shrink truncate text-[12px]" title={b.stray}>
+          in {b.stray}
+        </span>
+      )}
+      {b.stays ? (
         <span className="min-w-0 shrink truncate text-[12px]" title={b.stays}>
-          {b.stray ? `in ${b.stray}` : b.stays}
+          {b.stays}
         </span>
       ) : (
         held && (

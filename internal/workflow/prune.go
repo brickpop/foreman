@@ -458,9 +458,15 @@ func (w *Workflow) cleanupIn(ctx context.Context, p home.Project, r home.Repo) (
 		who, stray := w.checkedOut(b, name)
 		row := CleanupBranch{Repo: r.ID, Branch: name, Agents: git.AgentBranch(name), State: state,
 			SupersededBy: by, Legacy: legacy, Stray: stray}
-		if projectAgent(who) {
+		switch {
+		case projectAgent(who):
 			row.agent, row.tree, row.reviewed = who, b.trees[name], reviewed(b, name)
-		} else {
+		case stray != "":
+			// Its worktree goes with it when picked (unstray): only a review keeps it.
+			// Changes not committed there, or a merge under way, keep it too, but only
+			// apply checks those, and says so in Kept.
+			row.Stays = reviewed(b, name)
+		default:
 			row.Stays = w.stays(b, name)
 		}
 		list = append(list, row)

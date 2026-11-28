@@ -353,13 +353,14 @@ const groupKinds: Kind[] = [
   },
 ];
 
-/** The section a branch is offered in, if any: one checked out in a stray worktree in its own,
- * whatever its work; one an inactive agent of this project can free, in its own; one that
- * stays otherwise, none. The CEO's unmerged ones are never offered. */
+/** The section a branch is offered in, if any: one that stays (a stray worktree's included,
+ * when a review keeps it), none; one checked out in a stray worktree in its own, whatever its
+ * work; one an inactive agent of this project can free, in its own. The CEO's unmerged ones
+ * are never offered. */
 function sectionOf(b: CleanupBranch): CleanupSection["key"] | undefined {
+  if (b.stays) return undefined;
   if (b.stray) return "stray";
   if (b.free) return "free";
-  if (b.stays) return undefined;
   if (!b.agents) return "yours";
   return b.state === "unmerged" ? "unmerged" : "agents";
 }

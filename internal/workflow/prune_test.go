@@ -377,6 +377,58 @@ func TestCleanupNeverOffersLongLivedBranches(t *testing.T) {
 	}
 }
 
+// A stray worktree's branch that an open review keeps (its own, or one it merges
+// into) is listed with why, as staying; one no review keeps, with none, as one
+// that can go. Picked anyway, apply keeps the reviewed one, worktree and all.
+func TestCleanupStraysUnderReview(t *testing.T) {
+	f := newFixture(t)
+	api := filepath.Join(f.root, "ledger", "api")
+	old := t.TempDir()
+	reviewedTree, targetTree, freeTree := filepath.Join(old, "doc"), filepath.Join(old, "base"), filepath.Join(old, "free")
+	f.git(api, "worktree", "add", "-q", "-b", "wt/leady/doc", reviewedTree, "main")
+	f.git(api, "worktree", "add", "-q", "-b", "wt/leady/base", targetTree, "main")
+	f.git(api, "worktree", "add", "-q", "-b", "wt/leady/free", freeTree, "main")
+	for _, mr := range []store.MergeRequest{
+		{Branch: "wt/leady/doc", Target: "main"},
+		{Branch: "wt/ledger/ivo/feat", Target: "wt/leady/base"},
+	} {
+		mr.ProjectID, mr.DeploymentID, mr.Repo, mr.State = "ledger", "atlas@ledger", "api", store.MergeOpen
+		if _, err := f.db.MergeRequests().Save(ctx, mr); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	list, err := f.cleanupIn("api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	strays := map[string]string{}
+	for _, b := range list {
+		if b.Stray != "" {
+			strays[b.Branch] = b.Stays
+		}
+	}
+	want := map[string]string{
+		"wt/leady/doc":  "its review is open",
+		"wt/leady/base": "an open review merges into it",
+		"wt/leady/free": "",
+	}
+	if !reflect.DeepEqual(strays, want) {
+		t.Errorf("strays %q\nwant   %q", strays, want)
+	}
+
+	done, err := f.deleteIn("api", []string{"wt/leady/doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(done.Removed) != 0 || len(done.Kept) != 1 || done.Kept[0].Why != "its review is open" {
+		t.Errorf("%+v", done)
+	}
+	if _, err := os.Stat(reviewedTree); err != nil || !f.has("wt/leady/doc") {
+		t.Errorf("the reviewed stray went: %v", err)
+	}
+}
+
 // A branch checked out in a stray worktree (no project's agent's, not the
 // CEO's checkout: one moved by hand, or a folder since deleted) is listed with
 // it; picked, the worktree goes first, unless it holds work not committed. An
@@ -407,7 +459,8 @@ func TestCleanupStrayWorktrees(t *testing.T) {
 			t.Error("an agent's own worktree counted as stray")
 		}
 	}
-	if len(strays) != 3 || !strings.HasPrefix(strays["wt/leady/doc"], "checked out in ") {
+	// Each can go, as far as the listing knows: the dirty one's changes are apply's to find.
+	if want := map[string]string{"wt/leady/doc": "", "wt/ledger/ivo/draft": "", "wt/ledger/tove/gone": ""}; !reflect.DeepEqual(strays, want) {
 		t.Errorf("strays %q", strays)
 	}
 

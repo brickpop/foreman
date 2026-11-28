@@ -329,13 +329,9 @@ describe("cleanupGroups", () => {
     free("wt/p/ana/done", "merged", "api"),
     free("wt/p/ana/done", "merged", "web"),
     free("wt/p/ana/old", "superseded", "api"),
-    b(
-      "wt/leady/doc",
-      true,
-      "merged",
-      "checked out in /old/agents/leady/api",
-      "/old/agents/leady/api",
-    ),
+    b("wt/leady/doc", true, "merged", undefined, "/old/agents/leady/api"),
+    // A stray worktree's branch a review keeps: it stays, with why.
+    b("wt/leady/held", true, "merged", "its review is open", "/old/agents/leady/held"),
   ];
   it("puts what loses nothing first (the agents' then the CEO's), then inactive agents' branches, unmerged work, strays; those that stay apart", () => {
     const { groups, staying } = cleanupGroups(list);
@@ -351,7 +347,11 @@ describe("cleanupGroups", () => {
       // In a stray worktree, merged or not: its worktree goes too, so never ticked at first.
       ["stray", false, ["branch:api:wt/leady/doc"]],
     ]);
-    expect(keys(staying)).toEqual(["branch:api:wt/p/tove/main", "branch:api:release/2"]);
+    expect(keys(staying)).toEqual([
+      "branch:api:wt/p/tove/main",
+      "branch:api:release/2",
+      "branch:api:wt/leady/held",
+    ]);
   });
   it("sends a free row as every repo it stands for, and other rows as their own", () => {
     const rows = cleanupGroups(list).groups.flatMap((g) => g.rows);

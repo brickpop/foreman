@@ -296,7 +296,7 @@ function ProfileChoice({ project }: { project: Project }) {
   );
 }
 
-/** Hides the project (out of the rail's projects, into its Hidden projects menu, and off the Dashboard), or
+/** Hides the project (out of the rail's projects, into its More projects menu, and off the Dashboard), or
  * shows it again: nothing else changes, a team on it keeps working. */
 function HideProject({ project }: { project: Project }) {
   const client = useClient();
@@ -316,8 +316,8 @@ function HideProject({ project }: { project: Project }) {
     <Block title="Visibility">
       <span className="text-[13.5px] text-tx2">
         {project.hidden
-          ? "Hidden: it is under Hidden projects in the rail, and off the Dashboard. Everything else works as usual."
-          : "Hide it to keep the rail and the Dashboard to what you work on: it moves under Hidden projects. Everything else works as usual, a team on it included."}
+          ? "Hidden: it is under More projects in the rail, and off the Dashboard. Everything else works as usual."
+          : "Hide it to keep the rail and the Dashboard to what you work on: it moves under More projects. Everything else works as usual, a team on it included."}
       </span>
       <span>
         <Button variant="small" disabled={hide.isPending} onClick={() => hide.mutate()}>

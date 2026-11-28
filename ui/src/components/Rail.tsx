@@ -333,7 +333,7 @@ const menuItem =
  * it. Not in the narrow screens' overlay, which lists them in place (HiddenList). */
 function HiddenMenu({ projects }: { projects: RailProject[] }) {
   const mark = groupMark(projects);
-  const name = `Hidden projects (${projects.length})`;
+  const name = "More projects";
   return (
     <Menu.Root modal={false}>
       <Tip text={railTip(name, mark)}>
@@ -383,7 +383,7 @@ function HiddenMenu({ projects }: { projects: RailProject[] }) {
 function HiddenList({ projects }: { projects: RailProject[] }) {
   const [unfolded, setUnfolded] = useState(false);
   const mark = groupMark(projects);
-  const name = `Hidden projects (${projects.length})`;
+  const name = "More projects";
   return (
     <div className="hidden flex-col gap-1 max-[760px]:flex">
       <hr className="mx-2 my-1 h-px shrink-0 border-0 bg-line" />

@@ -66,7 +66,7 @@ export function markOf(p: RailProject): Mark {
   return undefined;
 }
 
-/** The Hidden projects menu's one mark: the total badge if any hidden project needs the
+/** The More projects menu's one mark: the total badge if any hidden project needs the
  * CEO, else the first busy one's dot. */
 export function groupMark(projects: RailProject[]): Mark {
   const count = projects.reduce((n, p) => n + p.inbox, 0);

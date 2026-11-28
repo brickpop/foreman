@@ -25,9 +25,9 @@ One column, `--side` background, `--line` right border, each icon with one meani
    - **The open project's box** (the CEO, 2026-11-28), right under Home: its box as below, opening its Session, with no mark (its Inbox and Session icons, under it, show them), never raised, and no divider under it (Dessy: the box heads its sections). Opening another project puts that one here, and this one goes back among the other boxes.
    - **The open project's sections**, one icon each (20px): **Session** (a terminal window), **Inbox** (a tray), **Board** (columns), **Repos** (a fork), **Wiki** (a book), **Team** (two people), **Project settings** (sliders).
    - A divider (`--line`), then **every other visible project as a box**: 30px, radius 6, 1–2 initials (12px 600) of how it shows, the first letters of its first two words (split on spaces, `-`, `_`, `.`), or of its only word, letters and digits only (none left: its id's first letter). Its hue comes from its id, the same every time (FNV-1a onto six: blue, green, purple, teal, orange, pink; never amber), in its hue, on a soft tint of it (`--hueBox`, `--hueBoxTx`), readable at 4.5:1 or more. Its mark sits over the box's top right corner, clear of the initials. A click opens its **Session**. `projectInitials` and `projectHue` in `ui/src/app/rail.ts`.
-   - Right after the last box, scrolling with them (the CEO, 2026-11-28), **Hidden projects** (a chevron pointing down), only while some project is [hidden](../models/project-config.md#the-project-record): a menu right of the rail, level with the button, a row per hidden project with its box, name and mark; Escape closes it, back to the button.
+   - Right after the last box, scrolling with them (the CEO, 2026-11-28), **More projects** (the CEO, 2026-11-28; a chevron pointing down), only while some project is [hidden](../models/project-config.md#the-project-record): a menu right of the rail, level with the button, a row per hidden project with its box, name and mark; Escape closes it, back to the button.
 
-   Off a project (the Dashboard, Settings, the Chief of Staff) there are no sections and no divider: every visible project shows as a box under Home, then Hidden projects.
+   Off a project (the Dashboard, Settings, the Chief of Staff) there are no sections and no divider: every visible project shows as a box under Home, then More projects.
 3. **The footer**, fixed (a `--line` border above), holds only these two:
    - **New project** (a plus): opens [Add a project](./add-project.md).
    - **Foreman settings**, a gear: opens [Settings](./settings.md), and shows active on every Settings page, the team and agent pages included. Sliders and gear never look alike.
@@ -44,7 +44,7 @@ One mark per item: a **needs-you badge** (`--attn`, `--attnInk`, Mono 600 10px, 
 |---|---|
 | Home | The badge with what needs the CEO in every project but the open one (on the Dashboard: all of them, hidden ones included) |
 | Each project in the switcher, and each box | Its badge, else its busy dot, else nothing |
-| **Hidden projects** | One mark for the hidden projects: their badge total, else the first busy one's dot |
+| **More projects** | One mark for the hidden projects: their badge total, else the first busy one's dot |
 | Inbox icon | The open project's badge |
 | Session icon | The open project's busy dot |
 
@@ -52,7 +52,7 @@ Every mark sits over its item's top right corner, reaching 4px past it (Home's a
 
 ### Tooltips
 
-Every rail item shows its name in a tooltip (the CEO, 2026-11-28; Radix Tooltip): at once when the pointer rests on it or the keyboard focuses it, switching to the next item with no delay, closing as the pointer leaves. It sits 4px past the rail's edge, centered on the item (`--panel`, `--line2` border, the overlay shadow, radius 6, 12px `--tx`, no arrow). It reads the name, then the mark: `Wiki`, `Acme Web · 3 requests need you`, `Session · running`, `Hidden projects (4)`, `Dashboard · 2 requests need you in other projects`. None in the narrow overlay, where the names show. Screen readers hear only the item's name, once: the tooltip is for the eye.
+Every rail item shows its name in a tooltip (the CEO, 2026-11-28; Radix Tooltip): at once when the pointer rests on it or the keyboard focuses it, switching to the next item with no delay, closing as the pointer leaves. It sits 4px past the rail's edge, centered on the item (`--panel`, `--line2` border, the overlay shadow, radius 6, 12px `--tx`, no arrow). It reads the name, then the mark: `Wiki`, `Acme Web · 3 requests need you`, `Session · running`, `More projects`, `Dashboard · 2 requests need you in other projects`. None in the narrow overlay, where the names show. Screen readers hear only the item's name, once: the tooltip is for the eye.
 
 ### The project switcher
 
@@ -70,7 +70,7 @@ A HUD to jump to a project (the CEO, 2026-11-28; Dessy's spec). **`Ctrl+Shift+K`
 
 **`Ctrl+Alt+↓` / `Ctrl+Alt+↑`** (**`Cmd+Alt+↓` / `Cmd+Alt+↑`** on a Mac: the CEO, 2026-11-28), caught by the window before the terminal (as [Line's](./sessions.md) is) by key position, so any layout works, moves to the next or previous visible project by name, round the ends, keeping the section (a repo's or a review's page opens that section's top, the Repos list or the Inbox). Hidden projects are skipped; from one of them, or from no project, it goes to the first visible one. The switcher's shortcut is caught the same way.
 
-**Narrow screens:** the 260px overlay keeps the rail's order, each item with its name beside its icon or box and its badge or dot at the row's right end. **`Hidden projects (n)`** moves to the end of the scroll area, after a divider, and unfolds its list in place; the footer keeps `New project` and `Foreman settings`. Picking anything else closes the overlay.
+**Narrow screens:** the 260px overlay keeps the rail's order, each item with its name beside its icon or box and its badge or dot at the row's right end. **`More projects`** moves to the end of the scroll area, after a divider, and unfolds its list in place; the footer keeps `New project` and `Foreman settings`. Picking anything else closes the overlay.
 
 Data: projects from the [home](../models/home.md), instances from the runtime state ([Deployment](../models/deployment.md)), the badges from open [requests](../models/request.md). All of it updates live from server events ([API](../architecture/api.md)).
 

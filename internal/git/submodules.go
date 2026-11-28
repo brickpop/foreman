@@ -36,6 +36,15 @@ var (
 	ErrNeedsCredentials = errors.New("git: the repo needs credentials")
 )
 
+// ReplacedSubmodulesError lists the submodules whose folder holds something
+// other than their checkout: files of the agent's own, in place of the
+// submodule. A commit would keep the submodule and lose the files.
+type ReplacedSubmodulesError struct{ Paths []string }
+
+func (e *ReplacedSubmodulesError) Error() string {
+	return "git: files in place of the submodules " + strings.Join(e.Paths, ", ")
+}
+
 // SubmoduleConflictError lists the submodules an unfinished merge left
 // conflicted: no markers to resolve, a commit to pick.
 type SubmoduleConflictError struct{ Paths []string }
@@ -66,9 +75,12 @@ func (g *CLI) SyncSubmodules(ctx context.Context, dir string, recursive bool) er
 	return g.update(ctx, dir, recursive)
 }
 
-// update runs `submodule update --init` with the URLs of the branch's
-// .gitmodules, so nothing is written to the repo's .git/config, and always as
-// a checkout: a .gitmodules can ask for a merge, a rebase or none.
+// update checks each submodule out at the commit the branch pins, with the
+// URLs of the branch's .gitmodules, so nothing is written to the repo's
+// .git/config, and always as a checkout: a .gitmodules can ask for a merge,
+// a rebase or none. Foreman does what `git submodule update --init` would,
+// itself (updateOne): git would go into each submodule through its .git,
+// which an agent can write.
 //
 // One submodule at a time, so each finds its own way. First the CEO's own
 // checkout of the repo, when it holds the pinned commit: local, so nothing
@@ -104,7 +116,7 @@ func (g *CLI) update(ctx context.Context, dir string, recursive bool, paths ...s
 		if copy != "" && hasCommit(ctx, copy, strings.Fields(info)[1]) {
 			// Never recursive with file allowed: a nested .gitmodules could
 			// name any repo on the machine. Its nested ones go the usual way.
-			local := g.updateOne(ctx, dir, false, false, name, copy, path, "-c", "protocol.file.allow=always")
+			local := g.updateOne(ctx, dir, false, false, name, copy, path, strings.Fields(info)[1], "-c", "protocol.file.allow=always")
 			if local == nil && recursive {
 				local = g.update(ctx, filepath.Join(dir, path), true)
 			}
@@ -113,7 +125,7 @@ func (g *CLI) update(ctx context.Context, dir string, recursive bool, paths ...s
 			}
 			continue
 		}
-		err := g.updateOne(ctx, dir, recursive, true, name, httpsOf(urls[name]), path)
+		err := g.updateOne(ctx, dir, recursive, true, name, httpsOf(urls[name]), path, strings.Fields(info)[1])
 		switch {
 		case err == nil:
 			continue
@@ -127,23 +139,92 @@ func (g *CLI) update(ctx context.Context, dir string, recursive bool, paths ...s
 	return errors.Join(errs...)
 }
 
-// updateOne checks the submodule at path out, from url; shallow fetches
-// only the commit it needs (extra: more git config, put after fetch's own
-// so it wins).
-func (g *CLI) updateOne(ctx context.Context, dir string, recursive, shallow bool, name, url, path string, extra ...string) error {
-	args := slices.Clone(extra)
-	if name != "" {
-		args = append(args, "-c", "submodule."+name+".url="+url, "-c", "submodule."+name+".update=checkout")
+// updateOne checks the submodule name out at path on commit, fetched from
+// url when missing; shallow fetches only that commit (extra: more git
+// config, put after fetch's own so it wins). Its git folder is
+// <dir's git folder>/modules/<name>, made on first use with origin url, and
+// its core.worktree names path, which is how Foreman's git finds it (locate).
+// Like git submodule update, a checkout that would overwrite changes fails.
+func (g *CLI) updateOne(ctx context.Context, dir string, recursive, shallow bool, name, url, path, commit string, extra ...string) (err error) {
+	if name == "" || !filepath.IsLocal(name) || !filepath.IsLocal(path) {
+		return fmt.Errorf("%w: %s is no submodule .gitmodules names", ErrNotSubmodule, path)
 	}
-	args = append(args, "submodule", "update", "--init", "--quiet")
-	if shallow {
-		args = append(args, "--depth", "1")
+	gitDir, err := run(ctx, dir, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	module, sub := filepath.Join(strings.TrimSpace(gitDir), "modules", name), filepath.Join(dir, path)
+	// Not checked out yet: its folder holds nothing to keep, as for a
+	// fresh clone.
+	_, err = os.Lstat(filepath.Join(sub, ".git"))
+	fresh := err != nil
+	_, err = os.Stat(filepath.Join(module, "HEAD"))
+	made := err != nil
+	if err := linkSubmodule(ctx, dir, module, sub, url); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil && fresh { // nothing half checked out
+			_ = os.Remove(filepath.Join(sub, ".git"))
+			if made {
+				_ = os.RemoveAll(module)
+			}
+		}
+	}()
+	if !hasCommit(ctx, sub, commit) {
+		args := append(slices.Clone(extra), "fetch", "--quiet")
+		if shallow {
+			args = append(args, "--depth", "1")
+		}
+		if _, err := g.fetch(ctx, sub, append(args, "--", url, commit)...); err != nil {
+			return err
+		}
+	}
+	switch head, err := run(ctx, sub, "rev-parse", "--verify", "--quiet", "HEAD"); {
+	case fresh:
+		_, err = run(ctx, sub, "checkout", "--quiet", "--force", "--detach", commit)
+		if err != nil {
+			return err
+		}
+	case err != nil || strings.TrimSpace(head) != commit:
+		if _, err := run(ctx, sub, "checkout", "--quiet", "--detach", commit); err != nil {
+			return err
+		}
 	}
 	if recursive {
-		args = append(args, "--recursive")
+		return g.update(ctx, sub, true)
 	}
-	_, err := g.fetch(ctx, dir, append(args, "--", path)...)
-	return err
+	return nil
+}
+
+// linkSubmodule makes module the git folder of the submodule folder sub, if
+// it isn't yet (with origin url), and links the two both ways: module's
+// core.worktree names sub, and sub's .git names module. Foreman writes the
+// .git and never reads it: agents and the CEO's shell find the submodule
+// through it.
+func linkSubmodule(ctx context.Context, dir, module, sub, url string) error {
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(module, "HEAD")); err != nil {
+		if _, err := run(ctx, dir, "init", "--quiet", "--bare", module); err != nil {
+			return err
+		}
+		for _, kv := range [][2]string{{"core.bare", "false"}, {"remote.origin.url", url}, {"remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"}} {
+			if _, err := run(ctx, dir, "config", "--file", filepath.Join(module, "config"), kv[0], kv[1]); err != nil {
+				return err
+			}
+		}
+	}
+	if info, err := os.Lstat(filepath.Join(sub, ".git")); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("%w: %s holds a repo of its own", ErrSubmoduleExists, sub)
+	}
+	toSub, _ := filepath.Rel(module, sub)
+	if _, err := run(ctx, dir, "config", "--file", filepath.Join(module, "config"), "core.worktree", toSub); err != nil {
+		return err
+	}
+	toModule, _ := filepath.Rel(sub, module)
+	return writeLink(sub, toModule)
 }
 
 // httpsOf is an SSH URL's https counterpart (git@host:path, ssh://user@host:port/path
@@ -240,7 +321,7 @@ func relinkSubmodules(ctx context.Context, dir string) error {
 		}
 		toData, _ := filepath.Rel(sub, data)
 		toSub, _ := filepath.Rel(data, sub)
-		if err := os.WriteFile(filepath.Join(sub, ".git"), []byte("gitdir: "+toData+"\n"), 0o644); err != nil {
+		if err := writeLink(sub, toData); err != nil {
 			return err
 		}
 		if _, err := run(ctx, root, "config", "--file", filepath.Join(data, "config"), "core.worktree", toSub); err != nil {
@@ -366,24 +447,118 @@ func unmergedSubmodules(ctx context.Context, dir string) ([]string, error) {
 // changes no commit can record (the repo stores only the commit a submodule
 // is on), which a switch or a merge would carry along or trip on.
 func (g *CLI) DirtySubmodules(ctx context.Context, dir string) ([]string, error) {
-	out, err := run(ctx, dir, "status", "--porcelain=v2", "-z", "--ignore-submodules=none")
+	states, err := submoduleStates(ctx, dir)
+	var dirty []string
+	for _, s := range states {
+		if s.changed {
+			dirty = append(dirty, s.path)
+		}
+	}
+	return dirty, err
+}
+
+// removedSubmodules are dir's submodules whose folder is gone, to commit
+// their removal; a folder holding something other than its checkout is
+// refused (*ReplacedSubmodulesError). A folder still empty is a submodule not
+// checked out yet.
+func removedSubmodules(ctx context.Context, dir string) ([]string, error) {
+	out, err := run(ctx, dir, "ls-files", "--stage", "-z")
 	if err != nil {
 		return nil, err
 	}
-	var dirty []string
-	records := strings.Split(out, "\x00")
-	for i := 0; i < len(records); i++ {
-		fields := strings.SplitN(records[i], " ", 9)
-		switch fields[0] {
-		case "1": // 1 XY sub mH mI mW hH hI path
-			if len(fields) == 9 && len(fields[2]) == 4 && fields[2][0] == 'S' && (fields[2][2] == 'M' || fields[2][3] == 'U') {
-				dirty = append(dirty, fields[8])
-			}
-		case "2": // a rename: its origin path is the next record
-			i++
+	var gone, replaced []string
+	for _, entry := range strings.Split(out, "\x00") {
+		info, path, _ := strings.Cut(entry, "\t")
+		if f := strings.Fields(info); len(f) != 3 || f[0] != "160000" || f[2] != "0" {
+			continue
+		}
+		sub := filepath.Join(dir, path)
+		switch st, err := os.Lstat(sub); {
+		case errors.Is(err, os.ErrNotExist):
+			gone = append(gone, path)
+		case err != nil:
+			return nil, err
+		case !st.IsDir() || (!checkedOut(sub) && !emptyOrMissing(sub)):
+			replaced = append(replaced, path)
 		}
 	}
-	return dirty, nil
+	if len(replaced) > 0 {
+		return nil, &ReplacedSubmodulesError{Paths: replaced}
+	}
+	return gone, nil
+}
+
+// addAll is `git add --all` but for the submodules, whose pins only
+// SetSubmodule moves: git add would go into each through its .git, which an
+// agent can write.
+func addAll(ctx context.Context, dir string) ([]string, error) {
+	args := []string{"add", "--all", "--", "."}
+	out, err := run(ctx, dir, "ls-files", "--stage", "-z")
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range strings.Split(out, "\x00") {
+		if info, path, ok := strings.Cut(entry, "\t"); ok && strings.HasPrefix(info, "160000 ") && !slices.Contains(args, ":(exclude,literal)"+path) {
+			args = append(args, ":(exclude,literal)"+path)
+		}
+	}
+	return args, nil
+}
+
+// subState says how a checked-out submodule differs from what its repo pins.
+type subState struct {
+	path string // in the repo
+	// moved: not on the commit pinned; changed: files changed or added in
+	// it, or in one of its own submodules.
+	moved, changed bool
+}
+
+// submoduleStates are dir's checked-out submodules, and how each differs.
+// Foreman goes into each one itself: git would find a submodule's git folder
+// through its .git, which an agent can write (locate).
+func submoduleStates(ctx context.Context, dir string) ([]subState, error) {
+	out, err := run(ctx, dir, "ls-files", "--stage", "-z")
+	if err != nil {
+		return nil, err
+	}
+	var states []subState
+	for _, entry := range strings.Split(out, "\x00") {
+		info, path, _ := strings.Cut(entry, "\t")
+		f := strings.Fields(info) // mode, commit, stage
+		if len(f) != 3 || f[0] != "160000" || f[2] != "0" {
+			continue
+		}
+		sub := filepath.Join(dir, path)
+		if !checkedOut(sub) {
+			continue
+		}
+		head, err := run(ctx, sub, "rev-parse", "HEAD")
+		if err != nil {
+			return nil, err
+		}
+		status, err := run(ctx, sub, "status", "--porcelain", "--ignore-submodules=all")
+		if err != nil {
+			return nil, err
+		}
+		nested, err := submoduleStates(ctx, sub)
+		if err != nil {
+			return nil, err
+		}
+		changed := strings.TrimSpace(status) != "" || slices.ContainsFunc(nested, func(n subState) bool { return n.moved || n.changed })
+		states = append(states, subState{path, strings.TrimSpace(head) != f[1], changed})
+	}
+	return states, nil
+}
+
+// checkedOut says whether the submodule folder sub is checked out: it has a
+// .git, and in a sandbox a submodule git folder Foreman made names it
+// (locate).
+func checkedOut(sub string) bool {
+	if _, err := os.Lstat(filepath.Join(sub, ".git")); err != nil {
+		return false
+	}
+	_, _, err := locate(sub)
+	return err == nil
 }
 
 // SetSubmodule puts the submodule at path on ref (a branch, a tag or a
@@ -435,12 +610,15 @@ func (g *CLI) SetSubmodule(ctx context.Context, dir, path, ref, url, message str
 				_ = os.RemoveAll(modules)
 			}
 		}()
+		if err := linkSubmodule(ctx, dir, modules, sub, url); err != nil {
+			return "", err
+		}
 		files = append(files, ".gitmodules")
 	} else {
 		if !strings.HasPrefix(entries, "160000 ") {
 			return "", ErrNotSubmodule
 		}
-		if _, ok := gitFile(sub); !ok {
+		if !checkedOut(sub) {
 			if err := g.update(ctx, dir, false, path); err != nil {
 				return "", err
 			}
@@ -463,17 +641,27 @@ func (g *CLI) SetSubmodule(ctx context.Context, dir, path, ref, url, message str
 			}
 		}
 	}
-	if _, err := run(ctx, dir, append([]string{"add", "--"}, files...)...); err != nil {
+	// The pin itself, never git add: it would go into the submodule through
+	// its .git, which an agent can write.
+	if _, err := run(ctx, dir, "update-index", "--add", "--cacheinfo", "160000,"+target+","+path); err != nil {
 		return "", err
+	}
+	if url != "" {
+		if _, err := run(ctx, dir, "add", "--", ".gitmodules"); err != nil {
+			return "", err
+		}
 	}
 	if merging, err := g.Merging(ctx, dir); err != nil || merging {
 		return "", err
 	}
-	// Already on that commit: only its changed files were discarded.
-	if _, err := run(ctx, dir, append([]string{"diff", "--cached", "--quiet", "--"}, files...)...); err == nil {
+	// Already on that commit: only its changed files were discarded. Only
+	// the pins count: the commit's content, not the submodule's files.
+	if _, err := run(ctx, dir, append([]string{"diff", "--cached", "--quiet", "--ignore-submodules=none", "--"}, files...)...); err == nil {
 		return "", ErrNothingToCommit
 	}
-	args := append(by.config(), append([]string{"commit", "--quiet", "--no-verify", "-m", message, "--"}, files...)...)
+	// The index holds nothing else (agents can't stage, Foreman commits what
+	// it stages), so no pathspec: with one, git would re-read the submodule.
+	args := append(by.config(), "commit", "--quiet", "--no-verify", "-m", message)
 	if _, err := run(ctx, dir, args...); err != nil {
 		return "", err
 	}

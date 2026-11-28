@@ -21,7 +21,6 @@ Table `instances`.
 | `task` | String | | | | Current task note (e.g. "Waiting for a card"). Used to restart after a server restart |
 | `pid` | Number | | | | Harness process id (inside the container, or the container's) |
 | `pty_id` | String | | | | Handle of the attached terminal in the session runner (e.g. container id) |
-| `sandbox_path` | String | yes | | | `worktrees/<project>/<agent>/` in [Foreman's folder](./home.md#foremans-folder): its worktrees, one per code repo it opened, at `<sandbox>/<repo>` |
 | `harness` | String | yes | its project's profile's harness | a supported harness | The harness it runs on: its project's [profile](../architecture/session-runner.md#credentials)'s, set at deploy and again at each start, so a change of the project's profile reaches it at its next start |
 | `profile` | String | yes | its project's profile | a profile name, or empty | The [profile](../architecture/session-runner.md#credentials) its current run started on, set at deploy and at each start; empty for a run from before it was kept (2026-10-18). Project settings lists running agents whose profile isn't the project's ([Project settings](../features/project-settings.md)) |
 | `harness_session_id` | String | | | | The harness's own session id, for native resume on restart ([Agent runtime](../architecture/agent-runtime.md#restarts)) |
@@ -31,7 +30,7 @@ Table `instances`.
 | `restarts` | Number | yes | `0` | ≥ 0 | |
 | `stop_reason` | String | yes | empty | | Why Foreman stopped it on its own: `couldn't start: <why>` (its start failed, e.g. a repo without its default branch) or `it exited twice in a row (code <n>)`. Empty otherwise; any other status change, and each start, clears it. Shown in its stopped pane ([Sessions](../features/sessions.md)) (the CEO, 2026-10-21) |
 
-Not stored either: when it last sent a hook event, kept in memory to find a [stuck agent](../architecture/agent-runtime.md#stuck-agents). Not stored: its **activity line** (`doing`: a line and its time), what its harness last reported doing in the current run, kept in memory by the Instance manager and sent with the instances ([Harness adapters → Activity lines](../architecture/harness-adapters.md#activity-lines)). **Phasing:** `task` is never set yet, so it isn't shown.
+Not stored either: its **sandbox** (`sandboxPath` in the API), worked out on each list as `worktrees/<project>/<agent>/` in [Foreman's folder](./home.md#foremans-folder) as it is now (`home.Project.Sandbox`), its worktrees at `<sandbox>/<repo>`. Nor when it last sent a hook event, kept in memory to find a [stuck agent](../architecture/agent-runtime.md#stuck-agents). Not stored: its **activity line** (`doing`: a line and its time), what its harness last reported doing in the current run, kept in memory by the Instance manager and sent with the instances ([Harness adapters → Activity lines](../architecture/harness-adapters.md#activity-lines)). **Phasing:** `task` is never set yet, so it isn't shown.
 
 ## Statuses
 

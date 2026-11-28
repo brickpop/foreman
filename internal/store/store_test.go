@@ -333,12 +333,12 @@ func TestInstanceRoundTripsEveryField(t *testing.T) {
 	at := time.Date(2026, 10, 14, 9, 30, 0, 123456789, time.UTC)
 	full := Instance{
 		ID: "mara@ledger", DeploymentID: "atlas@ledger", AgentID: "mara", Status: "running",
-		Task: "LED-44", PID: 4242, PtyID: "c0ffee", SandboxPath: "/ws/ledger/.sandboxes/mara",
+		Task: "LED-44", PID: 4242, PtyID: "c0ffee",
 		Harness: "claude-code", Profile: "work", HarnessSessionID: "s-1", StartedAt: at, Restarts: 2,
 		StopReason: "app has no branch main", PromptHash: "9f2c",
 	}
 	bare := Instance{ID: "tove@ledger", DeploymentID: "atlas@ledger", AgentID: "tove", Status: "starting",
-		SandboxPath: "/ws/ledger/.sandboxes/tove", Harness: "claude-code"}
+		Harness: "claude-code"}
 	for _, want := range []Instance{full, bare} {
 		if err := db.Instances().Put(ctx, want); err != nil {
 			t.Fatal(err)
@@ -361,7 +361,7 @@ func TestPutReplacesTheWholeInstance(t *testing.T) {
 	db := open(t)
 	deployed(t, db, "atlas", "ledger")
 	inst := Instance{ID: "mara@ledger", DeploymentID: "atlas@ledger", AgentID: "mara", Status: "running", Task: "LED-44",
-		SandboxPath: "/s", Harness: "claude-code"}
+		Harness: "claude-code"}
 	_ = db.Instances().Put(ctx, inst)
 	inst.Status, inst.Task, inst.Restarts = "stopped", "", 1
 	if err := db.Instances().Put(ctx, inst); err != nil {
@@ -376,7 +376,7 @@ func TestPutReplacesTheWholeInstance(t *testing.T) {
 func TestInstanceRules(t *testing.T) {
 	db := open(t)
 	deployed(t, db, "atlas", "ledger")
-	ok := Instance{ID: "mara@ledger", DeploymentID: "atlas@ledger", AgentID: "mara", Status: "running", SandboxPath: "/s", Harness: "claude-code"}
+	ok := Instance{ID: "mara@ledger", DeploymentID: "atlas@ledger", AgentID: "mara", Status: "running", Harness: "claude-code"}
 	for name, bad := range map[string]func(Instance) Instance{
 		"unknown deployment": func(i Instance) Instance { i.DeploymentID = "ghost@ledger"; return i },
 		"unknown status":     func(i Instance) Instance { i.Status = "napping"; return i },
@@ -400,7 +400,7 @@ func TestListReturnsOneDeploymentsInstances(t *testing.T) {
 		{ID: "mara@ledger", DeploymentID: "atlas@ledger"},
 		{ID: "mara@relay", DeploymentID: "atlas@relay"},
 	} {
-		i.AgentID, i.Status, i.SandboxPath, i.Harness = "a", "idle", "/s", "claude-code"
+		i.AgentID, i.Status, i.Harness = "a", "idle", "claude-code"
 		if err := db.Instances().Put(ctx, i); err != nil {
 			t.Fatal(err)
 		}
@@ -949,7 +949,7 @@ func TestRemoveDeletesAProjectsHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 		inst := "mara@" + id
-		if err := db.Instances().Put(ctx, Instance{ID: inst, DeploymentID: dep.ID, AgentID: "mara", Status: "asleep", SandboxPath: "/s", Harness: "fake"}); err != nil {
+		if err := db.Instances().Put(ctx, Instance{ID: inst, DeploymentID: dep.ID, AgentID: "mara", Status: "asleep", Harness: "fake"}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Messages().Add(ctx, TeamMessage{DeploymentID: dep.ID, FromInstance: inst, ToInstance: inst, Kind: "ask", Body: "b"}); err != nil {
@@ -1243,5 +1243,34 @@ func TestSettleEndsAnOpenRequestOnce(t *testing.T) {
 		if _, err := reqs.Settle(ctx, id, RequestResolved, ""); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%q: %v", id, err)
 		}
+	}
+}
+
+// Dropping the stored sandbox path keeps every instance: a database from
+// before it opens with its instances as they were, but the path.
+func TestInstancesSurviveTheSandboxPathsGoing(t *testing.T) {
+	sqlDB := rawDB(t)
+	before := fstest.MapFS{}
+	names, _ := fs.Glob(migrationFiles, "migrations/*.sql")
+	for _, name := range names {
+		if strings.HasPrefix(filepath.Base(name), "028_") {
+			continue
+		}
+		data, _ := fs.ReadFile(migrationFiles, name)
+		before[name] = &fstest.MapFile{Data: data}
+	}
+	if err := migrate(ctx, sqlDB, before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO deployments (id, team_id, project_id, status, created_at) VALUES ('atlas@ledger', 'atlas', 'ledger', 'active', '2026-11-01T00:00:00Z');
+		INSERT INTO instances (id, deployment_id, agent_id, status, sandbox_path, harness) VALUES ('mara@ledger', 'atlas@ledger', 'mara', 'asleep', '/old/worktrees/ledger/mara', 'claude-code')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, sqlDB, migrationFiles); err != nil {
+		t.Fatal(err)
+	}
+	got, err := instances{sqlDB}.Get(ctx, "mara@ledger")
+	if err != nil || got.AgentID != "mara" || got.Status != "asleep" || got.Harness != "claude-code" {
+		t.Errorf("after the migration: %+v, %v", got, err)
 	}
 }

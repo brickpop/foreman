@@ -503,6 +503,17 @@ func (h *Home) Projects() []Project {
 	return values(h.snap.projects)
 }
 
+// CodeRepos are the folders of every project's code repos.
+func (h *Home) CodeRepos() []string {
+	var paths []string
+	for _, p := range h.Projects() {
+		for _, r := range p.Repos {
+			paths = append(paths, r.Path)
+		}
+	}
+	return paths
+}
+
 // RecordsProblems is what is wrong with projects.toml: while it has any,
 // the projects stay as they were last read, and nothing changes them.
 func (h *Home) RecordsProblems() []string {

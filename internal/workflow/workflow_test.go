@@ -214,7 +214,7 @@ func (f *fixture) call(agent, tool string, args any) agentlink.Result {
 	f.t.Helper()
 	raw, _ := json.Marshal(args)
 	c := teamtools.Caller{
-		Instance:   store.Instance{ID: agent + "@ledger", AgentID: agent, SandboxPath: filepath.Join(f.root, "ledger", ".sandboxes", agent)},
+		Instance:   store.Instance{ID: agent + "@ledger", AgentID: agent},
 		Deployment: store.Deployment{ID: "atlas@ledger", TeamID: "atlas", ProjectID: "ledger", Status: store.DeploymentActive},
 		Team:       atlas, Lead: agent == "mara",
 	}
@@ -634,8 +634,7 @@ func TestDiscard(t *testing.T) {
 func TestAResumedAgentIsToldWhatItLeft(t *testing.T) {
 	f := newFixture(t)
 	instance := func(agent string) store.Instance {
-		return store.Instance{ID: agent + "@ledger", DeploymentID: "atlas@ledger", AgentID: agent,
-			SandboxPath: filepath.Join(f.root, "ledger", ".sandboxes", agent)}
+		return store.Instance{ID: agent + "@ledger", DeploymentID: "atlas@ledger", AgentID: agent}
 	}
 	sent := len(f.m.sent)
 	f.w.Resumed(ctx, instance("tove"), false)

@@ -6,6 +6,7 @@ import (
 	"net/http/cgi"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,8 +50,11 @@ func withSubmodule(t *testing.T, agents ...string) (r, libDir, v1, v2 string, wt
 	gitOut(t, filepath.Join(r, "lib/dep"), "checkout", "--quiet", v1)
 	gitOut(t, r, "add", "lib/dep")
 	gitOut(t, r, "-c", "user.name=CEO", "-c", "user.email=ceo@x", "commit", "--quiet", "-m", "lib at v1")
+	// Guarded, as Foreman runs git in agents' worktrees.
+	sandboxes := t.TempDir()
+	guard(t, sandboxes, r)
 	for _, a := range agents {
-		wts[a] = filepath.Join(t.TempDir(), a, "api")
+		wts[a] = filepath.Join(sandboxes, a, "api")
 		if err := New().Prepare(ctx, r, wts[a], "wt/"+a+"/main", "main"); err != nil {
 			t.Fatal(err)
 		}
@@ -197,8 +201,9 @@ func TestCommitRefusesARepoInsideTheWorktree(t *testing.T) {
 	_, wts := worktrees(t, "tove")
 	wt := wts["tove"]
 	write(t, filepath.Join(wt, "vendor/x/a"), "a\n")
-	if err := New().Init(ctx, filepath.Join(wt, "vendor/x"), "main"); err != nil {
-		t.Fatal(err)
+	// The agent makes a repo of its own, with its own git.
+	if out, err := exec.Command("git", "init", "--quiet", filepath.Join(wt, "vendor/x")).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
 	}
 	write(t, filepath.Join(wt, "vendor/x/a"), "a\n")
 	write(t, filepath.Join(wt, "app.go"), "package app\n")
@@ -324,7 +329,7 @@ func TestSetSubmoduleAddsOnTheBranchOnly(t *testing.T) {
 	if got := gitOut(t, wt, "config", "--file", ".gitmodules", "submodule.lib/second.url"); got != "file://"+libDir {
 		t.Errorf(".gitmodules url %q", got)
 	}
-	if files := gitOut(t, wt, "show", "--name-only", "--format=", "HEAD"); files != ".gitmodules\nlib/second" {
+	if files := gitOut(t, wt, "show", "--name-only", "--format=", "--ignore-submodules=none", "HEAD"); files != ".gitmodules\nlib/second" {
 		t.Errorf("the commit holds %q", files)
 	}
 	if read(t, filepath.Join(r, ".git/config")) != config {
@@ -782,5 +787,71 @@ func TestRemoveWorktreeWithASubmodule(t *testing.T) {
 	}
 	if _, err := os.Stat(wts["tove"]); !os.IsNotExist(err) {
 		t.Errorf("the folder stayed: %v", err)
+	}
+}
+
+// An agent that deletes a submodule's folder commits the submodule's
+// removal; one that puts files of its own there is refused, since the
+// commit would keep the submodule and lose the files.
+func TestCommitRemovesASubmoduleOrRefusesFilesInItsPlace(t *testing.T) {
+	ctx := testCtx(t)
+	_, _, _, _, wts := withSubmodule(t, "tove", "ilya")
+	g := local()
+	for _, wt := range wts {
+		if err := g.SyncSubmodules(ctx, wt, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := wts["tove"]
+	if err := os.RemoveAll(filepath.Join(gone, "lib/dep")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.CommitAll(ctx, gone, "drop lib/dep", tove); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := run(ctx, gone, "ls-tree", "HEAD", "lib/dep"); strings.TrimSpace(out) != "" {
+		t.Errorf("the commit still holds lib/dep: %s", out)
+	}
+	replaced := wts["ilya"]
+	if err := os.RemoveAll(filepath.Join(replaced, "lib/dep")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(replaced, "lib/dep/mine.sol"), "mine\n")
+	_, err := g.CommitAll(ctx, replaced, "mine", tove)
+	var instead *ReplacedSubmodulesError
+	if !errors.As(err, &instead) || !slices.Equal(instead.Paths, []string{"lib/dep"}) {
+		t.Errorf("files in place of lib/dep: %v", err)
+	}
+}
+
+// A branch that only moves a pin, read from a worktree: its diff shows the
+// move, and a merge that dropped it doesn't count as keeping the branch.
+func TestAPinOnlyBranchIsSeenFromAWorktree(t *testing.T) {
+	ctx := testCtx(t)
+	r, _, _, v2, wts := withSubmodule(t, "tove")
+	wt, g := wts["tove"], local()
+	if err := g.SyncSubmodules(ctx, wt, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.SetSubmodule(ctx, wt, "lib/dep", "main", "", "lib/dep to main", tove); err != nil {
+		t.Fatal(err)
+	}
+	head := gitOut(t, wt, "rev-parse", "HEAD")
+	diff, err := g.Diff(ctx, wt, "main", head)
+	if err != nil || !strings.Contains(diff, v2) {
+		t.Errorf("the diff misses the pin's move: %v\n%s", err, diff)
+	}
+	main := gitOut(t, r, "rev-parse", "main")
+	if err := g.Keep(ctx, wt, "refs/foreman/test/dropped", main); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := g.Survives(ctx, wt, "wt/tove/main", "main", "refs/foreman/test/dropped"); err != nil || kept {
+		t.Errorf("a target without the pin's move keeps the branch: %v, %v", kept, err)
+	}
+	if err := g.Keep(ctx, wt, "refs/foreman/test/landed", head); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := g.Survives(ctx, wt, "wt/tove/main", "main", "refs/foreman/test/landed"); err != nil || !kept {
+		t.Errorf("a target with the pin's move doesn't keep the branch: %v, %v", kept, err)
 	}
 }

@@ -42,6 +42,9 @@ func (h *Home) HQ(elem ...string) string {
 // projectDir is a project's folder: its HQ and its files.
 func (h *Home) projectDir(id string) string { return filepath.Join(h.folder, projectsDir, id) }
 
+// Sandboxes is the folder of every agent's sandbox, which agents can write.
+func (h *Home) Sandboxes() string { return filepath.Join(h.folder, worktreesDir) }
+
 // worktrees is the folder of a project's agents' worktrees, one folder each.
 func (h *Home) worktrees(id string) string { return filepath.Join(h.folder, worktreesDir, id) }
 

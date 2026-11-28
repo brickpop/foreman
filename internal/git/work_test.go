@@ -18,8 +18,11 @@ func worktrees(t *testing.T, agents ...string) (string, map[string]string) {
 	ctx := testCtx(t)
 	r := codeRepo(t, "main")
 	wts := map[string]string{}
+	// Guarded, as Foreman runs git in agents' worktrees.
+	sandboxes := t.TempDir()
+	guard(t, sandboxes, r)
 	for _, a := range agents {
-		wts[a] = filepath.Join(t.TempDir(), a, "api")
+		wts[a] = filepath.Join(sandboxes, a, "api")
 		if err := New().Prepare(ctx, r, wts[a], "wt/"+a+"/main", "main"); err != nil {
 			t.Fatal(err)
 		}

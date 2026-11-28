@@ -327,10 +327,11 @@ func (g *CLI) FreeBranch(ctx context.Context, frees []Free, branch, backup strin
 // the CEO's config says, as the review screen reads it: the config may have
 // been written by an agent. No external diff or textconv program runs (either
 // would run any command on the host), no colors, `a/` and `b/` prefixes,
-// blank context lines kept, submodules as one line, and a moved file always
-// reads as one rename, not a deletion and an addition.
+// blank context lines kept, submodules as one line, every pin change shown
+// (between two commits no submodule's files are read), and a moved file
+// always reads as one rename, not a deletion and an addition.
 var diffCmd = []string{"-c", "diff.suppressBlankEmpty=false", "diff", "--no-ext-diff", "--no-textconv",
-	"--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--find-renames"}
+	"--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--find-renames", "--ignore-submodules=none"}
 
 // Diff is what the commit head changes against branch target since they
 // parted, as a unified diff.

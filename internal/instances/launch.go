@@ -89,16 +89,18 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 			return nil, err
 		}
 	}
+	// Where Foreman's folder is now: the only sandbox its git guards.
+	sandbox := project.Sandbox(inst.AgentID)
 	lead := inst.AgentID == team.Config.Lead
 
-	if err := os.MkdirAll(inst.SandboxPath, 0o755); err != nil {
+	if err := os.MkdirAll(sandbox, 0o755); err != nil {
 		return nil, err
 	}
 	opens := slices.Contains(m.tools(lead, len(project.Repos) > 0), "open")
 	var mounts []runner.Mount
-	mounts = append(mounts, runner.Mount{Source: inst.SandboxPath, Target: inst.SandboxPath})
+	mounts = append(mounts, runner.Mount{Source: sandbox, Target: sandbox})
 	for _, repo := range project.Repos {
-		repoDir, worktree := repo.Path, filepath.Join(inst.SandboxPath, repo.ID)
+		repoDir, worktree := repo.Path, filepath.Join(sandbox, repo.ID)
 		// Only the repos it opened have a worktree: one is made when the agent
 		// needs it (wiki/product/architecture/sandboxes-and-git.md#opening-a-repo).
 		// Those it has are relinked if their repo moved, and caught up when idle.
@@ -160,7 +162,7 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 		}
 	}
 	session := harness.Session{
-		Instance: id, Sandbox: inst.SandboxPath, Dir: dir, Prompt: text, Login: on.login,
+		Instance: id, Sandbox: sandbox, Dir: dir, Prompt: text, Login: on.login,
 		// Every start picks up the agent's last conversation on the project,
 		// a redeploy's first too, unless deploy said fresh (Start fresh, another
 		// team or harness last) or the harness changed since.
@@ -188,7 +190,7 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 	// the machine's folders (the CEO, 2026-11-16).
 	env := append(slices.Clone(l.Env), "PROJECT_HQ="+project.Path)
 	proc, err := m.Runner.Start(ctx, runner.Spec{
-		Name: m.processName(id), Image: image, Command: l.Command, Dir: inst.SandboxPath, Env: env,
+		Name: m.processName(id), Image: image, Command: l.Command, Dir: sandbox, Env: env,
 		Mounts: append(mounts, l.Mounts...),
 		Labels: map[string]string{"foreman.instance": id, "foreman.deployment": dep.ID, HomeLabel: m.Home},
 	})
@@ -202,7 +204,7 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 // compose is an instance's session prompt: launch writes it, Prompt shows it.
 func (m *Manager) compose(inst store.Instance, dep store.Deployment, team home.Team, project home.Project) string {
 	return prompt.Compose(prompt.Input{
-		Agent: inst.AgentID, Team: team.Config, Project: project.ID, Sandbox: inst.SandboxPath, HQ: project.Path, Files: project.Files, Config: project.Config, Repos: project.Repos,
+		Agent: inst.AgentID, Team: team.Config, Project: project.ID, Sandbox: project.Sandbox(inst.AgentID), HQ: project.Path, Files: project.Files, Config: project.Config, Repos: project.Repos,
 		Tools:        m.tools(inst.AgentID == team.Config.Lead, len(project.Repos) > 0),
 		Instructions: m.Config.Instructions().Text,
 	})
@@ -215,17 +217,22 @@ func promptHash(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// behind marks the live instances whose run started on an older prompt than
-// the one composed now: a team, project or settings change since, which
-// reaches them at their next start, or at once on the CEO's Reload
+// derive fills what is worked out on each list, never stored: each
+// instance's sandbox, where Foreman's folder is now; and Behind, for the
+// live instances whose run started on an older prompt than the one composed
+// now: a team, project or settings change since, which reaches them at their
+// next start, or at once on the CEO's Reload
 // (wiki/product/models/team-definition.md#reload). A run with no hash (from
 // before it was kept) counts: nothing says it is on the current prompt.
-func (m *Manager) behind(dep store.Deployment, insts []store.Instance) {
-	team, err := m.Config.Team(dep.TeamID)
+func (m *Manager) derive(dep store.Deployment, insts []store.Instance) {
+	project, err := m.Config.Project(dep.ProjectID)
 	if err != nil {
 		return
 	}
-	project, err := m.Config.Project(dep.ProjectID)
+	for i := range insts {
+		insts[i].SandboxPath = project.Sandbox(insts[i].AgentID)
+	}
+	team, err := m.Config.Team(dep.TeamID)
 	if err != nil {
 		return
 	}

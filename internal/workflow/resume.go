@@ -30,7 +30,7 @@ func (w *Workflow) Resumed(ctx context.Context, inst store.Instance, lead bool) 
 	prefix := git.BranchPrefix(projectID, inst.AgentID, team, lead)
 	unmerged := map[string][]string{} // branch → its repos
 	var uncommitted []string
-	for _, r := range worktreesIn(project, inst.SandboxPath) {
+	for _, r := range worktreesIn(project, w.Config.Sandbox(projectID, inst.AgentID)) {
 		branches, err := w.Git.Branches(ctx, r.dir, prefix)
 		if err != nil {
 			slog.Info("what a worktree holds", "instance", inst.ID, "repo", r.name, "err", err)

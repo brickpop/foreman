@@ -77,6 +77,11 @@ func run(args []string, stdout io.Writer) error {
 	if flags.NArg() > 0 {
 		return fmt.Errorf("foreman takes no folder (%s): it runs from its home, ~/.foreman, and projects are added in its UI", flags.Arg(0))
 	}
+	// Before any git runs: an older git would let an agent's submodule run
+	// a command on this machine.
+	if err := git.CheckVersion(context.Background()); err != nil {
+		return err
+	}
 
 	// Foreman's home, and the lock that keeps Foreman to one server per machine.
 	var err error
@@ -129,6 +134,9 @@ func run(args []string, stdout io.Writer) error {
 	if err := h.Load(ctx, home.Deps{Git: gitCLI, Projects: state.Projects(), Deployed: deployed, Start: start}); err != nil {
 		return err
 	}
+	// Before any git runs in an agent's worktree: never on a git folder an
+	// agent points at.
+	git.Guard(git.Agents{Sandboxes: h.Sandboxes(), Repos: h.CodeRepos})
 	// Before any agent starts: what came in is in place when they read it.
 	fmt.Fprintln(stdout, "Syncing the HQs with their origins")
 	h.Sync(ctx)

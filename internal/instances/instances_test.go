@@ -268,7 +268,7 @@ func TestDeployStartsTheLeadAndMembersWhenWoken(t *testing.T) {
 		t.Errorf("a member got an opener: %q", got)
 	}
 	for _, id := range []string{"mara@ledger", "tove@ledger"} {
-		if inst := f.status(id); inst.StartedAt.IsZero() || inst.SandboxPath != f.hm.Sandbox("ledger", strings.Split(id, "@")[0]) {
+		if inst := f.status(id); inst.StartedAt.IsZero() {
 			t.Errorf("%s: %+v", id, inst)
 		}
 	}
@@ -660,7 +660,7 @@ func TestRestore(t *testing.T) {
 	for agent, status := range map[string]string{"mara": Running, "tove": Running, "ivo": Asleep} {
 		_ = f.db.Instances().Put(ctx, store.Instance{
 			ID: agent + "@ledger", DeploymentID: dep.ID, AgentID: agent, Status: status, Harness: "claude-code",
-			SandboxPath: f.hm.Sandbox("ledger", agent), StartedAt: time.Now().Add(-time.Hour),
+			StartedAt: time.Now().Add(-time.Hour),
 		})
 	}
 	start := func(id, home string) runner.Process {
@@ -937,9 +937,9 @@ func TestTheHarnessGetsTheAgentLink(t *testing.T) {
 	if _, err := f.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
 		t.Fatal(err)
 	}
-	mara := f.waitStatus("mara@ledger", Running)
+	f.waitStatus("mara@ledger", Running)
 	f.output("mara@ledger", "link=http://h:8889 token-of-mara@ledger")
-	if _, err := os.Stat(filepath.Join(mara.SandboxPath, "ledger-api")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(f.hm.Sandbox("ledger", "mara"), "ledger-api")); !os.IsNotExist(err) {
 		t.Errorf("a repo checked out at start: %v", err)
 	}
 	repo := filepath.Join(f.root, "dev", "ledger-api")
@@ -1756,11 +1756,12 @@ func TestATeamWorksOnTwoProjectsSharingARepo(t *testing.T) {
 			t.Fatalf("atlas on %s: %v", p, err)
 		}
 	}
-	ledger, suite := f.waitStatus("mara@ledger", Running), f.waitStatus("mara@suite", Running)
-	if b := f.branch(filepath.Join(ledger.SandboxPath, "ledger-api")); b != "HEAD" {
+	f.waitStatus("mara@ledger", Running)
+	f.waitStatus("mara@suite", Running)
+	if b := f.branch(filepath.Join(f.hm.Sandbox("ledger", "mara"), "ledger-api")); b != "HEAD" {
 		t.Errorf("on ledger: %q", b)
 	}
-	if b := f.branch(filepath.Join(suite.SandboxPath, "api")); b != "HEAD" {
+	if b := f.branch(filepath.Join(f.hm.Sandbox("suite", "mara"), "api")); b != "HEAD" {
 		t.Errorf("on suite: %q", b)
 	}
 	// Stopped on ledger, its worktrees stay; on suite, its agents start anyway.
@@ -1770,8 +1771,8 @@ func TestATeamWorksOnTwoProjectsSharingARepo(t *testing.T) {
 	if err := f.m.Wake(ctx, "tove@suite"); err != nil {
 		t.Fatal(err)
 	}
-	tove := f.waitStatus("tove@suite", Running)
-	if b := f.branch(filepath.Join(tove.SandboxPath, "api")); b != "HEAD" {
+	f.waitStatus("tove@suite", Running)
+	if b := f.branch(filepath.Join(f.hm.Sandbox("suite", "tove"), "api")); b != "HEAD" {
 		t.Errorf("tove on suite: %q", b)
 	}
 	// atlas replaced on suite: another team's agents get their own branches there.
@@ -2323,7 +2324,7 @@ func TestRestoreKeepsTheCardOfAnAgentStillWaiting(t *testing.T) {
 	cards := map[string]store.Request{}
 	for _, agent := range []string{"mara", "tove"} {
 		_ = f.db.Instances().Put(ctx, store.Instance{ID: agent + "@ledger", DeploymentID: dep.ID, AgentID: agent, Status: Awaiting,
-			Harness: "claude-code", SandboxPath: f.hm.Sandbox("ledger", agent), StartedAt: time.Now().Add(-time.Hour)})
+			Harness: "claude-code", StartedAt: time.Now().Add(-time.Hour)})
 		card, err := f.db.Requests().Save(ctx, store.Request{Kind: "question", Source: "harness", DeploymentID: dep.ID, InstanceID: agent + "@ledger", Summary: "Which?"})
 		if err != nil {
 			t.Fatal(err)
@@ -2428,5 +2429,29 @@ func TestAStartIsAtWorkBeforeItsWorktreesArePrepared(t *testing.T) {
 		if !AtWork(p.seen[id]) {
 			t.Errorf("%s prepared while %q", id, p.seen[id])
 		}
+	}
+}
+
+// An instance's sandbox is never stored: the list works it out from
+// Foreman's folder as it is now, for an asleep instance too, so a folder
+// moved since the deploy leaves no stale path for git to run in outside
+// the guard (git.Guard).
+func TestTheSandboxIsWhereTheFolderIsNow(t *testing.T) {
+	f := newFixture(t, keepsRunning, 12)
+	if _, err := f.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
+		t.Fatal(err)
+	}
+	f.waitStatus("mara@ledger", Running)
+	list, err := f.m.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, inst := range list {
+		if want := f.hm.Sandbox("ledger", inst.AgentID); inst.SandboxPath != want {
+			t.Errorf("%s (%s): sandbox %q, want %q", inst.ID, inst.Status, inst.SandboxPath, want)
+		}
+	}
+	if !slices.ContainsFunc(list, func(i store.Instance) bool { return i.Status == Asleep }) {
+		t.Error("no asleep instance to check")
 	}
 }

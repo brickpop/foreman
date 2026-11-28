@@ -14,8 +14,7 @@ import (
 
 // instance is a fixture agent's instance on atlas@ledger.
 func (f *fixture) instance(agent, status string) store.Instance {
-	return store.Instance{ID: agent + "@ledger", DeploymentID: "atlas@ledger", AgentID: agent, Status: status,
-		SandboxPath: filepath.Join(f.root, "ledger", ".sandboxes", agent)}
+	return store.Instance{ID: agent + "@ledger", DeploymentID: "atlas@ledger", AgentID: agent, Status: status}
 }
 
 // The lead reads where each teammate stands, from what Foreman knows: its

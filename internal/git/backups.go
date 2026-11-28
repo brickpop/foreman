@@ -91,7 +91,11 @@ func saveChanges(ctx context.Context, worktree, ref string) (bool, error) {
 	if _, err := withIndex("read-tree", "HEAD"); err != nil {
 		return false, err
 	}
-	if _, err := withIndex("add", "--all"); err != nil {
+	add, err := addAll(ctx, worktree)
+	if err != nil {
+		return false, err
+	}
+	if _, err := withIndex(add...); err != nil {
 		return false, err
 	}
 	tree, err := withIndex("write-tree")

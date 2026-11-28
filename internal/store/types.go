@@ -26,8 +26,11 @@ type Instance struct {
 	Task         string `json:"task"`   // the current task note, for a restart
 	PID          int    `json:"-"`
 	PtyID        string `json:"-"` // the engine's handle (e.g. the container id)
-	SandboxPath  string `json:"sandboxPath"`
-	Harness      string `json:"harness"`
+	// SandboxPath is its sandbox, derived from Foreman's folder, the project
+	// and the agent (home.Project.Sandbox): the instance manager works it out
+	// on each list, never stored.
+	SandboxPath string `json:"sandboxPath"`
+	Harness     string `json:"harness"`
 	// Profile is the one its current run started on (Harness is its harness);
 	// "" for a run from before it was kept.
 	Profile          string `json:"profile"`

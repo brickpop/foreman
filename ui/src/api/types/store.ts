@@ -26,6 +26,11 @@ export interface Instance {
   agentId: string;
   status: string; // asleep, queued, starting, running, idle, awaiting, done or stopped
   task: string; // the current task note, for a restart
+  /**
+   * SandboxPath is its sandbox, derived from Foreman's folder, the project
+   * and the agent (home.Project.Sandbox): the instance manager works it out
+   * on each list, never stored.
+   */
   sandboxPath: string;
   harness: string;
   /**

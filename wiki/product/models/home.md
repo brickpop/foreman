@@ -53,6 +53,7 @@ All of Foreman's config files are **TOML**, but `instructions.md`, which is pros
 foreman [--home <dir>] [--no-open] [--port 8888] [--new-token]
 ```
 
+- Foreman needs git 2.44 or later on the host, the first that honours `GIT_NO_LAZY_FETCH` ([Sandboxes and git → Submodules](../architecture/sandboxes-and-git.md#submodules)). On an older one it refuses to start, saying how to upgrade (the CEO, 2026-11-28).
 - Foreman takes no folder: given one, it refuses to start and says projects are added in its UI.
 - The folder it is started in is where the folder browser opens, a convenience: run Foreman from `~/dev/aragon` to start picking repos there. Code repos may be anywhere in the CEO's home folder, `$HOME`, never inside Foreman's home nor in Foreman's own folders (the CEO, 2026-10-28, replacing the start-folder bound of 2026-10-20; [Add a project → Picking repos](../features/add-project.md#picking-repos)).
 - [Foreman's folder](#foremans-folder) is read from `settings.toml` at start; one Foreman can't use doesn't let it start, saying why.

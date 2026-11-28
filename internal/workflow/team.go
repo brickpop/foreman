@@ -48,7 +48,7 @@ func (t tool) team(ctx context.Context) agentlink.Result {
 			continue
 		}
 		line += t.w.status(inst)
-		if repos := t.w.checkouts(ctx, t.project, inst.SandboxPath); len(repos) > 0 {
+		if repos := t.w.checkouts(ctx, t.project, t.w.Config.Sandbox(t.project.ID, inst.AgentID)); len(repos) > 0 {
 			line += "\n  " + strings.Join(repos, " · ")
 		}
 		lines = append(lines, line)

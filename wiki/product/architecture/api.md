@@ -51,7 +51,7 @@ GET    /api/deployments[?status=stopped]      the active deployments, or the sto
 GET    /api/deployments/continuing?team=&project=  {agents}: the team's agents whose first start there would continue an earlier conversation (Deploy's Start fresh); 400 INVALID for an unknown team or a project without a usable profile
 POST   /api/deployments                       {team, project, fresh}; fresh (default false) starts every agent on a new conversation instead of continuing its last one there; replaces the team on the project, if another (stopped as by DELETE); 201 the deployment; 409 ALREADY_DEPLOYED (this pair is active), NOT_READY; 400 CANT_DEPLOY
 DELETE /api/deployments/:id                   stop
-GET    /api/instances                         the instances of the active deployments, with their status and activity line (doing)
+GET    /api/instances                         the instances of the active deployments, with their status, activity line (doing) and sandbox (sandboxPath, worked out from Foreman's folder on each list, never stored)
 GET    /api/instances/:id/prompt              {prompt}: the session prompt, exactly as composed for the harness
 GET    /api/teams/:id/agents/:agent/prompt    {prompt}: the template before any deployment, {placeholders} for its parts
 WS     /ws/pty/:instance                      bidirectional PTY bytes + resize

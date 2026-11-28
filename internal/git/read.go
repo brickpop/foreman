@@ -213,7 +213,11 @@ func (g *CLI) Detached(ctx context.Context, dir string) ([]string, error) {
 // staged, deleted or new (each file of a new folder), not ignored ones; a
 // renamed file by its new name. By path, as git sorts them.
 func (g *CLI) Uncommitted(ctx context.Context, worktree string) ([]string, error) {
-	out, err := run(ctx, worktree, "status", "--porcelain", "-z", "--untracked-files=all")
+	out, err := run(ctx, worktree, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all")
+	if err != nil {
+		return nil, err
+	}
+	states, err := submoduleStates(ctx, worktree)
 	if err != nil {
 		return nil, err
 	}
@@ -230,6 +234,12 @@ func (g *CLI) Uncommitted(ctx context.Context, worktree string) ([]string, error
 			i++
 		}
 	}
+	for _, s := range states {
+		if (s.moved || s.changed) && !slices.Contains(files, s.path) {
+			files = append(files, s.path)
+		}
+	}
+	slices.Sort(files)
 	return files, nil
 }
 
@@ -354,7 +364,8 @@ func (g *CLI) Survives(ctx context.Context, dir, branch, from, ref string) (bool
 	if err != nil {
 		return false, nil // no common history, or from is gone
 	}
-	patch, err := run(ctx, dir, "diff", "--binary", "--no-renames", strings.TrimSpace(base), "refs/heads/"+branch)
+	// Pins count: between two commits no submodule's files are read.
+	patch, err := run(ctx, dir, "diff", "--binary", "--no-renames", "--ignore-submodules=none", strings.TrimSpace(base), "refs/heads/"+branch)
 	if err != nil {
 		return false, err
 	}

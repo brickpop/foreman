@@ -334,8 +334,11 @@ type tool struct {
 // repo is one of the caller's worktrees, or the project's live HQ.
 type repo struct{ name, dir string }
 
+// sandbox is the caller's sandbox, where Foreman's folder is now.
+func (t tool) sandbox() string { return t.w.Config.Sandbox(t.project.ID, t.c.Instance.AgentID) }
+
 // worktrees are the caller's worktrees.
-func (t tool) worktrees() []repo { return worktreesIn(t.project, t.c.Instance.SandboxPath) }
+func (t tool) worktrees() []repo { return worktreesIn(t.project, t.sandbox()) }
 
 // worktreesIn are an agent's worktrees under its sandbox, one per code repo of
 // the project that it has (a repo added since its deploy has none yet).
@@ -354,7 +357,7 @@ func worktreesIn(project home.Project, sandbox string) []repo {
 func (t tool) unopened() []home.Repo {
 	var out []home.Repo
 	for _, r := range t.project.Repos {
-		if _, err := os.Stat(filepath.Join(t.c.Instance.SandboxPath, r.ID, ".git")); err != nil {
+		if _, err := os.Stat(filepath.Join(t.sandbox(), r.ID, ".git")); err != nil {
 			out = append(out, r)
 		}
 	}
@@ -376,7 +379,7 @@ func (t tool) current(ctx context.Context) string {
 // repo's default when the repo lacks it), or detached at the default for ""
 // (wiki/product/architecture/sandboxes-and-git.md#opening-a-repo).
 func (t tool) open(ctx context.Context, r home.Repo, branch string) (repo, error) {
-	wt := repo{r.ID, filepath.Join(t.c.Instance.SandboxPath, r.ID)}
+	wt := repo{r.ID, filepath.Join(t.sandbox(), r.ID)}
 	if err := t.w.Git.Prepare(ctx, r.Path, wt.dir, branch, t.project.Default(r.ID)); err != nil {
 		return wt, fmt.Errorf("opening %s: %w", r.ID, err)
 	}
@@ -512,7 +515,7 @@ func (t tool) openRepo(ctx context.Context, name string) agentlink.Result {
 		return teamtools.Refusal("unknown_repo", "%q isn't a code repo of this project: they are %s", name, strings.Join(all, ", "))
 	}
 	r := t.project.Repos[i]
-	dir := filepath.Join(t.c.Instance.SandboxPath, r.ID)
+	dir := filepath.Join(t.sandbox(), r.ID)
 	if !slices.ContainsFunc(t.unopened(), func(u home.Repo) bool { return u.ID == name }) {
 		on, _ := t.w.Git.Branch(ctx, dir)
 		return agentlink.Result{Text: fmt.Sprintf("%s is open already, at %s, %s.", name, dir, onBranch(on))}
@@ -680,7 +683,7 @@ func (t tool) commit(ctx context.Context) agentlink.Result {
 	if res, ok := t.idle(ctx, code, "commit"); !ok {
 		return res
 	}
-	var done, unchanged, conflicts, unsettled, nested []string
+	var done, unchanged, conflicts, unsettled, nested, replaced []string
 	for i := range asked {
 		a := &asked[i]
 		r := repos[a.Repo]
@@ -688,6 +691,7 @@ func (t tool) commit(ctx context.Context) agentlink.Result {
 		var left *git.ConflictsError
 		var sub *git.SubmoduleConflictError
 		var inside *git.NestedReposError
+		var instead *git.ReplacedSubmodulesError
 		switch {
 		case errors.Is(err, git.ErrNothingToCommit):
 			unchanged = append(unchanged, r.name)
@@ -704,6 +708,10 @@ func (t tool) commit(ctx context.Context) agentlink.Result {
 		case errors.As(err, &inside):
 			for _, p := range inside.Paths {
 				nested = append(nested, r.name+"/"+p)
+			}
+		case errors.As(err, &instead):
+			for _, p := range instead.Paths {
+				replaced = append(replaced, r.name+"/"+p)
 			}
 		case err != nil:
 			return gitError(fmt.Errorf("%s: %w", r.name, err))
@@ -722,6 +730,8 @@ func (t tool) commit(ctx context.Context) agentlink.Result {
 		return teamtools.Refusal("submodule_conflict", "the merge left the submodule %s on no commit: pick one with set_submodule(repo, path, ref), then commit again%s", strings.Join(unsettled, ", "), meanwhile)
 	case len(nested) > 0:
 		return teamtools.Refusal("nested_repo", "%s is a git repo inside your worktree, which a commit can't hold: delete it, or add it as a submodule with set_submodule(repo, path, ref, url)%s", strings.Join(nested, ", "), meanwhile)
+	case len(replaced) > 0:
+		return teamtools.Refusal("replaced_submodule", "%s is a submodule, but its folder holds files of your own, which a commit can't hold: put the submodule back with set_submodule(repo, path, ref), or delete the folder and its entry in .gitmodules to remove the submodule%s", strings.Join(replaced, ", "), meanwhile)
 	case len(conflicts) > 0:
 		return teamtools.Refusal("conflicts_left", "conflict markers are still in %s: resolve them, then commit again%s", strings.Join(conflicts, ", "), meanwhile)
 	case len(done) == 0:
@@ -771,7 +781,7 @@ func (t tool) merge(ctx context.Context, branch string) agentlink.Result {
 		if slices.ContainsFunc(t.unopened(), func(u home.Repo) bool { return u.ID == r.ID }) {
 			closed = append(closed, r)
 		} else {
-			repos = append(repos, repo{r.ID, filepath.Join(t.c.Instance.SandboxPath, r.ID)})
+			repos = append(repos, repo{r.ID, filepath.Join(t.sandbox(), r.ID)})
 		}
 	}
 	if len(repos) == 0 && len(closed) == 0 {
@@ -1042,7 +1052,7 @@ func (t tool) setSubmodule(ctx context.Context, name, path, ref, url string) age
 	if into == "" {
 		return teamtools.Refusal("no_branch", "you're on no branch (idle): switch(<topic>) first, then set the submodule")
 	}
-	r := repo{name, filepath.Join(t.c.Instance.SandboxPath, name)}
+	r := repo{name, filepath.Join(t.sandbox(), name)}
 	if slices.ContainsFunc(t.unopened(), func(u home.Repo) bool { return u.ID == name }) {
 		var err error
 		if r, err = t.open(ctx, t.project.Repos[i], into); err != nil {

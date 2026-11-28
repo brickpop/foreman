@@ -165,6 +165,11 @@ func (g *CLI) Prepare(ctx context.Context, repo, worktree, branch, base string) 
 	if !ValidBranch(ctx, base) || (branch != "" && !ValidBranch(ctx, branch)) {
 		return ErrBadBranch
 	}
+	// A symlink an agent put in its sandbox would have git check the repo
+	// out wherever it points, on the host.
+	if info, err := os.Lstat(worktree); err == nil && !info.IsDir() {
+		return fmt.Errorf("%w: %s is a symlink or a file, not a folder", ErrNotOwnWorktree, worktree)
+	}
 	defer g.lock(ctx, repo)()
 	// An idle desk not brought up to date is no reason to fail a start.
 	defer func() { _, _ = g.freshen(ctx, worktree, base) }()
@@ -172,16 +177,26 @@ func (g *CLI) Prepare(ctx context.Context, repo, worktree, branch, base string) 
 	if err != nil {
 		return fmt.Errorf("%s is not a git repo: %w", repo, err)
 	}
+	followMove(strings.TrimSpace(common), worktree)
 	existing, err := run(ctx, worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if _, statErr := os.Stat(filepath.Join(worktree, ".git")); err != nil && statErr == nil {
-		// A worktree whose link to the repo's old folder is broken: repair names
-		// the new one.
-		_, _ = run(ctx, repo, "worktree", "repair", worktree)
-		existing, err = run(ctx, worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if _, statErr := os.Lstat(filepath.Join(worktree, ".git")); err != nil && statErr == nil {
+		// A worktree that moved: its record names its old folder.
+		if repairRecord(strings.TrimSpace(common), worktree) {
+			existing, err = run(ctx, worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		}
 	}
 	if err == nil {
 		if strings.TrimSpace(existing) != strings.TrimSpace(common) {
 			return fmt.Errorf("%s is a checkout of another repo", worktree)
+		}
+		// Its .git names the record again, where the repo is now (it may
+		// have moved): agents and the CEO's shell find the repo through it.
+		record, err := run(ctx, worktree, "rev-parse", "--absolute-git-dir")
+		if err != nil {
+			return err
+		}
+		if err := writeLink(worktree, strings.TrimSpace(record)); err != nil {
+			return err
 		}
 		// Its submodules' links break the same way when it moved.
 		return relinkSubmodules(ctx, worktree)
@@ -289,11 +304,29 @@ func (g *CLI) PruneWorktrees(ctx context.Context, repo string) error {
 // on a Mac). git reads EMAIL only when no user.email is configured, so a CEO
 // with an identity sees no change. fetch, which never reads the CEO's config,
 // needs it most.
+//
+// In an agent's worktree, git runs on the git folder Foreman made for it,
+// never the one its .git names (locate).
 func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	base := []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
 		"-c", "maintenance.autoDetach=false", "-c", "gc.autoDetach=false", "-C", dir}
+	gitDir, workTree, located := locate(dir)
+	// clone and init make a new repo: they never read the one they run in,
+	// and refuse a --work-tree.
+	if v := verb(args); gitDir != "" && v != "clone" && v != "init" {
+		base = append(base, "--git-dir="+gitDir, "--work-tree="+workTree)
+	}
+	if gitDir != "" {
+		// Git would go into each submodule through the .git the agent can
+		// write: Foreman goes into each one itself (submodules.go).
+		base = append(base, "-c", "diff.ignoreSubmodules=all", "-c", "submodule.recurse=false", "-c", "status.submoduleSummary=false")
+	}
 	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
+	// GIT_NO_LAZY_FETCH: a repo git opens on the side (a submodule, while
+	// merging its pins) may be a partial clone an agent made, whose missing
+	// objects git would fetch by running its upload-pack command: any
+	// command (git 2.44 and later honour it).
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C", "GIT_NO_LAZY_FETCH=1")
 	if os.Getenv("EMAIL") == "" {
 		cmd.Env = append(cmd.Env, "EMAIL="+fallbackEmail)
 	}
@@ -303,6 +336,9 @@ func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 		// git -C "" works in the server's own folder: a repo with no folder (one
 		// not on this machine yet) must fail, not act on whatever is there.
 		cmd.Err = ErrNoFolder
+	}
+	if located != nil {
+		cmd.Err = located
 	}
 	return cmd
 }

@@ -149,9 +149,16 @@ func (g *CLI) InHistory(ctx context.Context, dir, branch, commit string) (bool, 
 // Clean reports whether the worktree has no changes and no unfinished merge.
 // Changes inside a submodule count, whatever .gitmodules says to ignore.
 func (g *CLI) Clean(ctx context.Context, dir string) (bool, error) {
-	out, err := run(ctx, dir, "status", "--porcelain", "--ignore-submodules=none")
+	out, err := run(ctx, dir, "status", "--porcelain", "--ignore-submodules=all")
 	if err != nil {
 		return false, err
+	}
+	states, err := submoduleStates(ctx, dir)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(states, func(s subState) bool { return s.moved || s.changed }) {
+		return false, nil
 	}
 	merging, err := g.Merging(ctx, dir)
 	return strings.TrimSpace(out) == "" && !merging, err
@@ -243,6 +250,8 @@ func (g *CLI) Switch(ctx context.Context, dir, branch, base string) (created boo
 // (*SubmoduleConflictError) or a conflicted file still holds markers
 // (*ConflictsError). A repo inside the worktree that isn't a submodule is
 // refused (*NestedReposError): git would commit a pointer to it, nothing more.
+// A submodule whose folder is gone is committed as removed; one whose folder
+// holds files of the agent's own is refused (*ReplacedSubmodulesError).
 func (g *CLI) CommitAll(ctx context.Context, dir, message string, by Author) (string, error) {
 	defer g.lock(ctx, dir)()
 	if paths, err := unmergedSubmodules(ctx, dir); err != nil {
@@ -260,14 +269,28 @@ func (g *CLI) CommitAll(ctx context.Context, dir, message string, by Author) (st
 	} else if len(files) > 0 {
 		return "", &ConflictsError{Files: files}
 	}
-	if _, err := run(ctx, dir, "add", "--all"); err != nil {
+	gone, err := removedSubmodules(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	if len(gone) > 0 {
+		if _, err := run(ctx, dir, append([]string{"update-index", "--force-remove", "--"}, gone...)...); err != nil {
+			return "", err
+		}
+	}
+	add, err := addAll(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	if _, err := run(ctx, dir, add...); err != nil {
 		return "", err
 	}
 	merging, err := g.Merging(ctx, dir)
 	if err != nil {
 		return "", err
 	}
-	if _, err := run(ctx, dir, "diff", "--cached", "--quiet"); err == nil && !merging {
+	// Pins count (the index against HEAD: no submodule's files are read).
+	if _, err := run(ctx, dir, "diff", "--cached", "--quiet", "--ignore-submodules=none"); err == nil && !merging {
 		return "", ErrNothingToCommit
 	}
 	args := append(by.config(), "commit", "--quiet", "--no-verify", "-m", message)

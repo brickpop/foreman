@@ -19,7 +19,7 @@ func (m *Manager) Deploy(ctx context.Context, teamID, projectID string, fresh bo
 	if err := m.blocked(); err != nil {
 		return store.Deployment{}, err
 	}
-	team, project, on, err := m.deployable(ctx, teamID, projectID)
+	team, _, on, err := m.deployable(ctx, teamID, projectID)
 	if err != nil {
 		return store.Deployment{}, err
 	}
@@ -42,7 +42,7 @@ func (m *Manager) Deploy(ctx context.Context, teamID, projectID string, fresh bo
 	for _, agent := range team.Config.Roster() {
 		inst := store.Instance{
 			ID: agent + "@" + projectID, DeploymentID: dep.ID, AgentID: agent, Status: Asleep,
-			SandboxPath: project.Sandbox(agent), Harness: on.harness, Profile: on.profile,
+			Harness: on.harness, Profile: on.profile,
 			Fresh: fresh || !slices.Contains(continuing, agent),
 		}
 		if err := m.Instances.Put(ctx, inst); err != nil { // a new instance: nothing to change yet

@@ -2013,6 +2013,26 @@ func crowded(t *testing.T, script string) *fixture {
 	return f
 }
 
+// settled waits until the instance runs n live processes besides its own:
+// what its script started in the background has started, or ended.
+func (f *fixture) settled(id string, n int) {
+	f.t.Helper()
+	f.m.mu.Lock()
+	r := f.m.runs[id]
+	f.m.mu.Unlock()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		procs, err := r.proc.Processes(ctx)
+		if err == nil && len(procs) == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			f.t.Fatalf("%s runs %q (%v), want %d processes", id, procs, err, n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // idleSince is when the instance went idle, as MakeRoom counts it.
 func (f *fixture) idleSince(id string) time.Time {
 	f.m.mu.Lock()
@@ -2042,6 +2062,10 @@ func TestAnIdleAgentMakesRoom(t *testing.T) {
 		t.Errorf("asleep: %+v", inst)
 	}
 	f.waitStatus("tove@ledger", Running)
+	// Its script done: until then a child of its own runs (the script's
+	// first command), and MakeRoom rightly keeps an agent running anything
+	// but foreman-agent awake.
+	f.output("tove@ledger", "ready")
 	f.m.Hook("mara@ledger", "busy", nil) // a late hook from the ended run
 	if s := f.status("mara@ledger"); s.Status != Asleep {
 		t.Errorf("a late hook made it %s", s.Status)
@@ -2071,15 +2095,16 @@ func TestAnIdleAgentMakesRoom(t *testing.T) {
 func TestWhatRunsDecidesWhoMakesRoom(t *testing.T) {
 	for _, tc := range []struct {
 		name, script string
+		procs        int // its live processes once its background ones started or ended
 		sleeps       bool
 	}{
-		{"a helper", `"$HELPER" 300 &`, true},
-		{"a zombie", `true &`, true},
-		{"a dev server", `"$HELPER" 300 & sleep 300 &`, false},
+		{"a helper", `"$HELPER" 300 &`, 1, true},
+		{"a zombie", `true &`, 0, true},
+		{"a dev server", `"$HELPER" 300 & sleep 300 &`, 2, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := crowded(t, tc.script)
-			time.Sleep(200 * time.Millisecond) // the background `true` has ended
+			f.settled("mara@ledger", tc.procs)
 			f.m.MakeRoom(ctx, time.Now().Add(time.Hour))
 			if tc.sleeps {
 				f.waitStatus("mara@ledger", Asleep)

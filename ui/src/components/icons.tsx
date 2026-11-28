@@ -150,7 +150,7 @@ export function PromptIcon() {
 }
 
 /** A folder, its flap raised when open: a file tree's folder row. */
-export function FolderIcon({ open, size = "size-3.5" }: { open: boolean; size?: string }) {
+export function FolderIcon({ open, size = "size-4" }: { open: boolean; size?: string }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" className={`${size} shrink-0`}>
       {open ? (
@@ -174,7 +174,7 @@ const filePath =
 
 export function FileIcon() {
   return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5 shrink-0">
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0">
       <path d={filePath} {...line} />
     </svg>
   );
@@ -335,7 +335,7 @@ export function MenuIcon({ size = "size-[18px]" }: { size?: string }) {
 export function FileChangeIcon({ change }: { change: FileDiff["change"] }) {
   const { mark, color, label } = fileChanges[change];
   return (
-    <svg viewBox="0 0 16 16" role="img" aria-label={label} className={`size-3.5 shrink-0 ${color}`}>
+    <svg viewBox="0 0 16 16" role="img" aria-label={label} className={`size-4 shrink-0 ${color}`}>
       <title>{label}</title>
       <path d={filePath} {...line} />
       {mark === "dot" ? (

@@ -217,7 +217,8 @@ export type CleanupRow = {
 export function cleanupRows(branches: CleanupBranch[]): CleanupRow[] {
   const rows = new Map<string, CleanupRow>();
   for (const b of branches) {
-    const key = b.free ? `${b.free}:${b.branch}` : `${b.repo}:${b.branch}`;
+    // Apart by kind: an agent and a repo can share an id.
+    const key = b.free ? `free:${b.free}:${b.branch}` : `branch:${b.repo}:${b.branch}`;
     const row = rows.get(key);
     if (row) row.picks.push(b);
     else rows.set(key, { key, branch: b, picks: [b] });

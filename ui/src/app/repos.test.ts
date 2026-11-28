@@ -338,22 +338,24 @@ describe("cleanupGroups", () => {
   it("puts what loses nothing first (the agents' then the CEO's), then inactive agents' branches, unmerged work, strays; those that stay apart", () => {
     const { groups, staying } = cleanupGroups(list);
     expect(groups.map((g) => [g.key, g.on, keys(g.rows)])).toEqual([
-      ["agents-merged", true, ["api:wt/p/tove/done", "api:wt/tove/old"]],
-      ["agents-superseded", true, ["api:wt/p/tove/draft"]],
-      ["yours-merged", true, ["api:feature/done", "web:feature/done"]],
-      ["yours-superseded", true, ["api:feature/base"]],
+      ["agents-merged", true, ["branch:api:wt/p/tove/done", "branch:api:wt/tove/old"]],
+      ["agents-superseded", true, ["branch:api:wt/p/tove/draft"]],
+      ["yours-merged", true, ["branch:api:feature/done", "branch:web:feature/done"]],
+      ["yours-superseded", true, ["branch:api:feature/base"]],
       // Nothing is freed unasked: off at first, one row for every repo ana has it in.
-      ["free-merged", false, ["ana:wt/p/ana/done"]],
-      ["free-superseded", false, ["ana:wt/p/ana/old"]],
-      ["unmerged", false, ["api:wt/p/tove/wip"]],
+      ["free-merged", false, ["free:ana:wt/p/ana/done"]],
+      ["free-superseded", false, ["free:ana:wt/p/ana/old"]],
+      ["unmerged", false, ["branch:api:wt/p/tove/wip"]],
       // In a stray worktree, merged or not: its worktree goes too, so never ticked at first.
-      ["stray", false, ["api:wt/leady/doc"]],
+      ["stray", false, ["branch:api:wt/leady/doc"]],
     ]);
-    expect(keys(staying)).toEqual(["api:wt/p/tove/main", "api:release/2"]);
+    expect(keys(staying)).toEqual(["branch:api:wt/p/tove/main", "branch:api:release/2"]);
   });
   it("sends a free row as every repo it stands for, and other rows as their own", () => {
     const rows = cleanupGroups(list).groups.flatMap((g) => g.rows);
-    expect(pickedBranches(rows, new Set(["ana:wt/p/ana/done", "api:feature/base"]))).toEqual([
+    expect(
+      pickedBranches(rows, new Set(["free:ana:wt/p/ana/done", "branch:api:feature/base"])),
+    ).toEqual([
       { repo: "api", branch: "feature/base" },
       { repo: "api", branch: "wt/p/ana/done" },
       { repo: "web", branch: "wt/p/ana/done" },
@@ -364,7 +366,32 @@ describe("cleanupGroups", () => {
       free("wt/p/x/main", "merged", "api", "ana"),
       free("wt/p/x/main", "merged", "web", "ivo"),
     ]).groups.flatMap((g) => g.rows);
-    expect(keys(rows)).toEqual(["ana:wt/p/x/main", "ivo:wt/p/x/main"]);
+    expect(keys(rows)).toEqual(["free:ana:wt/p/x/main", "free:ivo:wt/p/x/main"]);
+  });
+  it("keeps a free row apart from a repo's row when the agent and the repo share an id, either first", () => {
+    // Agent "api" has wt/p/x/main free in web; repo "api" has its own wt/p/x/main, merged.
+    const own = b("wt/p/x/main", true, "merged");
+    const freed = free("wt/p/x/main", "merged", "web", "api");
+    for (const order of [
+      [own, freed],
+      [freed, own],
+    ]) {
+      const { groups } = cleanupGroups(order);
+      expect(groups.map((g) => [g.key, g.on, keys(g.rows)])).toEqual([
+        ["agents-merged", true, ["branch:api:wt/p/x/main"]],
+        ["free-merged", false, ["free:api:wt/p/x/main"]],
+      ]);
+      // Ticked at first: the repo's branch only, never the free one.
+      expect([...cleanupPick(groups)]).toEqual(["branch:api:wt/p/x/main"]);
+      // Each pick sends its own branch only.
+      const rows = groups.flatMap((g) => g.rows);
+      expect(pickedBranches(rows, new Set(["free:api:wt/p/x/main"]))).toEqual([
+        { repo: "web", branch: "wt/p/x/main" },
+      ]);
+      expect(pickedBranches(rows, new Set(["branch:api:wt/p/x/main"]))).toEqual([
+        { repo: "api", branch: "wt/p/x/main" },
+      ]);
+    }
   });
   it("follows the sections' order, folding the ones that may lose work", () => {
     const order = cleanupSections.map((s) => s.key);
@@ -378,12 +405,12 @@ describe("cleanupGroups", () => {
   });
   it("ticks the merged and superseded at first, by repo: the same name in two repos is two picks", () => {
     expect([...cleanupPick(cleanupGroups(list).groups)]).toEqual([
-      "api:wt/p/tove/done",
-      "api:wt/tove/old",
-      "api:wt/p/tove/draft",
-      "api:feature/done",
-      "web:feature/done",
-      "api:feature/base",
+      "branch:api:wt/p/tove/done",
+      "branch:api:wt/tove/old",
+      "branch:api:wt/p/tove/draft",
+      "branch:api:feature/done",
+      "branch:web:feature/done",
+      "branch:api:feature/base",
     ]);
   });
   it("leaves out empty groups", () => {

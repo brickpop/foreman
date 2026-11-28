@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Request, Review } from "../api/client";
-import { entryId, needsYou, nextEntry, openRequests, pickLine } from "./inbox";
+import { entryId, inboxPicked, needsYou, nextEntry, openRequests, pickLine } from "./inbox";
 
 const Z = "2026-11-28T10:00:00Z";
 const request = (id: string, more: Partial<Request> = {}) =>
@@ -49,8 +49,17 @@ describe("what needs the CEO in a project", () => {
   });
 
   it("says how many wait while nothing is picked", () => {
-    expect(pickLine(0)).toBe("Nothing needs you.");
-    expect(pickLine(1)).toBe("1 thing needs you. Pick it on the left.");
-    expect(pickLine(3)).toBe("3 things need you. Pick one on the left.");
+    expect(pickLine(0, 0)).toBe("Nothing needs you.");
+    expect(pickLine(0, 2)).toBe("Nothing needs you. Pick one on the left.");
+    expect(pickLine(1, 1)).toBe("1 thing needs you. Pick it on the left.");
+    expect(pickLine(3, 5)).toBe("3 things need you. Pick one on the left.");
+  });
+});
+
+describe("inboxPicked", () => {
+  it("is a review's page or a question, not the Inbox alone", () => {
+    expect(inboxPicked({})).toBe(false);
+    expect(inboxPicked({ review: "v1" })).toBe(true);
+    expect(inboxPicked({ request: "q1" })).toBe(true);
   });
 });

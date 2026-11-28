@@ -113,8 +113,8 @@ Fonts: **Geist** (400/500/600/700) for UI and **Geist Mono** (variable) for code
 
 ## Spacing and layout
 
-- Page padding: one rule everywhere, **24px sides**, 24px top (20px on the Wiki and a review's header) and 48px bottom, `24px 24px 48px` (the CEO, 2026-10-31: compact and consistent; 48px sides until then). Width caps belong to text meant to be read, not to padding: the wiki entry and a project's description 780px, the Inbox, Team deployments and Members 920px, Settings and Playbook 760px, the Dashboard 1080px ([Project page → Layout](../features/project-page.md#layout)). Under 760px the Dashboard's sides are 16px.
-- Max widths: Dashboard 1080px; Team Deployments and Members, the Inbox 920px; Settings 760px; Project settings' left column 520px; Playbook 760px; File 860px; the wiki article and a project's description 780px; `wiki.toml` panel 620px.
+- Page padding: one rule everywhere, **24px sides**, 24px top (20px on the Wiki and a review's header) and 48px bottom, `24px 24px 48px` (the CEO, 2026-10-31: compact and consistent; 48px sides until then). Width caps belong to text meant to be read, not to padding: the wiki entry and a project's description 780px, Team deployments and Members 920px, Settings and Playbook 760px, the Dashboard 1080px ([Project page → Layout](../features/project-page.md#layout)). Under 760px the Dashboard's sides are 16px.
+- Max widths: Dashboard 1080px; Team Deployments and Members 920px; Settings 760px; Project settings' left column 520px; Playbook 760px; File 860px; the wiki article and a project's description 780px; `wiki.toml` panel 620px.
 - Vertical gaps: 40px between Dashboard sections; 36px between Settings sections and between the Team section's parts; 28 / 24 / 20px elsewhere. List gaps 10px; inline gaps 6–14px.
 - Row padding: list rows `14px 4px` or `16px 6px`; table-like rows `12px 16px`; settings rows `14px 0` or `12px 0` with a bottom border.
 

@@ -20,7 +20,7 @@ import {
   railTip,
   railWidth,
 } from "../app/rail";
-import { hasPanel, railClick, sidePanelId, useSidePanel } from "../app/sidePanel";
+import { railClick, sidePanelId, togglesPanel, useSidePanel } from "../app/sidePanel";
 import {
   BoardIcon,
   Chevron,
@@ -226,7 +226,7 @@ function Sections({ project }: { project: RailProject }) {
           aria-label={`${name}${markLabel(mark)}`}
           className={`${railItem} ${iconPad}`}
           {...(s.path === here &&
-            hasPanel(here) && { "aria-expanded": panel.shown, "aria-controls": sidePanelId })}
+            togglesPanel(here) && { "aria-expanded": panel.shown, "aria-controls": sidePanelId })}
           onClick={(e) => {
             const click = railClick(s.path, here, panel.shown);
             // Set only when it changes what is stored or what shows.

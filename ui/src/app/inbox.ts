@@ -43,10 +43,17 @@ export function nextEntry(left: InboxEntry[], index: number): InboxEntry | undef
   return left[index] ?? left[0];
 }
 
-/** The body's line while nothing is picked. */
-export function pickLine(count: number): string {
-  if (count === 0) return "Nothing needs you.";
+/** The body's line while nothing is picked: what needs the CEO, and to pick one on the left
+ * when the panel lists any (`listed`: every entry, waiting and done included). */
+export function pickLine(count: number, listed: number): string {
+  if (count === 0)
+    return listed > 0 ? "Nothing needs you. Pick one on the left." : "Nothing needs you.";
   return count === 1
     ? "1 thing needs you. Pick it on the left."
     : `${count} things need you. Pick one on the left.`;
+}
+
+/** Whether an entry is picked on the Inbox: a review's page, or a question (?request). */
+export function inboxPicked(at: { review?: string; request?: string }): boolean {
+  return at.review !== undefined || at.request !== undefined;
 }

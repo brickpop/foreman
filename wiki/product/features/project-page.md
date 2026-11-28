@@ -34,7 +34,7 @@ Every section starts with one bar naming the project, then the section: `<projec
 
 ## Layout
 
-Every section has the same slim sides, **24px**, and starts 24px under the project's bar (20px for a review's header), so moving between them nothing jumps. Text meant to be read keeps a comfortable measure: the wiki entry and the project's description at most 780px, the Inbox at most 920px; boards, repos, diffs and timelines use the width. Session fills the height, scrolling inside its terminal ([App shell → Layout](./app-shell.md#layout)).
+Every section has the same slim sides, **24px**, and starts 24px under the project's bar (20px for a review's header), so moving between them nothing jumps. Text meant to be read keeps a comfortable measure: the wiki entry and the project's description at most 780px; boards, repos, diffs and timelines use the width. Session fills the height, scrolling inside its terminal ([App shell → Layout](./app-shell.md#layout)).
 
 ## Links into it
 

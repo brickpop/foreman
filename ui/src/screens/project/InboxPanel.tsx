@@ -26,18 +26,17 @@ function ReviewFiles() {
   const tree = useReviewTree();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="-mx-2 -mt-3 mb-1 shrink-0 border-b border-line px-2 py-2">
-        <Link
-          to="/projects/$project/inbox"
-          params={{ project: project.id }}
-          // Not "current": the review is.
-          activeOptions={{ exact: true }}
-          className="flex w-fit items-center gap-1.5 rounded-md px-1 text-[13px] !text-tx3 outline-none hover:!text-tx focus-visible:outline-2 focus-visible:outline-acc"
-        >
-          <BackIcon />
-          Inbox
-        </Link>
-      </div>
+      {/* Its border and padding match RepoRow's, so its arrow lines up with the repo rows below. */}
+      <Link
+        to="/projects/$project/inbox"
+        params={{ project: project.id }}
+        // Not "current": the review is.
+        activeOptions={{ exact: true }}
+        className="flex h-[28px] shrink-0 items-center gap-[6px] rounded-md border border-transparent px-2 text-[13px] !text-tx3 outline-none hover:bg-hover hover:!text-tx focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-acc"
+      >
+        <BackIcon />
+        Inbox
+      </Link>
       {tree.review.error ? (
         <p className="m-0 px-1.5 text-[12.5px] text-err">{tree.review.error.message}</p>
       ) : tree.diff.error ? (

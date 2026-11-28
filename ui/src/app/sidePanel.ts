@@ -1,4 +1,6 @@
+import { useParams, useSearch } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
+import { inboxPicked } from "./inbox";
 import type { Section } from "./project";
 import { railWidth } from "./rail";
 import { narrowQuery } from "./screen";
@@ -53,6 +55,8 @@ function setOpen(next: boolean) {
 export type SidePanel = {
   /** Whether it shows on this section now. */
   shown: boolean;
+  /** Whether it can't be closed now (pinned). */
+  pinned: boolean;
   /** Open or closed, as stored: what the other sections' clicks leave alone. */
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -66,8 +70,23 @@ export function useSidePanel(section: Section | undefined): SidePanel {
     },
     () => state,
   );
-  const shown = now.open && hasPanel(section) && (now.touched || !now.narrow);
-  return { shown, open: now.open, setOpen };
+  const params = useParams({ strict: false });
+  const search: { request?: string } = useSearch({ strict: false });
+  const fixed = pinned(section, now.narrow);
+  // Over the page, the Inbox opens with its list until the CEO closes the panel or picks an
+  // entry, as nothing else is on the page then.
+  const covering =
+    now.narrow && section === "inbox" && !now.touched && !inboxPicked({ ...params, ...search });
+  const shown =
+    fixed || covering || (now.open && hasPanel(section) && (now.touched || !now.narrow));
+  return { shown, pinned: fixed, open: now.open, setOpen };
+}
+
+/** Whether the panel shows whatever was stored, and can't be closed: on the Inbox, its list
+ * living there only (the CEO, 2026-11-28), an entry picked or not. Not over the page (under
+ * 760px), where it would hide the page and the menu button for good. */
+export function pinned(section: Section | undefined, narrow: boolean): boolean {
+  return section === "inbox" && !narrow;
 }
 
 /** The sections with a panel. */
@@ -75,16 +94,22 @@ export function hasPanel(section: Section | undefined): boolean {
   return section === "wiki" || section === "repos" || section === "inbox";
 }
 
-/** What a click on a rail icon does, given whether the panel shows: Wiki, Repos or Inbox
- * from another section opens it with its panel; clicked again there, it opens or closes the
- * panel and stays on the page (a wiki entry or a repo's file stays open). The other
- * icons leave the panel as it was (open: undefined). */
+/** The sections whose rail icon also opens and closes the panel. Not the Inbox: its panel
+ * always shows, and its icon only goes to it (the CEO, 2026-11-28). */
+export function togglesPanel(section: Section | undefined): boolean {
+  return section === "wiki" || section === "repos";
+}
+
+/** What a click on a rail icon does, given whether the panel shows: Wiki or Repos from
+ * another section opens it with its panel; clicked again there, it opens or closes the panel
+ * and stays on the page (a wiki entry or a repo's file stays open). The other icons, the
+ * Inbox's included, go to their section and leave the panel as it was (open: undefined). */
 export function railClick(
   target: Section,
   here: Section | undefined,
   shown: boolean,
 ): { navigate: boolean; open?: boolean } {
-  if (!hasPanel(target)) return { navigate: true };
+  if (!togglesPanel(target)) return { navigate: true };
   if (target === here) return { navigate: false, open: !shown };
   return { navigate: true, open: true };
 }

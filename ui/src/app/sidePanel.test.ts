@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { hasPanel, panelWidth, panelWidths, railClick, widestPanel } from "./sidePanel";
+import {
+  hasPanel,
+  panelWidth,
+  panelWidths,
+  pinned,
+  railClick,
+  togglesPanel,
+  widestPanel,
+} from "./sidePanel";
 
 describe("the side panel", () => {
   it("belongs to Wiki, Repos and Inbox only", () => {
@@ -13,14 +21,26 @@ describe("the side panel", () => {
   it("opens with its section when reached from another one, closed or not", () => {
     expect(railClick("wiki", "board", false)).toEqual({ navigate: true, open: true });
     expect(railClick("repos", "wiki", false)).toEqual({ navigate: true, open: true });
-    expect(railClick("inbox", "board", false)).toEqual({ navigate: true, open: true });
     expect(railClick("wiki", undefined, false)).toEqual({ navigate: true, open: true });
   });
 
   it("opens or closes, staying on the page, when its section is clicked again", () => {
     expect(railClick("wiki", "wiki", true)).toEqual({ navigate: false, open: false });
-    expect(railClick("inbox", "inbox", true)).toEqual({ navigate: false, open: false });
     expect(railClick("repos", "repos", false)).toEqual({ navigate: false, open: true });
+  });
+
+  it("always shows on the Inbox, its list living there only; not pinned over the page", () => {
+    expect(pinned("inbox", false)).toBe(true);
+    expect(pinned("inbox", true)).toBe(false);
+    expect(pinned("wiki", false)).toBe(false);
+    expect(pinned(undefined, false)).toBe(false);
+  });
+
+  it("is never opened or closed by the Inbox's icon: it goes to the Inbox, from anywhere", () => {
+    expect(togglesPanel("inbox")).toBe(false);
+    expect(togglesPanel("wiki")).toBe(true);
+    expect(railClick("inbox", "inbox", true)).toEqual({ navigate: true });
+    expect(railClick("inbox", "board", false)).toEqual({ navigate: true });
   });
 
   it("is left as it was by the other icons", () => {

@@ -27,25 +27,27 @@ const panelName = (section: Section) =>
   section === "wiki" ? "Wiki files" : section === "repos" ? "Repo files" : "Inbox";
 
 export function SidePanel({ section }: { section: Section }) {
-  const { shown, setOpen } = useSidePanel(section);
-  // Over the page, Escape closes it, as it does the rail's overlay.
+  const { shown, pinned, setOpen } = useSidePanel(section);
+  // Over the page, Escape closes it, as it does the rail's overlay; not while pinned.
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || pinned) return;
     const close = (e: KeyboardEvent) => e.key === "Escape" && isNarrow() && setOpen(false);
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [shown, setOpen]);
+  }, [shown, pinned, setOpen]);
   if (!shown) return null;
   const picked = () => isNarrow() && setOpen(false);
   return (
     <>
-      <button
-        type="button"
-        aria-label={`Close the ${panelName(section).toLowerCase()}`}
-        tabIndex={-1}
-        onClick={() => setOpen(false)}
-        className="fixed inset-0 z-[35] hidden bg-black/40 max-[760px]:block"
-      />
+      {!pinned && (
+        <button
+          type="button"
+          aria-label={`Close the ${panelName(section).toLowerCase()}`}
+          tabIndex={-1}
+          onClick={() => setOpen(false)}
+          className="fixed inset-0 z-[35] hidden bg-black/40 max-[760px]:block"
+        />
+      )}
       <PanelBody section={section} onPicked={picked} />
     </>
   );
@@ -159,9 +161,11 @@ function WidthHandle({
 }
 
 /** Under 760px, the button opening the panel over the page (the rail is behind its
- * menu there), at the right end of the project's bar. */
+ * menu there), at the right end of the project's bar; none while the panel is pinned. */
 export function PanelToggle({ section }: { section: Section }) {
-  const { shown, setOpen } = useSidePanel(section);
+  const { shown, pinned, setOpen } = useSidePanel(section);
+  // Pinned, it shows and can't be closed: nothing to toggle.
+  if (pinned) return null;
   return (
     <span className="ml-auto hidden max-[760px]:block">
       <Button

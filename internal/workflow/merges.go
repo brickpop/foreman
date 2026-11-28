@@ -290,8 +290,9 @@ func (w *Workflow) reject(ctx context.Context, mr store.MergeRequest, reason str
 
 // Reconcile notices open merge requests whose branch changes nothing in their
 // target,
-// whoever merged it (the CEO's own git, a forge), and gives a review whose
-// request couldn't be saved (a database error) its request.
+// whoever merged it (the CEO's own git, a forge), gives a review whose
+// request couldn't be saved (a database error) its request, and settles a
+// review request whose review was decided but couldn't settle it.
 func (w *Workflow) Reconcile(ctx context.Context) {
 	open, err := w.MergeRequests.Open(ctx)
 	if err != nil {
@@ -314,6 +315,7 @@ func (w *Workflow) Reconcile(ctx context.Context) {
 			w.review(ctx, mr.ReviewID)
 		}
 	}
+	w.settleReviews(ctx)
 }
 
 // merged ends a merge request as merged, tells its lead, withdraws the
@@ -451,10 +453,26 @@ func (w *Workflow) announce(mr store.MergeRequest) {
 	}
 }
 
+// reviewState is where a review stands now (status), with its merge
+// requests: the one test for whether it waits on the CEO (ReviewNeedsYou),
+// so raising its request and settling it never disagree.
+func (w *Workflow) reviewState(ctx context.Context, reviewID string) (store.Review, []store.MergeRequest, string, error) {
+	r, err := w.Reviews.Get(ctx, reviewID)
+	if err != nil {
+		return r, nil, "", err
+	}
+	mrs, err := w.MergeRequests.ForReview(ctx, reviewID)
+	if err != nil {
+		return r, nil, "", err
+	}
+	return r, mrs, status(r, mrs), nil
+}
+
 // review makes sure a review waiting on the CEO has its open review request:
 // the CEO's "Needs you" on the Dashboard and the project's Overview
 // (wiki/product/models/request.md). None while changes are requested (it
-// waits on the lead) or once nothing in it is open.
+// waits on the lead) or once nothing in it is open. One open per review
+// (the store refuses a second): a review raised meanwhile publishes nothing.
 func (w *Workflow) review(ctx context.Context, reviewID string) {
 	if reviewID == "" {
 		return
@@ -462,32 +480,52 @@ func (w *Workflow) review(ctx context.Context, reviewID string) {
 	if _, err := w.Requests.ForReview(ctx, reviewID); err == nil || !errors.Is(err, store.ErrNotFound) {
 		return
 	}
-	r, err := w.Reviews.Get(ctx, reviewID)
-	if err != nil || !r.ChangesRequestedAt.IsZero() {
+	r, mrs, state, err := w.reviewState(ctx, reviewID)
+	if err != nil || state != ReviewNeedsYou {
 		return
 	}
-	mrs, err := w.MergeRequests.ForReview(ctx, reviewID)
-	if err != nil {
-		return
-	}
-	var open []store.MergeRequest
+	var latest store.MergeRequest
 	for _, mr := range mrs {
 		if mr.State == store.MergeOpen {
-			open = append(open, mr)
+			latest = mr
 		}
 	}
-	if len(open) == 0 {
-		return
-	}
-	latest := open[len(open)-1]
 	req, err := w.Requests.Save(ctx, store.Request{Kind: "review", ProjectID: r.ProjectID, DeploymentID: latest.DeploymentID,
 		InstanceID: latest.AuthorInstance, Source: "agent", ReviewID: reviewID,
 		Summary: fmt.Sprintf("Merge %s: %s", r.Branch, r.Title)})
-	if err != nil {
+	switch {
+	case errors.Is(err, store.ErrExists):
+		return // raised meanwhile, and published by whoever did
+	case err != nil:
 		slog.Warn("raising a review", "review", reviewID, "err", err)
 		return
 	}
 	w.publishRequest("request.created", req)
+}
+
+// settleReviews resolves each open review request whose review no longer
+// waits on the CEO (reviewState), answered with where it stands ("merged",
+// "changes requested", …): one whose settling failed when it was decided.
+func (w *Workflow) settleReviews(ctx context.Context) {
+	open, err := w.Requests.Open(ctx)
+	if err != nil {
+		slog.Warn("open requests", "err", err)
+		return
+	}
+	for _, req := range open {
+		if req.Kind != "review" {
+			continue
+		}
+		_, _, state, err := w.reviewState(ctx, req.ReviewID)
+		if err != nil || state == ReviewNeedsYou {
+			continue
+		}
+		saved, err := w.Requests.Settle(ctx, req.ID, store.RequestResolved, strings.ReplaceAll(state, "-", " "))
+		if err != nil {
+			continue // settled meanwhile
+		}
+		w.publishRequest("request.resolved", saved)
+	}
 }
 
 // titleOf is the title of the entry a merge request names, else its path.

@@ -1801,3 +1801,75 @@ func TestRenamed(t *testing.T) {
 		t.Errorf("x.go isn't renamed: %q", to)
 	}
 }
+
+// blindRequests never sees an open review request: as two raisers that both
+// checked before either saved.
+type blindRequests struct{ store.Requests }
+
+func (blindRequests) ForReview(context.Context, string) (store.Request, error) {
+	return store.Request{}, store.ErrNotFound
+}
+
+// A review has one open review request at most: a second raise is refused by
+// the store and publishes nothing. One that stayed open once its review was
+// decided (its settling failed) is settled at the next reconcile, with where
+// the review stands.
+func TestReviewRequestsStayOnePerReview(t *testing.T) {
+	f := newFixture(t)
+	review := func(branch string) (store.Review, store.MergeRequest) {
+		rev, err := f.db.Reviews().Save(ctx, store.Review{ProjectID: "ledger", Branch: branch, Title: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mr, err := f.db.MergeRequests().Save(ctx, store.MergeRequest{ProjectID: "ledger", DeploymentID: "atlas@ledger", AuthorInstance: "mara@ledger",
+			Repo: "api", Branch: branch, Entry: "backlog/led-44.md", ReviewID: rev.ID, State: store.MergeOpen})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rev, mr
+	}
+	created := func() int {
+		n := 0
+		for _, e := range f.events {
+			if e.Type == "request.created" {
+				n++
+			}
+		}
+		return n
+	}
+	first, _ := review("lead/ledger/atlas/first")
+	real := f.w.Requests
+	f.w.Requests = blindRequests{real}
+	f.w.review(ctx, first.ID)
+	f.w.review(ctx, first.ID)
+	f.w.Requests = real
+	if open, _ := f.w.OpenRequests(ctx); len(open) != 1 || created() != 1 {
+		t.Fatalf("open %+v, %d created", open, created())
+	}
+
+	// Decided, but its request left open: changes requested, or dismissed.
+	second, mr := review("lead/ledger/atlas/second")
+	f.w.review(ctx, second.ID)
+	first.ChangesRequestedAt = time.Now().UTC()
+	if _, err := f.db.Reviews().Save(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	mr.State, mr.RejectedAt = store.MergeRejected, time.Now().UTC()
+	if _, err := f.db.MergeRequests().Save(ctx, mr); err != nil {
+		t.Fatal(err)
+	}
+	f.events = nil
+	f.w.Reconcile(ctx)
+	if open, _ := f.w.OpenRequests(ctx); len(open) != 0 {
+		t.Errorf("still open %+v", open)
+	}
+	answers := map[string]string{}
+	for _, e := range f.events {
+		if r, ok := e.Data.(store.Request); ok && e.Type == "request.resolved" {
+			answers[r.ReviewID] = r.Answer
+		}
+	}
+	if answers[first.ID] != "changes requested" || answers[second.ID] != "dismissed" || len(answers) != 2 {
+		t.Errorf("settled %v", answers)
+	}
+}

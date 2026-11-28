@@ -1277,3 +1277,58 @@ func TestInstancesSurviveTheSandboxPathsGoing(t *testing.T) {
 		t.Errorf("after the migration: %+v, %v", got, err)
 	}
 }
+
+// 030 settles the duplicate open review requests a race made, the oldest of
+// each review kept, then the store refuses a second open one (ErrExists);
+// closed ones and other kinds are left alone.
+func TestOneOpenReviewRequestPerReview(t *testing.T) {
+	sqlDB := rawDB(t)
+	before := fstest.MapFS{}
+	names, _ := fs.Glob(migrationFiles, "migrations/*.sql")
+	for _, name := range names {
+		if filepath.Base(name) >= "030_" {
+			break
+		}
+		data, _ := fs.ReadFile(migrationFiles, name)
+		before[name] = &fstest.MapFile{Data: data}
+	}
+	if err := migrate(ctx, sqlDB, before); err != nil {
+		t.Fatal(err)
+	}
+	reqs := requests{sqlDB}
+	for _, r := range []Request{
+		{Kind: "review", ReviewID: "rev-1", Summary: "oldest"}, // req-1
+		{Kind: "review", ReviewID: "rev-1", Summary: "twice"},
+		{Kind: "review", ReviewID: "rev-1", Summary: "thrice"},
+		{Kind: "review", ReviewID: "rev-2", Summary: "alone"}, // req-4
+		{Kind: "question", Summary: "a question"},             // req-5
+	} {
+		r.Source = "agent"
+		if _, err := reqs.Save(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(ctx, sqlDB, migrationFiles); err != nil {
+		t.Fatal(err)
+	}
+	open, err := reqs.Open(ctx)
+	var ids []string
+	for _, r := range open {
+		ids = append(ids, r.ID)
+	}
+	if err != nil || strings.Join(ids, ",") != "req-1,req-4,req-5" {
+		t.Errorf("open %v %v", ids, err)
+	}
+	if got, err := reqs.ForReview(ctx, "rev-1"); err != nil || got.Summary != "oldest" {
+		t.Errorf("rev-1's: %+v %v", got, err)
+	}
+	if _, err := reqs.Save(ctx, Request{Kind: "review", ReviewID: "rev-1", Source: "agent"}); !errors.Is(err, ErrExists) {
+		t.Errorf("a second open one: %v", err)
+	}
+	if _, err := reqs.Settle(ctx, "req-1", RequestResolved, "merged"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reqs.Save(ctx, Request{Kind: "review", ReviewID: "rev-1", Source: "agent"}); err != nil {
+		t.Errorf("open again once the first is settled: %v", err)
+	}
+}

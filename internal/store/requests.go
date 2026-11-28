@@ -22,7 +22,8 @@ const (
 // Requests is the requests table.
 type Requests interface {
 	// Save inserts a request without an id (giving it the next req-N and its
-	// creation time), or replaces the one with its id.
+	// creation time), or replaces the one with its id. ErrExists for a second
+	// open review request of a review.
 	Save(ctx context.Context, r Request) (Request, error)
 	// Open lists the open requests, oldest first.
 	Open(ctx context.Context) ([]Request, error)
@@ -67,7 +68,7 @@ func (s requests) Save(ctx context.Context, r Request) (Request, error) {
 	if r.ID == "" {
 		res, err := s.db.ExecContext(ctx, "INSERT INTO requests (kind, project_id, deployment_id, instance_id, summary, body, options, source, status, answer, created_at, resolved_at, review_id, links) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values...)
 		if err != nil {
-			return r, err
+			return r, unique(err) // a review's second open request
 		}
 		seq, err := res.LastInsertId()
 		r.ID = "req-" + strconv.FormatInt(seq, 10)
@@ -78,7 +79,7 @@ func (s requests) Save(ctx context.Context, r Request) (Request, error) {
 		return r, errors.Join(ErrNotFound, fmt.Errorf("no request %q", r.ID))
 	}
 	res, err := s.db.ExecContext(ctx, "UPDATE requests SET kind = ?, project_id = ?, deployment_id = ?, instance_id = ?, summary = ?, body = ?, options = ?, source = ?, status = ?, answer = ?, created_at = ?, resolved_at = ?, review_id = ?, links = ? WHERE seq = ?", append(values, seq)...)
-	return r, touched(res, err)
+	return r, touched(res, unique(err))
 }
 
 func (s requests) Settle(ctx context.Context, id, status, answer string) (Request, error) {
@@ -103,7 +104,8 @@ func (s requests) Open(ctx context.Context) ([]Request, error) {
 }
 
 func (s requests) ForReview(ctx context.Context, reviewID string) (Request, error) {
-	list, err := s.query(ctx, "WHERE status = ? AND kind = 'review' AND review_id = ?", RequestOpen, reviewID)
+	// Literals, so the query uses the partial index requests_open_review.
+	list, err := s.query(ctx, "WHERE status = 'open' AND kind = 'review' AND review_id = ?", reviewID)
 	if err != nil {
 		return Request{}, err
 	}

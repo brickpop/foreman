@@ -1,5 +1,6 @@
 import type { Cleanup, CleanupBranch, Repo, RepoBranch, Team } from "../api/client";
 import { agentOf, plural } from "./model";
+import { atWork } from "./sessions";
 
 // The Repos section's model (wiki/product/features/repos.md).
 
@@ -82,6 +83,18 @@ export function uncommittedWork(trees: Worktree[], name: (repo: string) => strin
       ...w.idle.filter((t) => t.uncommitted).map((t) => t.repo),
     ].map((repo) => `${w.agent}'s ${name(repo)}`),
   );
+}
+
+/** The worktrees Clean up may remove: those of agents not at work on the project (atWork),
+ * an earlier team's (not on the roster) or this team's asleep or stopped ones. */
+export function cleanable(
+  trees: Worktree[],
+  roster: { agentId: string; status: string }[],
+): Worktree[] {
+  return trees.filter((w) => {
+    const on = roster.find((i) => i.agentId === w.agent);
+    return !on || !atWork(on.status);
+  });
 }
 
 /** The branch an agent has checked out: one, since `switch` moves all its

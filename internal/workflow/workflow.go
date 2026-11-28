@@ -59,7 +59,7 @@ type Git interface {
 	Detached(ctx context.Context, dir string) ([]string, error)
 	PruneBackups(ctx context.Context, dir string, before time.Time) error
 	Worktrees(ctx context.Context, dir string) (map[string]string, error)
-	RemoveWorktree(ctx context.Context, repo, worktree string) error
+	RemoveWorktree(ctx context.Context, repo, worktree, backup string, still func() error) error
 	Uncommitted(ctx context.Context, worktree string) ([]string, error)
 	Diff(ctx context.Context, dir, target, branch string) (string, error)
 	Compare(ctx context.Context, dir, from, to string, lines int, paths ...string) (string, error)

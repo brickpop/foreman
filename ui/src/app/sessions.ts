@@ -190,10 +190,17 @@ export function applyMention(
   return { text: before + text.slice(caret), caret: before.length };
 }
 
-/** Whether an agent is at work now (starting or running): not idle, awaiting the CEO,
+/** Whether an agent is working now (starting or running): not idle, awaiting the CEO,
  * queued, asleep, done or stopped. */
-export function isWorking(status: string): boolean {
+export function activelyWorking(status: string): boolean {
   return status === "starting" || status === "running";
+}
+
+/** Whether an agent is at work, as the server's instances.AtWork reads it: up, or on its way
+ * up (queued, starting, running, idle, awaiting). Asleep (never started too) and stopped
+ * are not: their worktrees can be cleaned up. */
+export function atWork(status: string): boolean {
+  return ["queued", "starting", "running", "idle", "awaiting"].includes(status);
 }
 
 /** Whether an agent's session runs (its container too, on Podman): not while it

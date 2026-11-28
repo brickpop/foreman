@@ -15,7 +15,7 @@ import {
   useShellCommand,
 } from "../../app/queries";
 import { branchesOf, worktreeRows } from "../../app/repos";
-import { containerRuns, hasSession, isWorking, shellRefusal } from "../../app/sessions";
+import { activelyWorking, containerRuns, hasSession, shellRefusal } from "../../app/sessions";
 import { Chevron, CopyIcon } from "../../components/icons";
 import { RepoName } from "../../components/RepoName";
 import { useToast } from "../../components/Toasts";
@@ -141,7 +141,7 @@ export function WorktreesMenu({ shown, name }: { shown: Instance; name: string }
               })}
             </ul>
           )}
-          {(canTerminal || canOpen) && rows.length > 0 && isWorking(shown.status) && (
+          {(canTerminal || canOpen) && rows.length > 0 && activelyWorking(shown.status) && (
             // Either button opens the agent's live worktree, where a shell can run what the
             // agent planted (the CEO, 2026-11-28): said, in short, not blocked (Dessy); only
             // while the agent works there. As wide as the rows (w-0 min-w-full): it wraps,

@@ -752,7 +752,7 @@ func (w *Workflow) unstray(ctx context.Context, b branchRepo, branch string, out
 	if merging, err := w.Git.Merging(ctx, stray); err == nil && merging {
 		return "a merge is under way in its worktree, " + stray
 	}
-	switch err := w.Git.RemoveWorktree(ctx, b.repo.Path, stray); {
+	switch err := w.Git.RemoveWorktree(ctx, b.repo.Path, stray, "", nil); {
 	case errors.Is(err, git.ErrUncommitted):
 		return "its worktree holds changes not committed, " + stray
 	case err != nil:

@@ -12,7 +12,7 @@ import {
   useStoppedDeployments,
   useTeams,
 } from "../../app/queries";
-import { uncommittedWork, type Worktree, worktrees } from "../../app/repos";
+import { cleanable, uncommittedWork, type Worktree, worktrees } from "../../app/repos";
 import { rosterOrder } from "../../app/sessions";
 import { DeployDialog } from "../../components/DeployDialog";
 import { StopIcon } from "../../components/icons";
@@ -55,6 +55,9 @@ export function ProjectTeam() {
   const trees = worktrees(repos.data ?? []);
   // The worktrees no agent of the team holds: an earlier team's, kept by its Stop.
   const left = trees.filter((w) => !roster.some((i) => i.agentId === w.agent));
+  // What Clean up may remove: those and the team's asleep or stopped agents' worktrees.
+  const idle = cleanable(trees, roster);
+  const [cleaned, setCleaned] = useState<CleanedUp>({ kept: [], discarded: [] });
   // Named as the team that stopped last there has them: the one that left them, usually.
   const earlier = latestStopped(project.id, stopped);
   const search = useSearch({ from: "/projects/$project/team" });
@@ -78,6 +81,18 @@ export function ProjectTeam() {
             </span>
           ) : (
             <span className="flex-1" />
+          )}
+          {idle.length > 0 && (
+            <CleanUp
+              project={project.id}
+              trees={idle}
+              resting={idle.flatMap((w) =>
+                d && roster.some((i) => i.agentId === w.agent)
+                  ? [agentOf(teams.data ?? [], d.id, w.agent)?.soul.name ?? w.agent]
+                  : [],
+              )}
+              onDone={setCleaned}
+            />
           )}
           <Button onClick={() => setDeploy(true)}>
             {d ? "Deploy another team" : "Deploy a team"}
@@ -137,6 +152,7 @@ export function ProjectTeam() {
               deployment={earlier?.id ?? ""}
             />
           )}
+          <CleanUpResults project={project.id} done={cleaned} />
         </>
       )}
       {view === "activity" && <Activity />}
@@ -257,10 +273,7 @@ function AgentRow({
 }
 
 /** The worktrees earlier teams' agents left, kept by their Stop so a redeploy
- * resumes them. Clean up removes only what is safe (a worktree with nothing
- * uncommitted, a wt/<project>/ branch a target holds) and lists what it kept, with why;
- * worktrees with uncommitted work too when asked, the box off at each opening
- * (the CEO, 2026-11-05), then listing the files they held. */
+ * resumes them. */
 function EarlierTeams({
   project,
   left,
@@ -272,53 +285,14 @@ function EarlierTeams({
   teams: Team[];
   deployment: string;
 }) {
-  const clean = useCleanUp(project);
-  const repoName = useRepoName(project);
-  const toast = useToast();
-  const [asking, setAsking] = useState(false);
-  const [uncommitted, setUncommitted] = useState(false);
-  const [done, setDone] = useState<{ kept: Cleaned[]; discarded: Cleaned[] }>({
-    kept: [],
-    discarded: [],
-  });
-  const unsaved = uncommittedWork(left, repoName.name);
-  const run = () =>
-    clean.mutate(uncommitted, {
-      onSuccess: (done) => {
-        setDone({ kept: done.kept, discarded: done.removed.filter((c) => c.backup) });
-        toast({
-          title:
-            done.removed.length > 0
-              ? `Cleaned up: ${done.removed.length} removed`
-              : "Nothing was safe to remove",
-          body:
-            done.kept.length > 0
-              ? `${done.kept.length} kept, each with why, under the agents.`
-              : "Nothing was kept.",
-          color: "var(--ok)",
-        });
-      },
-      onError: (e) => toast({ title: "Not cleaned up", body: e.message, color: "var(--err)" }),
-    });
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <SectionTitle count={left.length}>Left by earlier teams</SectionTitle>
-          <span className="text-[13px] text-tx3">
-            Their worktrees stay after a Stop, so a redeploy picks them up.
-          </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <SectionTitle count={left.length}>Left by earlier teams</SectionTitle>
+        <span className="text-[13px] text-tx3">
+          Their worktrees stay after a Stop, so a redeploy picks them up.
         </span>
-        <Button
-          disabled={clean.isPending}
-          onClick={() => {
-            setUncommitted(false);
-            setAsking(true);
-          }}
-        >
-          Clean up
-        </Button>
-      </div>
+      </span>
       <Panel>
         {left.map((w) => (
           <AgentRow
@@ -331,44 +305,72 @@ function EarlierTeams({
           />
         ))}
       </Panel>
-      {done.discarded.length > 0 && (
-        <div className="flex flex-col gap-1 text-[13px] text-tx3">
-          <span>Removed with their uncommitted work by the last clean up:</span>
-          {done.discarded.map((c) => (
-            <span key={`${c.agent} ${c.repo}`}>
-              <span className="text-tx2">
-                {c.agent}'s <RepoName project={project} id={c.repo} />:{" "}
-                <span className="font-mono text-[12.5px]">{c.files?.join(", ")}</span>
-              </span>
-              . Kept a while under{" "}
-              <span className="font-mono text-[12.5px] text-tx2 select-text">{c.backup}</span>.
-            </span>
-          ))}
-        </div>
-      )}
-      {done.kept.length > 0 && (
-        <div className="flex flex-col gap-1 text-[13px] text-tx3">
-          <span>Kept by the last clean up:</span>
-          {done.kept.map((c) => (
-            <span key={`${c.agent} ${c.repo} ${c.what} ${c.branch}`}>
-              <span className="text-tx2">
-                <RepoName project={project} id={c.repo} />{" "}
-                {c.what === "branch" ? (
-                  <span className="font-mono text-[12.5px]">{c.branch}</span>
-                ) : (
-                  `${c.agent}'s worktree`
-                )}
-              </span>
-              : {c.why}.
-            </span>
-          ))}
-        </div>
-      )}
+    </section>
+  );
+}
+
+/** What the last cleanup did, shown under the agents. */
+type CleanedUp = { kept: Cleaned[]; discarded: Cleaned[] };
+
+/** Clean up, shown while any worktree is an agent's not at work (cleanable): it asks first,
+ * then removes only what is safe (a worktree with nothing uncommitted, a wt/<project>/ branch
+ * a target holds), worktrees with uncommitted work too when asked, the box off at each
+ * opening (the CEO, 2026-11-05). Agents at work are left alone (the CEO, 2026-11-28). */
+function CleanUp({
+  project,
+  trees,
+  resting,
+  onDone,
+}: {
+  project: string;
+  /** The worktrees it may remove: their uncommitted work is named in the box. */
+  trees: Worktree[];
+  /** This team's asleep or stopped agents among them, by name: named in the body. */
+  resting: string[];
+  onDone: (done: CleanedUp) => void;
+}) {
+  const clean = useCleanUp(project);
+  const repoName = useRepoName(project);
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [uncommitted, setUncommitted] = useState(false);
+  const unsaved = uncommittedWork(trees, repoName.name);
+  const run = () =>
+    clean.mutate(uncommitted, {
+      onSuccess: (done) => {
+        onDone({ kept: done.kept, discarded: done.removed.filter((c) => c.backup) });
+        toast({
+          title:
+            done.removed.length > 0
+              ? `Cleaned up: ${done.removed.length} removed`
+              : "Nothing was safe to remove",
+          body:
+            done.kept.length > 0
+              ? done.kept.length === 1
+                ? "1 kept, with why, under the agents."
+                : `${done.kept.length} kept, each with why, under the agents.`
+              : "Nothing was kept.",
+          color: "var(--ok)",
+        });
+      },
+      onError: (e) => toast({ title: "Not cleaned up", body: e.message, color: "var(--err)" }),
+    });
+  return (
+    <>
+      <Button
+        disabled={clean.isPending}
+        onClick={() => {
+          setUncommitted(false);
+          setAsking(true);
+        }}
+      >
+        Clean up
+      </Button>
       <Confirm
         open={asking}
         onClose={() => setAsking(false)}
-        title="Clean up what earlier teams left?"
-        body="Removes their worktrees that hold nothing uncommitted, and their wt/<project>/ branches whose work is all merged (kept aside a while, recoverable by hand). Everything else stays, and is listed with why."
+        title="Clean up worktrees not in use?"
+        body={`Removes the worktrees of earlier teams and of this team's agents that are asleep or stopped${resting.length > 0 ? ` (${resting.join(", ")})` : ""}, when they hold nothing uncommitted, and their wt/<project>/ branches whose work is all merged (kept aside a while, recoverable by hand). Agents at work are left alone. Everything else stays, and is listed with why.`}
         action="Clean up"
         onConfirm={run}
       >
@@ -387,6 +389,51 @@ function EarlierTeams({
           </label>
         )}
       </Confirm>
-    </section>
+    </>
+  );
+}
+
+/** What the last cleanup removed with its uncommitted work, and what it kept, with why. */
+function CleanUpResults({ project, done }: { project: string; done: CleanedUp }) {
+  return (
+    <>
+      {done.discarded.length > 0 && (
+        <div className="flex flex-col gap-1 text-[13px] text-tx3">
+          <span>Removed with their uncommitted work by the last cleanup:</span>
+          {done.discarded.map((c) => (
+            <span key={`${c.agent} ${c.repo}`}>
+              <span className="text-tx2">
+                {c.agent}'s <RepoName project={project} id={c.repo} />:{" "}
+                <span className="font-mono text-[12.5px]">{c.files?.join(", ")}</span>
+              </span>
+              . Kept a while under{" "}
+              <span className="font-mono text-[12.5px] text-tx2 select-text">{c.backup}</span>.
+            </span>
+          ))}
+        </div>
+      )}
+      {done.kept.length > 0 && (
+        <div className="flex flex-col gap-1 text-[13px] text-tx3">
+          <span>Kept by the last cleanup:</span>
+          {done.kept.map((c) => (
+            <span key={`${c.agent} ${c.repo} ${c.what} ${c.branch}`}>
+              <span className="text-tx2">
+                {c.what === "branch" ? (
+                  <>
+                    <RepoName project={project} id={c.repo} />{" "}
+                    <span className="font-mono text-[12.5px]">{c.branch}</span>
+                  </>
+                ) : (
+                  <>
+                    {c.agent}'s <RepoName project={project} id={c.repo} /> worktree
+                  </>
+                )}
+              </span>
+              : {c.why}.
+            </span>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

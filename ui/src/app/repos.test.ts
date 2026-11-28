@@ -5,6 +5,7 @@ import {
   branchesOf,
   branchOwner,
   bytes,
+  cleanable,
   cleanupDone,
   cleanupGroups,
   cleanupPick,
@@ -129,6 +130,31 @@ describe("worktrees", () => {
       ["mara", ["api:lead/atlas/integration"], ["web"]],
       ["tove", ["api:wt/tove/LED-44", "web:wt/tove/LED-44"], []],
     ]);
+  });
+
+  it("cleans up the worktrees of agents not at work: an earlier team's, this team's asleep or stopped ones", () => {
+    const agents = (roster: { agentId: string; status: string }[]) =>
+      cleanable(worktrees(repos), roster).map((w) => w.agent);
+    // ivo is on no team: an earlier team's.
+    expect(
+      agents([
+        { agentId: "mara", status: "idle" },
+        { agentId: "tove", status: "running" },
+      ]),
+    ).toEqual(["ivo"]);
+    expect(
+      agents([
+        { agentId: "mara", status: "asleep" },
+        { agentId: "tove", status: "stopped" },
+      ]),
+    ).toEqual(["ivo", "mara", "tove"]);
+    // Their uncommitted work is named too.
+    expect(
+      uncommittedWork(
+        cleanable(worktrees(repos), [{ agentId: "tove", status: "asleep" }]),
+        readable,
+      ),
+    ).toEqual(["ivo's Web", "tove's Api"]);
   });
 
   it("names the worktrees holding uncommitted work, on a branch or on none", () => {

@@ -5,6 +5,7 @@ package git
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -255,15 +256,39 @@ func (g *CLI) MoveWorktree(ctx context.Context, repo, from, to string) error {
 // RemoveWorktree removes one of repo's worktrees, its folder included; its
 // branch stays. One with changes not committed (tracked or not, in a
 // submodule too) or a merge under way stays, so nothing is lost:
-// ErrUncommitted. A locked one stays too. What git ignores in it goes.
-func (g *CLI) RemoveWorktree(ctx context.Context, repo, worktree string) error {
+// ErrUncommitted. A locked one stays too. What git ignores in it goes. With
+// a backup (a BackupRef), its changes are kept first as a commit under it,
+// then thrown away (as Discard), so only what git can't keep stays
+// (ErrUncommitted). All of it runs holding repo's lock, still (nil for none)
+// called first: its error leaves the worktree untouched.
+func (g *CLI) RemoveWorktree(ctx context.Context, repo, worktree, backup string, still func() error) error {
+	if backup != "" && !strings.HasPrefix(backup, "refs/foreman/") {
+		return ErrBadBranch
+	}
 	defer g.lock(ctx, repo)()
+	if still != nil {
+		if err := still(); err != nil {
+			return err
+		}
+	}
 	if _, err := os.Stat(worktree); err == nil {
-		clean, err := g.Clean(ctx, worktree)
+		if backup != "" {
+			if merging, err := g.Merging(ctx, worktree); err != nil || merging {
+				return cmp.Or(err, ErrUncommitted)
+			}
+			if saved, err := saveChanges(ctx, worktree, backup); err != nil {
+				return err
+			} else if saved {
+				if err := clean(ctx, worktree, "HEAD"); err != nil {
+					return err
+				}
+			}
+		}
+		nothing, err := g.Clean(ctx, worktree)
 		if err != nil {
 			return err
 		}
-		if !clean {
+		if !nothing {
 			return ErrUncommitted
 		}
 	}

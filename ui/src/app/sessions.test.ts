@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { Instance, Request, Team } from "../api/client";
 import {
   activeDeployments,
+  activelyWorking,
   agentStep,
   applyMention,
+  atWork,
   containerRuns,
   countdown,
   deploymentStatus,
   draftNotice,
   hasSession,
   isLineShortcut,
-  isWorking,
   linePlaceholder,
   lineShortcut,
   mentionAt,
@@ -262,11 +263,19 @@ describe("moving between agents by keyboard", () => {
   });
 });
 
-describe("isWorking", () => {
+describe("atWork", () => {
+  it("is up or on its way up; asleep and stopped are not", () => {
+    for (const s of ["queued", "starting", "running", "idle", "awaiting"])
+      expect(atWork(s)).toBe(true);
+    for (const s of ["asleep", "stopped", ""]) expect(atWork(s)).toBe(false);
+  });
+});
+
+describe("activelyWorking", () => {
   it("holds only while the agent starts or runs", () => {
-    for (const s of ["starting", "running"]) expect(isWorking(s)).toBe(true);
+    for (const s of ["starting", "running"]) expect(activelyWorking(s)).toBe(true);
     for (const s of ["idle", "awaiting", "queued", "asleep", "done", "stopped"])
-      expect(isWorking(s)).toBe(false);
+      expect(activelyWorking(s)).toBe(false);
   });
 });
 

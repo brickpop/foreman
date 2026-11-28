@@ -777,13 +777,13 @@ func TestRemoveWorktreeWithASubmodule(t *testing.T) {
 		t.Fatal("the submodule isn't checked out: the test proves nothing")
 	}
 	write(t, filepath.Join(wts["mara"], "lib/dep", "draft.txt"), "not committed\n")
-	if err := g.RemoveWorktree(ctx, r, wts["mara"]); !errors.Is(err, ErrUncommitted) {
+	if err := g.RemoveWorktree(ctx, r, wts["mara"], "", nil); !errors.Is(err, ErrUncommitted) {
 		t.Errorf("a change in its submodule: %v", err)
 	}
 	if read(t, filepath.Join(wts["mara"], "lib/dep", "draft.txt")) != "not committed\n" {
 		t.Error("the change went")
 	}
-	if err := g.RemoveWorktree(ctx, r, wts["tove"]); err != nil {
+	if err := g.RemoveWorktree(ctx, r, wts["tove"], "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(wts["tove"]); !os.IsNotExist(err) {

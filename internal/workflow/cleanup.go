@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/brickpop/foreman/internal/git"
 	"github.com/brickpop/foreman/internal/home"
+	"github.com/brickpop/foreman/internal/instances"
 )
 
 // Cleanup is what CleanUp did on a project: what went, and what stayed with
@@ -38,9 +40,11 @@ type Cleaned struct {
 // refs/foreman/cleaned/ for a while (the CEO, 2026-11-05: their choice, off
 // by default); never while a merge is under way. A wt/<project>/<agent>/* branch goes
 // when all of it has landed (landed) and nothing has it checked out,
-// its head kept under refs/foreman/cleaned/ for a while. An agent running on
-// this project is left alone; one running on another is not, as its branches
-// there carry that project. Everything else is kept, and listed with why.
+// its head kept under refs/foreman/cleaned/ for a while. An agent at work on
+// this project (instances.AtWork: up or on its way up) is left alone, checked
+// again before each worktree goes; an asleep or stopped one is not, nor one
+// at work on another project, as its branches there carry that project.
+// Everything else is kept, and listed with why.
 func (w *Workflow) CleanUp(ctx context.Context, projectID string, uncommitted bool) (Cleanup, error) {
 	p, err := w.Config.Project(projectID)
 	if err != nil {
@@ -53,7 +57,7 @@ func (w *Workflow) CleanUp(ctx context.Context, projectID string, uncommitted bo
 			return Cleanup{}, err
 		}
 		for _, i := range list {
-			if strings.HasSuffix(i.DeploymentID, "@"+p.ID) {
+			if strings.HasSuffix(i.DeploymentID, "@"+p.ID) && instances.AtWork(i.Status) {
 				running[i.AgentID] = true
 			}
 		}
@@ -94,9 +98,21 @@ func (w *Workflow) CleanUp(ctx context.Context, projectID string, uncommitted bo
 				keep(c, "a merge is under way in it")
 				continue
 			}
-			err := w.Git.RemoveWorktree(ctx, r.Path, dir)
+			// Under the repo's lock, as a start opens worktrees: woken
+			// meanwhile, its worktrees are in use again.
+			still := func() error {
+				if _, at, err := w.atWork(ctx, p.ID, agent); err != nil || at {
+					return cmp.Or(err, errStarted)
+				}
+				return nil
+			}
+			err := w.Git.RemoveWorktree(ctx, r.Path, dir, "", still)
 			if errors.Is(err, git.ErrUncommitted) && uncommitted {
-				c.Files, c.Backup, err = w.removeUncommitted(ctx, r.Path, dir, agent+"/"+r.ID)
+				c.Files, c.Backup, err = w.removeUncommitted(ctx, r.Path, dir, agent+"/"+r.ID, still)
+			}
+			if errors.Is(err, errStarted) {
+				keep(c, agent+" started meanwhile")
+				continue
 			}
 			switch {
 			case errors.Is(err, git.ErrUncommitted):
@@ -145,17 +161,14 @@ func (w *Workflow) CleanUp(ctx context.Context, projectID string, uncommitted bo
 }
 
 // removeUncommitted removes a worktree that holds changes not committed:
-// first listed, then kept under a backup ref (git.Discard), so nothing is
-// lost for a while. A change git can't keep (in a submodule, say) keeps the
-// worktree: ErrUncommitted.
-func (w *Workflow) removeUncommitted(ctx context.Context, repo, dir, path string) ([]string, string, error) {
+// first listed, then kept under a backup ref, so nothing is lost for a
+// while, as one step under the repo's lock (still checked first). A change
+// git can't keep (in a submodule, say) keeps the worktree: ErrUncommitted.
+func (w *Workflow) removeUncommitted(ctx context.Context, repo, dir, path string, still func() error) ([]string, string, error) {
 	files, err := w.Git.Uncommitted(ctx, dir)
 	if err != nil {
 		return nil, "", err
 	}
 	backup := git.BackupRef("cleaned", w.Now(), path)
-	if _, err := w.Git.Discard(ctx, dir, backup); err != nil {
-		return nil, "", err
-	}
-	return files, backup, w.Git.RemoveWorktree(ctx, repo, dir)
+	return files, backup, w.Git.RemoveWorktree(ctx, repo, dir, backup, still)
 }

@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,7 +18,7 @@ import (
 // target, and a running agent's worktrees all stay, each kept one said why.
 func TestCleanUpRemovesOnlyWhatIsSafe(t *testing.T) {
 	f := newFixture(t)
-	f.teams.instances = []store.Instance{{ID: "mara@ledger", AgentID: "mara", DeploymentID: "atlas@ledger"}}
+	f.teams.instances = []store.Instance{{ID: "mara@ledger", AgentID: "mara", DeploymentID: "atlas@ledger", Status: "running"}}
 	api := filepath.Join(f.root, "ledger", "api")
 	writeFile(t, filepath.Join(f.wt("tove", "web"), "draft.txt"), "not committed\n")
 	// ivo's, idle: api clean, web with an edit.
@@ -81,7 +82,7 @@ func TestCleanUpRemovesOnlyWhatIsSafe(t *testing.T) {
 // bring it back. A running agent's stay, uncommitted or not.
 func TestCleanUpRemovesUncommittedWorkWhenAsked(t *testing.T) {
 	f := newFixture(t)
-	f.teams.instances = []store.Instance{{ID: "mara@ledger", AgentID: "mara", DeploymentID: "atlas@ledger"}}
+	f.teams.instances = []store.Instance{{ID: "mara@ledger", AgentID: "mara", DeploymentID: "atlas@ledger", Status: "running"}}
 	web := filepath.Join(f.root, "ledger", "web")
 	writeFile(t, filepath.Join(f.wt("tove", "web"), "notes", "draft.txt"), "not committed\n")
 	writeFile(t, filepath.Join(f.wt("mara", "web"), "lead.txt"), "the lead's\n")
@@ -131,7 +132,7 @@ func TestCleanUpRemovesUncommittedWorkWhenAsked(t *testing.T) {
 // branches here carry this project, so they're this project's to clean.
 func TestCleanUpIgnoresAgentsRunningElsewhere(t *testing.T) {
 	f := newFixture(t)
-	f.teams.instances = []store.Instance{{ID: "mara@suite", AgentID: "mara", DeploymentID: "atlas@suite"}}
+	f.teams.instances = []store.Instance{{ID: "mara@suite", AgentID: "mara", DeploymentID: "atlas@suite", Status: "running"}}
 	got, err := f.w.CleanUp(ctx, "ledger", false)
 	if err != nil {
 		t.Fatal(err)
@@ -149,5 +150,74 @@ func TestCleanUpIgnoresAgentsRunningElsewhere(t *testing.T) {
 		if _, err := os.Stat(f.wt("mara", r)); !os.IsNotExist(err) {
 			t.Errorf("mara's %s worktree is still there: %v", r, err)
 		}
+	}
+}
+
+// An agent of the project that isn't at work (asleep, never started, or
+// stopped) doesn't hold its worktrees; one up or on its way up does.
+func TestCleanUpTakesOnlyAgentsAtWorkAsRunning(t *testing.T) {
+	for status, cleaned := range map[string]bool{
+		"asleep": true, "stopped": true,
+		"running": false, "idle": false, "starting": false, "queued": false, "awaiting": false,
+	} {
+		t.Run(status, func(t *testing.T) {
+			f := newFixture(t)
+			f.teams.instances = []store.Instance{{ID: "mara@ledger", AgentID: "mara", DeploymentID: "atlas@ledger", Status: status}}
+			if _, err := f.w.CleanUp(ctx, "ledger", false); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range []string{"api", "web"} {
+				_, err := os.Stat(f.wt("mara", r))
+				if gone := os.IsNotExist(err); gone != cleaned {
+					t.Errorf("mara's %s worktree gone: %v, want %v", r, gone, cleaned)
+				}
+			}
+		})
+	}
+}
+
+// wakesAtRemoval is a Git where the agent wakes as a worktree removal is
+// asked for, after every check made before it.
+type wakesAtRemoval struct {
+	Git
+	wake func()
+}
+
+func (g wakesAtRemoval) RemoveWorktree(ctx context.Context, repo, worktree, backup string, still func() error) error {
+	g.wake()
+	return g.Git.RemoveWorktree(ctx, repo, worktree, backup, still)
+}
+
+// An asleep agent woken while Clean up runs keeps its worktrees, its changes
+// not committed too, even asked to remove those: the check runs under the
+// repo's lock, just before each removal, as a start opens worktrees.
+func TestCleanUpStopsAtAnAgentThatWakes(t *testing.T) {
+	f := newFixture(t)
+	f.teams.instances = []store.Instance{{ID: "mara@ledger", AgentID: "mara", DeploymentID: "atlas@ledger", Status: "asleep"}}
+	writeFile(t, filepath.Join(f.wt("mara", "web"), "draft.txt"), "not committed\n")
+	f.w.Git = wakesAtRemoval{f.w.Git, func() { f.teams.instances[0].Status = "starting" }}
+	got, err := f.w.CleanUp(ctx, "ledger", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range got.Removed {
+		if c.Agent == "mara" && c.What == "worktree" {
+			t.Errorf("removed %+v", c)
+		}
+	}
+	kept := 0
+	for _, c := range got.Kept {
+		if c.Agent == "mara" && c.What == "worktree" && c.Why == "mara started meanwhile" {
+			kept++
+		}
+	}
+	if kept != 2 {
+		t.Errorf("kept %+v", got.Kept)
+	}
+	if data, _ := os.ReadFile(filepath.Join(f.wt("mara", "web"), "draft.txt")); string(data) != "not committed\n" {
+		t.Errorf("mara's work went: %q", data)
+	}
+	if refs := f.git(filepath.Join(f.root, "ledger", "web"), "for-each-ref", "refs/foreman/cleaned/"); strings.Contains(refs, "mara") {
+		t.Errorf("a backup of what stayed: %q", refs)
 	}
 }

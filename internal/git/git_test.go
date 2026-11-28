@@ -472,7 +472,7 @@ func TestRemoveWorktree(t *testing.T) {
 		}
 	}
 	write(t, filepath.Join(dirty, "draft.txt"), "not committed\n")
-	if err := g.RemoveWorktree(ctx, r, clean); err != nil {
+	if err := g.RemoveWorktree(ctx, r, clean, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(clean); !os.IsNotExist(err) {
@@ -481,7 +481,7 @@ func TestRemoveWorktree(t *testing.T) {
 	if !g.HasBranch(ctx, r, "wt/mara/main") {
 		t.Error("its branch went with it")
 	}
-	if err := g.RemoveWorktree(ctx, r, dirty); !errors.Is(err, ErrUncommitted) {
+	if err := g.RemoveWorktree(ctx, r, dirty, "", nil); !errors.Is(err, ErrUncommitted) {
 		t.Errorf("%v, want ErrUncommitted", err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(dirty, "draft.txt")); string(data) != "not committed\n" {
@@ -495,7 +495,7 @@ func TestRemoveWorktree(t *testing.T) {
 	if _, err := run(ctx, r, "worktree", "lock", locked); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.RemoveWorktree(ctx, r, locked); err == nil {
+	if err := g.RemoveWorktree(ctx, r, locked, "", nil); err == nil {
 		t.Error("removed a locked worktree")
 	}
 	// Its folder deleted by hand: git forgets it.
@@ -506,11 +506,44 @@ func TestRemoveWorktree(t *testing.T) {
 	if err := os.RemoveAll(gone); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.RemoveWorktree(ctx, r, gone); err != nil {
+	if err := g.RemoveWorktree(ctx, r, gone, "", nil); err != nil {
 		t.Errorf("a folder gone: %v", err)
 	}
 	if trees, _ := g.Worktrees(ctx, r); trees["wt/ana/main"] != "" {
 		t.Error("still listed")
+	}
+}
+
+// Holding the repo's lock, still says no first: nothing changes, changes not
+// committed included. With a backup, they are kept under it, then it goes.
+func TestRemoveWorktreeAsksStillAndKeepsChanges(t *testing.T) {
+	ctx := testCtx(t)
+	r := codeRepo(t, "main")
+	g := New()
+	dirty := filepath.Join(t.TempDir(), "tove", "api")
+	if err := g.Prepare(ctx, r, dirty, "wt/tove/main", "main"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dirty, "draft.txt"), "not committed\n")
+	const backup = "refs/foreman/cleaned/x/tove/api"
+	started := errors.New("tove started meanwhile")
+	if err := g.RemoveWorktree(ctx, r, dirty, backup, func() error { return started }); !errors.Is(err, started) {
+		t.Errorf("%v, want still's error", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dirty, "draft.txt")); string(data) != "not committed\n" {
+		t.Errorf("still said no, and the work went: %q", data)
+	}
+	if _, err := run(ctx, r, "rev-parse", "--verify", "--quiet", backup); err == nil {
+		t.Error("still said no, and a backup was made")
+	}
+	if err := g.RemoveWorktree(ctx, r, dirty, backup, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dirty); !os.IsNotExist(err) {
+		t.Errorf("the folder stayed: %v", err)
+	}
+	if out, _ := run(ctx, r, "show", backup+":draft.txt"); out != "not committed\n" {
+		t.Errorf("kept %q", out)
 	}
 }
 

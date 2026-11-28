@@ -22,7 +22,7 @@ The file tree is in the [side panel](./app-shell.md#the-side-panel) (the design 
 
 ## Toolbar
 
-- **`Wiki files`** toggle, **under 760px only**, at the right end of the project's bar (above 760px the rail's Wiki icon opens and closes the panel): a file-tree icon on its left (raised when open), opening the [side panel](./app-shell.md#the-side-panel) over the page. It carries no changed dot: those sit on the entries and folders in the tree.
+- **`Wiki files`** toggle, **under 760px only**, at the right end of the project's bar (above 760px the panel always shows): a file-tree icon on its left (raised when open), opening the [side panel](./app-shell.md#the-side-panel) over the page. It carries no changed dot: those sit on the entries and folders in the tree.
 
 ## File tree
 

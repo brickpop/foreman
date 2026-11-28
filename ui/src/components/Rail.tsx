@@ -20,7 +20,6 @@ import {
   railTip,
   railWidth,
 } from "../app/rail";
-import { railClick, sidePanelId, togglesPanel, useSidePanel } from "../app/sidePanel";
 import {
   BoardIcon,
   Chevron,
@@ -208,10 +207,8 @@ function Scroller({ open, children }: { open?: string; children: ReactNode }) {
   );
 }
 
-/** The open project's sections. Wiki and Repos also open or close the side panel. */
+/** The open project's sections: each icon only goes to its section. */
 function Sections({ project }: { project: RailProject }) {
-  const here = sectionOf(useLocation({ select: (l) => l.pathname }))?.path;
-  const panel = useSidePanel(here);
   return sections.map((s) => {
     const { Icon, name = s.label } = icons[s.path];
     const mark: Mark =
@@ -227,15 +224,6 @@ function Sections({ project }: { project: RailProject }) {
           params={{ project: project.id }}
           aria-label={`${name}${markLabel(mark)}`}
           className={`${railItem} ${iconPad}`}
-          {...(s.path === here &&
-            togglesPanel(here) && { "aria-expanded": panel.shown, "aria-controls": sidePanelId })}
-          onClick={(e) => {
-            const click = railClick(s.path, here, panel.shown);
-            // Set only when it changes what is stored or what shows.
-            const to = click.open;
-            if (to !== undefined && (to !== panel.open || to !== panel.shown)) panel.setOpen(to);
-            if (!click.navigate) e.preventDefault();
-          }}
         >
           <Icon size={iconSize} />
           <span className={narrowOnly}>{name}</span>

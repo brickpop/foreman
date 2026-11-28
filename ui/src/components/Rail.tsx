@@ -6,17 +6,13 @@ import { byName } from "../app/model";
 import { type Section, sectionOf, sections } from "../app/project";
 import { useInstances, useProjects, useRequests } from "../app/queries";
 import {
-  badgeText,
   cycle,
   cycleStep,
   elsewhere,
   groupMark,
-  isPopoverShortcut,
   type Mark,
   markLabel,
   markOf,
-  projectHue,
-  projectInitials,
   type RailModel,
   type RailProject,
   railItemWidth,
@@ -24,7 +20,6 @@ import {
   railTip,
   railWidth,
 } from "../app/rail";
-import { isNarrow } from "../app/screen";
 import { hasPanel, railClick, sidePanelId, useSidePanel } from "../app/sidePanel";
 import {
   BoardIcon,
@@ -39,7 +34,8 @@ import {
   TeamIcon,
   WikiIcon,
 } from "./icons";
-import { Dot } from "./ui";
+import { MarkView, ProjectBox } from "./ProjectBox";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 
 // The rail (wiki/product/features/app-shell.md#the-rail): one
 // One column (railWidth), each icon one meaning, named in a tooltip at once. Home, fixed at the
@@ -88,7 +84,8 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
   return (
     // The tooltips show at once, and close as the pointer leaves the item.
     <Tooltip.Provider delayDuration={0} disableHoverableContent>
-      <Tile model={model} open={open} onNewProject={onNewProject} />
+      <Tile model={model} open={open} />
+      <ProjectSwitcher model={model} open={open} />
       <Scroller open={current?.id}>
         {current && (
           <nav aria-label="Sections" className="flex flex-col gap-1">
@@ -136,19 +133,9 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
  * mark. No tooltip in the overlay, where the names show. The tooltip's trigger is this
  * wrapper, which never takes the focus: screen readers hear the item's own name once,
  * not again as the tooltip's description. */
-function Tip({
-  text,
-  open,
-  onOpenChange,
-  children,
-}: {
-  text: string;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  children: ReactElement;
-}) {
+function Tip({ text, children }: { text: string; children: ReactElement }) {
   return (
-    <Tooltip.Root open={open} onOpenChange={onOpenChange}>
+    <Tooltip.Root>
       <Tooltip.Trigger asChild>
         <span className="grid w-(--rail-item) self-center max-[760px]:w-auto max-[760px]:self-stretch">
           {children}
@@ -263,66 +250,22 @@ function MarkOn({ mark, corner = "top-0.5" }: { mark: Mark; corner?: string }) {
   );
 }
 
-/** A needs-you badge (amber, capped at 9+) or a busy dot; screen readers hear it in
- * the item's name, and the rail's tooltips say it in words. */
-function MarkView({ mark }: { mark: Mark }) {
-  if (!mark) return null;
-  if ("status" in mark) return <Dot status={mark.status} />;
-  return (
-    <span className="rounded-[9px] bg-attn px-[5px] font-mono text-[10px] leading-[15px] font-semibold text-attnInk">
-      {badgeText(mark.count)}
-    </span>
-  );
-}
-
-/** Home, the Foreman tile: a click goes to the Dashboard. Ctrl+Alt+P, from anywhere, or ↓
- * on the tile opens the project popover beside it; Ctrl+Alt+↓ / ↑ moves to the next or
- * previous project. */
-function Tile({
-  model,
-  open,
-  onNewProject,
-}: {
-  model: RailModel;
-  open?: string;
-  onNewProject: () => void;
-}) {
-  const [listed, setListed] = useState(false);
-  const [tip, setTip] = useState(false);
-  // Set while the list closes: Escape puts the focus back on the tile, a pick leaves it
-  // to the page it opens.
-  const escaped = useRef(false);
-  const closing = useRef(false);
+/** Home, the Foreman tile: a click goes to the Dashboard. Ctrl+Alt+↓ / ↑ (Cmd+Alt on a Mac)
+ * moves to the next or previous project. */
+function Tile({ model, open }: { model: RailModel; open?: string }) {
   const navigate = useNavigate();
   const pathname = useLocation({ select: (l) => l.pathname });
-  const content = useRef<HTMLDivElement>(null);
-  // Radix focuses the popover as it opens: that first focus moves on into the list.
-  const placing = useRef(false);
   const count = elsewhere(model, open);
   const mark = count > 0 ? { count } : undefined;
   const where = open ? " in other projects" : "";
-
-  // Into the list, at the open project.
-  const intoList = () => {
-    const items = content.current?.querySelectorAll<HTMLElement>("[role=menuitem]");
-    const at = content.current?.querySelector<HTMLElement>(`[data-project="${open}"]`);
-    (at ?? items?.[0])?.focus();
-  };
-  const openList = () => {
-    if (listed) return intoList();
-    placing.current = true;
-    setListed(true);
-  };
 
   // The window's capture phase runs before the terminal, so the agent never gets the keys.
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
     const step = cycleStep(e);
-    if (!isPopoverShortcut(e) && step === 0) return;
+    if (step === 0) return;
     e.preventDefault();
     e.stopPropagation();
-    // On a narrow screen the tile is in the closed overlay: nothing to open beside.
-    if (step === 0) return isNarrow() ? undefined : openList();
     const to = cycle(model, open, step);
     if (!to || to === open) return;
     const section = sectionOf(pathname)?.path;
@@ -339,178 +282,27 @@ function Tile({
   }, []);
 
   return (
-    <Menu.Root open={listed} onOpenChange={setListed} modal={false}>
-      <Tip
-        text={railTip("Dashboard", mark, where)}
-        open={tip}
-        // The focus coming back as the list closes on Escape shows no tooltip.
-        onOpenChange={(to) => setTip(to && !closing.current)}
-      >
-        <Menu.Trigger asChild>
-          <Link
-            to="/"
-            aria-label={`Foreman, Dashboard${markLabel(mark, where)}`}
-            activeOptions={{ exact: true }}
-            // A click follows the link: it never toggles the menu, nor takes the focus.
-            onPointerDown={(e) => e.pointerType === "mouse" && e.preventDefault()}
-            onClick={() => setListed(false)}
-            onKeyDown={(e) => {
-              // Enter goes to the Dashboard, ↓ into the list; other keys are the menu's.
-              if (e.key === "Enter") {
-                e.preventDefault();
-                setListed(false);
-                navigate({ to: "/" });
-              } else if (e.key === "ArrowDown") {
-                e.preventDefault();
-                openList();
-              }
-            }}
-            // The Dashboard shows raised, as an open section does; the ring is the keyboard's.
-            className="group relative mt-2 mb-2 flex h-11 items-center gap-[9px] rounded-md px-1 outline-none hover:bg-hover data-[status=active]:bg-raised"
-          >
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-acc text-accInk ring-acc ring-offset-2 ring-offset-side group-focus-visible:ring-2">
-              <HomeIcon size={iconSize} />
-            </span>
-            <span className={`${narrowOnly} text-[15px] font-semibold !text-tx`}>Foreman</span>
-            {/* Over the tile's top right corner, at the row's end when names show. */}
-            <span
-              aria-hidden="true"
-              className="absolute top-1 -right-1 flex max-[760px]:static max-[760px]:ml-auto"
-            >
-              <MarkView mark={mark} />
-            </span>
-          </Link>
-        </Menu.Trigger>
-      </Tip>
-      <Menu.Portal>
-        <Menu.Content
-          ref={content}
-          side="right"
-          align="start"
-          // Flush with the rail's edge.
-          sideOffset={railInset}
-          onEscapeKeyDown={() => {
-            escaped.current = true;
-          }}
-          onCloseAutoFocus={(e) => {
-            if (!escaped.current) return e.preventDefault();
-            escaped.current = false;
-            closing.current = true;
-            setTimeout(() => {
-              closing.current = false;
-            });
-          }}
-          onFocus={(e) => {
-            if (e.target !== e.currentTarget || !placing.current) return;
-            placing.current = false;
-            // Next frame: Radix moves the keyboard's focus to the first item after this.
-            requestAnimationFrame(intoList);
-          }}
-          className="z-50 flex max-h-[80vh] min-w-60 flex-col overflow-auto rounded-lg border border-line2 bg-panel p-1 shadow-overlay"
-        >
-          <ProjectList model={model} open={open} onNewProject={onNewProject} />
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
-
-const entry =
-  "flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-[13.5px] !text-tx2 outline-none hover:bg-hover data-[highlighted]:bg-hover data-[highlighted]:!text-tx";
-
-/** The popover's items: Dashboard, the visible projects, the hidden ones folded in More,
- * and + New project. Menu items: arrow keys, typing a letter. */
-function ProjectList({
-  model,
-  open,
-  onNewProject,
-}: {
-  model: RailModel;
-  open?: string;
-  onNewProject: () => void;
-}) {
-  const [more, setMore] = useState(false);
-  const shown = more || model.hidden.some((p) => p.id === open);
-  const folded = groupMark(model.hidden);
-  return (
-    <>
-      <Menu.Item asChild>
-        <Link to="/" className={entry}>
-          Dashboard
-        </Link>
-      </Menu.Item>
-      {model.projects.map((p) => (
-        <ProjectEntry key={p.id} project={p} open={p.id === open} />
-      ))}
-      {model.hidden.length > 0 && (
-        <Menu.Item asChild onSelect={(e) => e.preventDefault()}>
-          <button
-            type="button"
-            aria-expanded={shown}
-            aria-label={`More${shown ? "" : markLabel(folded)}`}
-            onClick={() => setMore(!shown)}
-            className={`${entry} !text-tx4 data-[highlighted]:!text-tx3`}
-          >
-            <Chevron open={shown} />
-            <span className="flex-1">More ({model.hidden.length})</span>
-            {!shown && <MarkView mark={folded} />}
-          </button>
-        </Menu.Item>
-      )}
-      {shown &&
-        model.hidden.map((p) => <ProjectEntry key={p.id} project={p} open={p.id === open} />)}
-      <Menu.Separator className="my-1 h-px bg-line" />
-      <Menu.Item asChild>
-        <button
-          type="button"
-          onClick={onNewProject}
-          className={`${entry} !text-tx4 data-[highlighted]:!text-tx3`}
-        >
-          + New project
-        </button>
-      </Menu.Item>
-    </>
-  );
-}
-
-/** A project in the popover: opens its Session. The open one has an accent bar and "(open)". */
-function ProjectEntry({ project: p, open }: { project: RailProject; open: boolean }) {
-  const mark = markOf(p);
-  return (
-    <Menu.Item asChild>
+    <Tip text={railTip("Dashboard", mark, where)}>
       <Link
-        to="/projects/$project/session"
-        params={{ project: p.id }}
-        data-project={p.id}
-        aria-label={`${p.name}${open ? " (open)" : ""}${markLabel(mark)}`}
-        className={`${entry} relative`}
+        to="/"
+        aria-label={`Foreman, Dashboard${markLabel(mark, where)}`}
+        activeOptions={{ exact: true }}
+        // The Dashboard shows raised, as an open section does; the ring is the keyboard's.
+        className="group relative mt-2 mb-2 flex h-11 items-center gap-[9px] rounded-md px-1 outline-none hover:bg-hover data-[status=active]:bg-raised"
       >
-        {open && (
-          <span aria-hidden="true" className="absolute inset-y-1 left-0 w-[3px] rounded bg-acc" />
-        )}
-        <span className={`min-w-0 flex-1 truncate ${open ? "font-medium text-tx" : ""}`}>
-          {p.name}
-          {open && <span className="font-normal text-tx4"> (open)</span>}
+        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-acc text-accInk ring-acc ring-offset-2 ring-offset-side group-focus-visible:ring-2">
+          <HomeIcon size={iconSize} />
         </span>
-        <span aria-hidden="true" className="flex">
+        <span className={`${narrowOnly} text-[15px] font-semibold !text-tx`}>Foreman</span>
+        {/* Over the tile's top right corner, at the row's end when names show. */}
+        <span
+          aria-hidden="true"
+          className="absolute top-1 -right-1 flex max-[760px]:static max-[760px]:ml-auto"
+        >
           <MarkView mark={mark} />
         </span>
       </Link>
-    </Menu.Item>
-  );
-}
-
-/** A project's box: its initials in its own hue, the same every time (styles.css scopes an
- * accent, and the box's tokens, to any element with data-accent). */
-function ProjectBox({ project: p }: { project: RailProject }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-accent={projectHue(p.id)}
-      className="grid size-7 shrink-0 place-items-center rounded-md bg-hueBox font-sans text-[11px] font-semibold tracking-tight text-hueBoxTx"
-    >
-      {projectInitials(p.name, p.id)}
-    </span>
+    </Tip>
   );
 }
 

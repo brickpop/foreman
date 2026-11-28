@@ -20,7 +20,7 @@ Screens: [Dashboard](./dashboard.md); a [Project](./project-page.md), with its s
 
 One column, `--side` background, `--line` right border, each icon with one meaning always (the CEO, 2026-11-28: one column only). Every item is a 36px-wide row, centered in the column (`--tx3`, `--hover` on hover, the current place `--raised` `--tx`, an `--acc` outline for keyboard focus), with a [tooltip](#tooltips) and an `aria-label` of its name. Top to bottom (the CEO, 2026-11-28; Dessy's specs):
 
-1. **Home**, fixed at the top: a 28px accent square (`--acc`) with a house (18px, `--accInk`). A click always goes to the **Dashboard**, where it shows raised (`--raised`), as an open section does; a ring shows only for keyboard focus. Its badge sits on its top right, inside the rail. `Ctrl+Alt+P` opens the [project popover](#the-project-popover) beside it.
+1. **Home**, fixed at the top: a 28px accent square (`--acc`) with a house (18px, `--accInk`). A click always goes to the **Dashboard**, where it shows raised (`--raised`), as an open section does; a ring shows only for keyboard focus. Its badge sits on its top right, inside the rail. It is a plain link: the [project switcher](#the-project-switcher) opens by its shortcut only.
 2. **The middle**, the only part that scrolls when the rail overflows (its scrollbar hidden, a 12px fade at each edge with more beyond it; the current section scrolls into view as the page loads and on a project switch):
    - **The open project's sections**, one icon each (18px): **Session** (a terminal window), **Inbox** (a tray), **Board** (columns), **Repos** (a fork), **Wiki** (a book), **Team** (two people), **Project settings** (sliders).
    - A divider (`--line`), then **every other visible project as a box**: 28px, radius 6, 1–2 initials (11px 600) of how it shows, the first letters of its first two words (split on spaces, `-`, `_`, `.`), or of its only word, letters and digits only (none left: its id's first letter). Its hue comes from its id, the same every time (FNV-1a onto six: blue, green, purple, teal, orange, pink; never amber), in its hue, on a soft tint of it (`--hueBox`, `--hueBoxTx`), readable at 4.5:1 or more. Its mark sits over the box's top right corner, clear of the initials. A click opens its **Session**. `projectInitials` and `projectHue` in `ui/src/app/rail.ts`.
@@ -33,7 +33,7 @@ One column, `--side` background, `--line` right border, each icon with one meani
 
 The icons are drawn by hand in `ui/src/components/icons.tsx`, like the others: no icon library.
 
-**Which project is open:** every project page starts with [the project's bar](./project-page.md#the-projects-bar), `<project> · <Section>`; the project popover marks it, and the browser tab says `<project> · Foreman`. The open project has no box in the rail.
+**Which project is open:** every project page starts with [the project's bar](./project-page.md#the-projects-bar), `<project> · <Section>`; the project switcher marks it `Current`, and the browser tab says `<project> · Foreman`. The open project has no box in the rail.
 
 ### Badges
 
@@ -41,9 +41,9 @@ One mark per item: a **needs-you badge** (`--attn`, `--attnInk`, Mono 600 10px, 
 
 | Where | Shows |
 |---|---|
-| Foreman tile | The badge with what needs the CEO in every project but the open one (on the Dashboard: all of them, hidden ones included) |
-| Each project in the popover, and each box | Its badge, else its busy dot, else nothing |
-| Folded **More**, and **Hidden projects** | One mark for the hidden projects: their badge total, else the first busy one's dot |
+| Home | The badge with what needs the CEO in every project but the open one (on the Dashboard: all of them, hidden ones included) |
+| Each project in the switcher, and each box | Its badge, else its busy dot, else nothing |
+| **Hidden projects** | One mark for the hidden projects: their badge total, else the first busy one's dot |
 | Inbox icon | The open project's badge |
 | Session icon | The open project's busy dot |
 
@@ -53,22 +53,23 @@ Every mark sits over its item's top right corner, reaching 4px past it, so a `9+
 
 Every rail item shows its name in a tooltip (the CEO, 2026-11-28; Radix Tooltip): at once when the pointer rests on it or the keyboard focuses it, switching to the next item with no delay, closing as the pointer leaves. It sits 4px past the rail's edge, centered on the item (`--panel`, `--line2` border, the overlay shadow, radius 6, 12px `--tx`, no arrow). It reads the name, then the mark: `Wiki`, `Acme Web · 3 requests need you`, `Session · running`, `Hidden projects (4)`, `Dashboard · 2 requests need you in other projects`. None in the narrow overlay, where the names show. Screen readers hear only the item's name, once: the tooltip is for the eye.
 
-### The project popover
+### The project switcher
 
-Beside the rail, at the tile's top, with no gap (`--panel`, `--line2` border, radius 8):
+A HUD to jump to a project (the CEO, 2026-11-28; Dessy's spec). **`Ctrl+Alt+P`** (**`Cmd+Alt+P`** on a Mac) opens it from anywhere; pressed again, it closes it. `Ctrl+K` is not used: shells use it.
 
-- **Dashboard**, then the projects on this machine not [hidden](../models/project-config.md#the-project-record), **by name** (as people sort words, case and accents aside, numbers by value: `byName`), each with its mark. The open project has a 3px accent bar and `(open)`. A click on a project opens its **Session**.
-- **More (N)**: the hidden projects, folded, with one mark while folded; open while one of them is the open project.
-- A divider, then **`+ New project`**, which opens [Add a project](./add-project.md).
+- **The box**: centered, `min(520px, 100% − 32px)` wide, 18vh from the top (16px under 760px, leaving room for a phone's keyboard), on the dialogs' dim backdrop (a click on it closes); `--panel`, `--line` border, radius 14, the overlay shadow, no title row. It opens and closes with no motion.
+- **The input**, 15px, its placeholder `Go to a project…`, a `--line` border under it. It holds the focus while the switcher is open.
+- **The list**, scrolling past 8 rows: each project on this machine with its box (20px), its name (cut with an ellipsis), then its [mark](#badges), `Hidden` on a hidden project and `Current` on the open one (`--tx3`). With nothing typed: the visible projects by name, as the rail lists them, then the hidden ones; the first that isn't the open project starts selected. Typing filters them, case and accents aside, the best first: a name starting with the text, then a word of the name starting with it, then a name holding it, then an id holding it (ties keep the first order); the part of the name that matched is in bold; the first match starts selected. The Dashboard isn't in it: Home goes there.
+- **Keys**: ↑/↓ move the selection (`--raised`), round the ends; **Enter** opens the selected project's Session (on the open project, it only closes); **Escape** closes. The pointer selects the row it rests on, and a click opens it.
+- Nothing matching: `No project matches “<text>”.`, nothing selected, and Enter does nothing; with no projects at all, `No projects yet.`
+- **Focus**: closed without a pick, the focus goes back where it was (the terminal, say); a pick leaves it to the page it opens.
+- **Screen readers**: a combobox (the input) controlling a listbox, the selected option its active descendant; each option reads its name, then `hidden`, `current` and its mark: `Ledger, hidden, 2 requests need you`.
 
-**Opening and closing:** `Ctrl+Alt+P`, or **↓** on the focused tile, opens it, the focus on the open project (the pointer doesn't open it, because the tooltips and boxes show the projects: the CEO, 2026-11-28). It closes when an item is picked (the focus left on the page), on a click outside, or on Escape (the focus back on the tile, its tooltip not shown). In the list, ↑/↓ move, typing a letter jumps to a project, Enter opens it, Escape closes the popover and puts the focus back on the tile.
+`ui/src/components/ProjectSwitcher.tsx`; the list's order and matching in `ui/src/app/switcher.ts`.
 
-**Shortcuts**, caught by the window before the terminal (as [Line's](./sessions.md) is), by key position so any layout works:
+**`Ctrl+Alt+↓` / `Ctrl+Alt+↑`** (**`Cmd+Alt+↓` / `Cmd+Alt+↑`** on a Mac: the CEO, 2026-11-28), caught by the window before the terminal (as [Line's](./sessions.md) is) by key position, so any layout works, moves to the next or previous visible project by name, round the ends, keeping the section (a repo's or a review's page opens that section's top, the Repos list or the Inbox). Hidden projects are skipped; from one of them, or from no project, it goes to the first visible one. The switcher's shortcut is caught the same way.
 
-- **`Ctrl+Alt+P`** opens the popover from anywhere, the focus on the open project. `Ctrl+K` is not used: shells use it.
-- **`Ctrl+Alt+↓` / `Ctrl+Alt+↑`** moves to the next or previous visible project by name, round the ends, keeping the section (a repo's or a review's page opens that section's top, the Repos list or the Inbox). Hidden projects are skipped; from one of them, or from no project, it goes to the first visible one.
-
-**Narrow screens:** the 260px overlay keeps the rail's order, each item with its name beside its icon or box and its badge or dot at the row's right end. **`Hidden projects (n)`** moves to the end of the scroll area, after a divider, and unfolds its list in place; the footer keeps `New project` and `Foreman settings`. Picking anything else closes the overlay. No popover there.
+**Narrow screens:** the 260px overlay keeps the rail's order, each item with its name beside its icon or box and its badge or dot at the row's right end. **`Hidden projects (n)`** moves to the end of the scroll area, after a divider, and unfolds its list in place; the footer keeps `New project` and `Foreman settings`. Picking anything else closes the overlay.
 
 Data: projects from the [home](../models/home.md), instances from the runtime state ([Deployment](../models/deployment.md)), the badges from open [requests](../models/request.md). All of it updates live from server events ([API](../architecture/api.md)).
 

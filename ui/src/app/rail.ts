@@ -1,11 +1,12 @@
 import type { Instance, Project, Request } from "../api/client";
 import { openRequests } from "./inbox";
 import { projectName } from "./model";
-import { deploymentStatus } from "./sessions";
+import { deploymentStatus, isMac } from "./sessions";
 import type { Accent } from "./theme";
 
-// What the rail and its project popover show (wiki/product/features/app-shell.md#the-rail): each project's needs-you count and busy status, the one mark
-// each place shows, and the keys that switch projects.
+// What the rail and the project switcher show (wiki/product/features/app-shell.md#the-rail):
+// each project's needs-you count and busy status, the one mark each place shows, and the keys
+// that switch projects.
 
 /** The rail's width, in px (the CEO, 2026-11-28): the grid's first column, and what the side
  * panel and the rail's menus are placed by. */
@@ -28,7 +29,7 @@ export type RailProject = {
 export type RailModel = {
   /** The visible projects, in the order given (by name). */
   projects: RailProject[];
-  /** The hidden ones, in the popover's folded More group. */
+  /** The hidden ones: in the rail's footer menu, and last in the project switcher. */
   hidden: RailProject[];
 };
 
@@ -65,7 +66,7 @@ export function markOf(p: RailProject): Mark {
   return undefined;
 }
 
-/** The folded More group's one mark: the total badge if any hidden project needs the
+/** The Hidden projects menu's one mark: the total badge if any hidden project needs the
  * CEO, else the first busy one's dot. */
 export function groupMark(projects: RailProject[]): Mark {
   const count = projects.reduce((n, p) => n + p.inbox, 0);
@@ -74,7 +75,7 @@ export function groupMark(projects: RailProject[]): Mark {
   return first?.busy ? { status: first.busy } : undefined;
 }
 
-/** The Foreman tile's badge: what needs the CEO in every project but the open one
+/** Home's badge: what needs the CEO in every project but the open one
  * (on the Dashboard, none is open: all of them). */
 export function elsewhere(model: RailModel, open?: string): number {
   return [...model.projects, ...model.hidden]
@@ -116,7 +117,7 @@ function needsYou(count: number): string {
 }
 
 /** A mark in words, e.g. "3 requests need you", "running". */
-function markWords(mark: NonNullable<Mark>, where: string): string {
+export function markWords(mark: NonNullable<Mark>, where = ""): string {
   return "status" in mark ? mark.status : `${needsYou(mark.count)}${where}`;
 }
 
@@ -146,15 +147,20 @@ export function cycle(
 type Keys = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
 
 // By key position (e.code), so any layout works, and Alt's special characters on a Mac too.
-const ctrlAlt = (e: Keys) => e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey;
 
-/** Ctrl+Alt+P opens the project popover from anywhere. */
-export function isPopoverShortcut(e: Keys): boolean {
-  return ctrlAlt(e) && e.code === "KeyP";
+/** Foreman's project keys' modifiers: Cmd+Alt on a Mac, Ctrl+Alt elsewhere (the CEO,
+ * 2026-11-28). */
+const projectKeys = (e: Keys, mac: boolean) =>
+  (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey && !e.shiftKey;
+
+/** Cmd+Alt+P on a Mac, Ctrl+Alt+P elsewhere, opens the project switcher from anywhere. */
+export function isSwitcherShortcut(e: Keys, mac = isMac): boolean {
+  return projectKeys(e, mac) && e.code === "KeyP";
 }
 
-/** Ctrl+Alt+↓ / ↑ cycles to the next (1) or previous (-1) project; 0 for any other key. */
-export function cycleStep(e: Keys): 1 | -1 | 0 {
-  if (!ctrlAlt(e)) return 0;
+/** Cmd+Alt+↓ / ↑ on a Mac, Ctrl+Alt+↓ / ↑ elsewhere, cycles to the next (1) or previous (-1)
+ * project; 0 for any other key. */
+export function cycleStep(e: Keys, mac = isMac): 1 | -1 | 0 {
+  if (!projectKeys(e, mac)) return 0;
   return e.code === "ArrowDown" ? 1 : e.code === "ArrowUp" ? -1 : 0;
 }

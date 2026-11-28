@@ -28,7 +28,7 @@ Files Foreman reads or owns, and the runtime state it keeps.
 
 ## Features
 
-- [App shell](./features/app-shell.md): the rail and its project popover, toasts, drawers, dialogs
+- [App shell](./features/app-shell.md): the rail and the project switcher, toasts, drawers, dialogs
 - [Dashboard](./features/dashboard.md)
 - [First run](./features/first-run.md): Foreman starts whatever is missing; the setup checklist on the Dashboard
 - [Project page](./features/project-page.md): one team at most; its sections in the rail

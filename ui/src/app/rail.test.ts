@@ -6,7 +6,7 @@ import {
   cycleStep,
   elsewhere,
   groupMark,
-  isPopoverShortcut,
+  isSwitcherShortcut,
   markLabel,
   markOf,
   projectHue,
@@ -123,7 +123,7 @@ describe("an item's one mark", () => {
   });
 });
 
-describe("the Foreman tile's badge", () => {
+describe("Home's badge", () => {
   const model = { projects: [row("a", 2), row("b", 1)], hidden: [row("c", 4)] };
 
   it("counts every project but the open one, hidden ones included", () => {
@@ -160,19 +160,30 @@ describe("the project keys", () => {
   const none = { code: "KeyP", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
   const ctrlAlt = { ...none, ctrlKey: true, altKey: true };
 
-  it("opens the popover on Ctrl+Alt+P only, by key position", () => {
-    expect(isPopoverShortcut(ctrlAlt)).toBe(true);
-    expect(isPopoverShortcut({ ...ctrlAlt, altKey: false })).toBe(false);
-    expect(isPopoverShortcut({ ...ctrlAlt, shiftKey: true })).toBe(false);
-    expect(isPopoverShortcut({ ...ctrlAlt, metaKey: true })).toBe(false);
-    expect(isPopoverShortcut({ ...ctrlAlt, code: "KeyK" })).toBe(false);
+  it("opens the switcher on Ctrl+Alt+P, Cmd+Alt+P on a Mac, by key position", () => {
+    expect(isSwitcherShortcut(ctrlAlt, false)).toBe(true);
+    expect(isSwitcherShortcut({ ...ctrlAlt, altKey: false }, false)).toBe(false);
+    expect(isSwitcherShortcut({ ...ctrlAlt, shiftKey: true }, false)).toBe(false);
+    expect(isSwitcherShortcut({ ...ctrlAlt, metaKey: true }, false)).toBe(false);
+    expect(isSwitcherShortcut({ ...ctrlAlt, code: "KeyK" }, false)).toBe(false);
+    const cmdAlt = { ...none, metaKey: true, altKey: true };
+    expect(isSwitcherShortcut(cmdAlt, true)).toBe(true);
+    expect(isSwitcherShortcut(ctrlAlt, true)).toBe(false);
+    expect(isSwitcherShortcut(cmdAlt, false)).toBe(false);
   });
 
-  it("cycles on Ctrl+Alt+↓ / ↑ and leaves other keys alone", () => {
-    expect(cycleStep({ ...ctrlAlt, code: "ArrowDown" })).toBe(1);
-    expect(cycleStep({ ...ctrlAlt, code: "ArrowUp" })).toBe(-1);
-    expect(cycleStep({ ...ctrlAlt, code: "ArrowLeft" })).toBe(0);
-    expect(cycleStep({ ...none, ctrlKey: true, code: "ArrowDown" })).toBe(0);
+  it("cycles on Ctrl+Alt+↓ / ↑, Cmd+Alt on a Mac, and leaves other keys alone", () => {
+    expect(cycleStep({ ...ctrlAlt, code: "ArrowDown" }, false)).toBe(1);
+    expect(cycleStep({ ...ctrlAlt, code: "ArrowUp" }, false)).toBe(-1);
+    expect(cycleStep({ ...ctrlAlt, code: "ArrowLeft" }, false)).toBe(0);
+    expect(cycleStep({ ...none, ctrlKey: true, code: "ArrowDown" }, false)).toBe(0);
+    expect(cycleStep({ ...ctrlAlt, shiftKey: true, code: "ArrowDown" }, false)).toBe(0);
+    const cmdAlt = { ...none, metaKey: true, altKey: true };
+    expect(cycleStep({ ...cmdAlt, code: "ArrowDown" }, true)).toBe(1);
+    expect(cycleStep({ ...cmdAlt, code: "ArrowUp" }, true)).toBe(-1);
+    // On a Mac, Ctrl+Alt is the terminal's; elsewhere, Cmd (the Windows key) isn't Foreman's.
+    expect(cycleStep({ ...ctrlAlt, code: "ArrowDown" }, true)).toBe(0);
+    expect(cycleStep({ ...cmdAlt, code: "ArrowDown" }, false)).toBe(0);
   });
 });
 

@@ -124,7 +124,7 @@ function Heading({
   children: ReactNode;
 }) {
   const look =
-    "flex items-center gap-1.5 px-2 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-tx4";
+    "flex items-center gap-1.5 px-2 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-accTx";
   const inside = (
     <>
       {children} <span className="text-tx3">{count}</span>
@@ -137,7 +137,7 @@ function Heading({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className={`${look} w-full rounded-md text-left hover:text-tx3`}
+        className={`${look} w-full rounded-md text-left hover:brightness-125`}
       >
         <Chevron open={open ?? false} />
         {inside}

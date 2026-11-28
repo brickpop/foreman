@@ -198,12 +198,8 @@ export function FilesPane() {
             current={fileId(repo, f.path) === reading}
             title={f.from ? `${f.from} → ${f.path}` : f.path}
             onClick={() => open(repo, f.path)}
-            // At the row's end: the icons form one column, as GitHub's do.
-            after={
-              <span className="ml-auto flex pl-2">
-                <FileChangeIcon change={f.change} />
-              </span>
-            }
+            // How it changed, in the file icon's place (the CEO, 2026-11-28).
+            icon={<FileChangeIcon change={f.change} />}
           >
             {n.name}
           </TreeRow>

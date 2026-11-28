@@ -169,13 +169,13 @@ export function FolderIcon({ open, size = "size-3.5" }: { open: boolean; size?: 
 }
 
 /** A page with a folded corner: a file tree's file row. */
+const filePath =
+  "M4 1.5h5.5L12.5 4.5V14a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5zM9.5 1.5v3h3";
+
 export function FileIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5 shrink-0">
-      <path
-        d="M4 1.5h5.5L12.5 4.5V14a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5zM9.5 1.5v3h3"
-        {...line}
-      />
+      <path d={filePath} {...line} />
     </svg>
   );
 }
@@ -329,17 +329,17 @@ export function MenuIcon({ size = "size-[18px]" }: { size?: string }) {
   );
 }
 
-/** How a file changed, as GitHub shows it (the CEO, 2026-11-28): a box with a plus (added,
- * --ok), a minus (deleted, --err), or for a changed file an arrow (renamed) or a dot (edited),
- * both --tx3. */
+/** How a file changed, as a file icon in its color, at the left of its row (the CEO,
+ * 2026-11-28): a plus (added, --ok), a minus (deleted, --err), a dot (edited, --attn, GitHub's
+ * "modified") or an arrow (renamed, --tx3). */
 export function FileChangeIcon({ change }: { change: FileDiff["change"] }) {
   const { mark, color, label } = fileChanges[change];
   return (
     <svg viewBox="0 0 16 16" role="img" aria-label={label} className={`size-3.5 shrink-0 ${color}`}>
       <title>{label}</title>
-      <rect x="2" y="2" width="12" height="12" rx="2.5" {...line} />
+      <path d={filePath} {...line} />
       {mark === "dot" ? (
-        <circle cx="8" cy="8" r="2" fill="currentColor" />
+        <circle cx="8" cy="9.5" r="1.6" fill="currentColor" />
       ) : (
         <path d={mark} {...line} />
       )}
@@ -348,8 +348,12 @@ export function FileChangeIcon({ change }: { change: FileDiff["change"] }) {
 }
 
 const fileChanges = {
-  new: { mark: "M8 5v6M5 8h6", color: "text-ok", label: "Added" },
-  deleted: { mark: "M5 8h6", color: "text-err", label: "Deleted" },
-  renamed: { mark: "M5 8h6M8.5 5.5L11 8l-2.5 2.5", color: "text-tx3", label: "Renamed" },
-  "": { mark: "dot", color: "text-tx3", label: "Edited" },
+  new: { mark: "M8 7.25v4.5M5.75 9.5h4.5", color: "text-ok", label: "Added" },
+  deleted: { mark: "M5.75 9.5h4.5", color: "text-err", label: "Deleted" },
+  renamed: {
+    mark: "M5.5 9.5h5M8.75 7.75 10.5 9.5l-1.75 1.75",
+    color: "text-tx3",
+    label: "Renamed",
+  },
+  "": { mark: "dot", color: "text-attn", label: "Edited" },
 } as const;

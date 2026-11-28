@@ -63,7 +63,7 @@ export function useSidePanel(section: Section | undefined): SidePanel {
   return { shown, pinned: fixed, setOpen };
 }
 
-/** Whether the panel shows whatever was stored, and can't be closed: on Wiki, Repos and the
+/** Whether the panel always shows and can't be closed: on Wiki, Repos and the
  * Inbox, whose rail icons only go to their section (the CEO, 2026-11-28). Not over the page
  * (under 760px), where it would hide the page and the menu button for good. */
 export function pinned(section: Section | undefined, narrow: boolean): boolean {

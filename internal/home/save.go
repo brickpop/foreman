@@ -14,6 +14,10 @@ import (
 // reload, then save again.
 var ErrConflict = errors.New("home: changed since it was read")
 
+// ErrNotCommitted means a file was written but Foreman's HQ couldn't commit
+// it: the change stands.
+var ErrNotCommitted = errors.New("not committed to Foreman's HQ")
+
 // InvalidError lists why a save was refused; nothing was written.
 type InvalidError struct{ Problems []string }
 
@@ -111,7 +115,7 @@ func (h *Home) write(ctx context.Context, path, version string, data []byte, mes
 		return err
 	}
 	if err := h.git.Commit(ctx, h.HQ(), message, rel); err != nil {
-		return fmt.Errorf("saved, but not committed to Foreman's HQ: %w", err)
+		return fmt.Errorf("saved, but %w: %w", ErrNotCommitted, err)
 	}
 	return nil
 }

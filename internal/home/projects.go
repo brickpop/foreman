@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -780,8 +781,16 @@ func (h *Home) RenameRepo(ctx context.Context, project, repo, name string) (Proj
 		return Project{}, err
 	}
 	renamed, err := h.changeRecord(ctx, project, fmt.Sprintf("Projects: rename %s's %s to %s", project, repo, id), rename)
+	if errors.Is(err, ErrNotCommitted) {
+		return Project{}, err // written: the rename stands
+	}
 	if err != nil {
-		_ = h.moveRepo(ctx, p, path, id, repo, "then rename again.")
+		if back := h.moveRepo(ctx, p, path, id, repo, "then rename again."); back != nil {
+			// All of it stays at id, its row too, or, if a worktree can't
+			// move at all, the error says where each one is. The next load
+			// follows the record back to repo (follow).
+			return Project{}, fmt.Errorf("%w. Moving it back to %s failed too: %v", err, repo, back)
+		}
 		return Project{}, err
 	}
 	return renamed, nil
@@ -790,27 +799,47 @@ func (h *Home) RenameRepo(ctx context.Context, project, repo, name string) (Proj
 // moveRepo moves this machine's part of p's repo at path from id from to id
 // to: each agent's worktree of it, then its row in the database, with the
 // open merge requests on it. A worktree in the way refuses it, saying what
-// to do then. On a failure, what moved goes back. It never
-// touches projects.toml: a rename here writes it (RenameRepo), and a rename
-// made on another machine brought it (follow). Called with h.mu held.
+// to do then. On a failure, what moved goes back; a worktree that can't is
+// named in the error, with where it is. It never touches projects.toml: a
+// rename here writes it (RenameRepo), and a rename made on another machine
+// brought it (follow). Called with h.mu held.
 func (h *Home) moveRepo(ctx context.Context, p Project, path, from, to, then string) error {
-	type move struct{ from, to string }
-	var moved []move
-	// A change of case only is two moves, as on a Mac's filesystem the
-	// new name is the old folder.
-	mv := func(from, to string) error {
-		if !strings.EqualFold(from, to) {
-			return h.git.MoveWorktree(ctx, path, from, to)
+	// worktree is an agent's worktree on the move: where it was, and where it
+	// is after each move that succeeded.
+	type worktree struct{ was, at string }
+	walk := func(w *worktree, to string) error {
+		step := func(to string) error {
+			if err := h.git.MoveWorktree(ctx, path, w.at, to); err != nil {
+				return err
+			}
+			w.at = to
+			return nil
 		}
-		if err := h.git.MoveWorktree(ctx, path, from, to+".renaming"); err != nil {
-			return err
+		switch {
+		case w.at == to:
+			return nil
+		case strings.EqualFold(w.at, to):
+			// A change of case only is two moves, as on a Mac's filesystem
+			// the new name is the old folder.
+			if err := step(to + ".renaming"); err != nil {
+				return err
+			}
 		}
-		return h.git.MoveWorktree(ctx, path, to+".renaming", to)
+		return step(to)
 	}
-	undo := func() {
-		for _, m := range slices.Backward(moved) {
-			_ = mv(m.to, m.from)
+	var moved []*worktree
+	undo := func(cause error) error {
+		var stuck []string
+		for _, w := range slices.Backward(moved) {
+			if err := walk(w, w.was); err != nil {
+				stuck = append(stuck, fmt.Sprintf("%s is at %s (%v)", w.was, w.at, err))
+			}
 		}
+		if len(stuck) == 0 {
+			return cause
+		}
+		slog.Error("moving worktrees back", "project", p.ID, "from", to, "to", from, "stuck", stuck)
+		return fmt.Errorf("%w. Moving worktrees back failed: %s", cause, strings.Join(stuck, "; "))
 	}
 	agents, _ := os.ReadDir(p.worktrees)
 	for _, a := range agents {
@@ -819,18 +848,16 @@ func (h *Home) moveRepo(ctx context.Context, p Project, path, from, to, then str
 			continue
 		}
 		if exists(dst) && !strings.EqualFold(src, dst) {
-			undo()
-			return refuse(ErrExists, "%s is in the way: move it, %s", dst, then)
+			return undo(refuse(ErrExists, "%s is in the way: move it, %s", dst, then))
 		}
-		if err := mv(src, dst); err != nil {
-			undo()
-			return err
+		w := &worktree{was: src, at: src}
+		moved = append(moved, w)
+		if err := walk(w, dst); err != nil {
+			return undo(err)
 		}
-		moved = append(moved, move{src, dst})
 	}
 	if err := h.machine.RenameRepo(ctx, p.ID, from, to); err != nil {
-		undo()
-		return h.recordError(err)
+		return undo(h.recordError(err))
 	}
 	return nil
 }

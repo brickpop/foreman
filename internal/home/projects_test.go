@@ -1158,3 +1158,114 @@ func TestRepoNames(t *testing.T) {
 		t.Errorf("mara's worktrees: %v", names)
 	}
 }
+
+// brokenMoves fails each worktree move that fail picks.
+type brokenMoves struct {
+	Git
+	fail func(from, to string) bool
+}
+
+func (g brokenMoves) MoveWorktree(ctx context.Context, repo, from, to string) error {
+	if g.fail(from, to) {
+		return errors.New("disk full")
+	}
+	return g.Git.MoveWorktree(ctx, repo, from, to)
+}
+
+// A case-only rename whose second move fails puts every worktree back, the
+// half-moved one included; one that can't go back is named, with where it is.
+func TestRenameRepoCaseOnlyRollsBack(t *testing.T) {
+	h := loaded(t, nil)
+	if _, _, err := h.NewProject(ctx, "books", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	api := codeRepo(t, "dev/api")
+	if _, err := h.AddRepo(ctx, "books", "api", api, ""); err != nil {
+		t.Fatal(err)
+	}
+	olderRepo(t, h, "books", "api", "Ledger")
+	mara, tove := h.Sandbox("books", "mara"), h.Sandbox("books", "tove")
+	sandboxWorktree(t, h, "books", "mara", "Ledger", api)
+	sandboxWorktree(t, h, "books", "tove", "Ledger", api)
+	real := h.git
+	toveSecond := filepath.Join(tove, "ledger.renaming") // mara moved fully, tove half
+	toveSecondLeg := func(from, to string) bool { return from == toveSecond && to == filepath.Join(tove, "ledger") }
+	h.git = brokenMoves{real, toveSecondLeg}
+	if _, err := h.RenameRepo(ctx, "books", "Ledger", "Ledger"); err == nil || strings.Contains(err.Error(), "back failed") {
+		t.Errorf("second move: %v", err)
+	}
+	if m, tv := entries(t, mara), entries(t, tove); !slices.Equal(m, []string{"Ledger"}) || !slices.Equal(tv, []string{"Ledger"}) {
+		t.Errorf("not put back: mara %v, tove %v", m, tv)
+	}
+	if p, _ := h.Project("books"); repoOf(p, "Ledger").Path != api {
+		t.Errorf("the row moved: %+v", p.Repos)
+	}
+
+	// mara's worktree can't go back: the error says where it is.
+	h.git = brokenMoves{real, func(from, to string) bool { return toveSecondLeg(from, to) || from == filepath.Join(mara, "ledger") }}
+	_, err := h.RenameRepo(ctx, "books", "Ledger", "Ledger")
+	want := filepath.Join(mara, "Ledger") + " is at " + filepath.Join(mara, "ledger")
+	if err == nil || !strings.Contains(err.Error(), "Moving worktrees back failed: "+want) {
+		t.Errorf("stuck: %v, want it to say %q", err, want)
+	}
+	if m, tv := entries(t, mara), entries(t, tove); !slices.Equal(m, []string{"ledger"}) || !slices.Equal(tv, []string{"Ledger"}) {
+		t.Errorf("mara %v, tove %v", m, tv)
+	}
+}
+
+// When projects.toml can't be written, the worktrees and the row go back. If
+// they can't, all of it stays at the new id, said in the error, and the next
+// load follows the record back, as for a rename made on another machine.
+// Written but not committed, the rename stands.
+func TestRenameRepoRecordFailureRollsBack(t *testing.T) {
+	h := loaded(t, nil)
+	if _, _, err := h.NewProject(ctx, "ledger", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	api := codeRepo(t, "dev/api")
+	if _, err := h.AddRepo(ctx, "ledger", "api", api, ""); err != nil {
+		t.Fatal(err)
+	}
+	old := sandboxWorktree(t, h, "ledger", "mara", "api", api)
+	moved := filepath.Join(h.Sandbox("ledger", "mara"), "core")
+	// projects.toml changed since it was read: the write refuses, before
+	// writing anything.
+	stale := func() { h.snap.records.Version = "stale" }
+	stale()
+	if _, err := h.RenameRepo(ctx, "ledger", "api", "core"); !errors.Is(err, ErrConflict) {
+		t.Errorf("record failure: %v", err)
+	}
+	if p, _ := h.Project("ledger"); !exists(old) || exists(moved) || repoOf(p, "api").Path != api {
+		t.Errorf("not put back: %v %v %+v", exists(old), exists(moved), p.Repos)
+	}
+
+	// Nothing moves back to api.
+	real := h.git
+	h.git = brokenMoves{real, func(from, _ string) bool { return from == moved }}
+	stale()
+	_, err := h.RenameRepo(ctx, "ledger", "api", "core")
+	if err == nil || !strings.Contains(err.Error(), "Moving it back to api failed too: disk full") {
+		t.Errorf("both failed: %v", err)
+	}
+	if exists(old) || !exists(moved) {
+		t.Errorf("the worktree should stay at core: %v %v", exists(old), exists(moved))
+	}
+	// Following it back fails too: the repo's problem says why, and it stays.
+	h.reload()
+	if p, _ := h.Project("ledger"); !strings.Contains(repoOf(p, "api").Problem, "disk full") || !exists(moved) {
+		t.Errorf("follow failing: %+v", p.Repos)
+	}
+	// Then it follows.
+	h.git = real
+	h.reload()
+	if p, _ := h.Project("ledger"); repoOf(p, "api").Path != api || repoOf(p, "api").Problem != "" || !exists(old) || exists(moved) {
+		t.Errorf("not followed back: %+v %v %v", p.Repos, exists(old), exists(moved))
+	}
+
+	// Written, not committed: renamed all the same, and said.
+	h.git = failingGit{real, "Projects: rename ledger's api to core"}
+	_, err = h.RenameRepo(ctx, "ledger", "api", "core")
+	if p, _ := h.Project("ledger"); !errors.Is(err, ErrNotCommitted) || repoOf(p, "core").Path != api || exists(old) || !exists(moved) {
+		t.Errorf("not committed: %v %+v", err, p.Repos)
+	}
+}

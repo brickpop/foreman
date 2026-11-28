@@ -191,7 +191,7 @@ export function WarningIcon() {
 }
 
 /** A branch forking off: a git repo (the folder browser's repo rows). */
-export function RepoIcon({ size = "size-3.5" }: { size?: string }) {
+export function RepoIcon({ size = "size-4" }: { size?: string }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" className={`${size} shrink-0`}>
       <circle cx="5" cy="3.5" r="1.5" {...line} />

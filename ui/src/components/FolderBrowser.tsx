@@ -92,7 +92,7 @@ export function FolderBrowser({ browser }: { browser: ReturnType<typeof useFolde
               className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-left text-[13.5px] text-tx2 last:border-b-0 hover:bg-hover hover:text-tx"
             >
               <span className={e.repo ? "text-ok" : "text-tx4"}>
-                {e.repo ? <RepoIcon size="size-4" /> : <FolderIcon open={false} size="size-4" />}
+                {e.repo ? <RepoIcon /> : <FolderIcon open={false} />}
               </span>
               <span className="min-w-0 flex-1 truncate">{e.name}</span>
             </button>

@@ -65,7 +65,7 @@ export function Repos() {
       <header className="flex flex-wrap items-center justify-end gap-2">
         {project.repos.length > 0 && <BranchCleanup project={project.id} />}
         <Button variant="outline" onClick={() => setAdding(true)}>
-          <RepoIcon size="size-4" />
+          <RepoIcon />
           Add a repo
         </Button>
       </header>

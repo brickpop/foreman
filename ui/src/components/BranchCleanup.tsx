@@ -9,6 +9,7 @@ import {
   cleanupGroups,
   cleanupPick,
   cleanupSections,
+  heldIn,
   pickedBranches,
 } from "../app/repos";
 import { Chevron } from "./icons";
@@ -197,7 +198,7 @@ function Section({
  * inactive agent's branch names whose worktrees go idle. */
 function Row({
   project,
-  row: { branch: b, picks },
+  row,
   on = false,
   onTick,
 }: {
@@ -207,7 +208,8 @@ function Row({
   onTick?: (on: boolean) => void;
 }) {
   const repoName = useRepoName(project);
-  const by = b.supersededBy ?? [];
+  const { branch: b, picks } = row;
+  const held = heldIn(row, repoName.name);
   const repos = picks.map((p) => repoName.name(p.repo));
   // A label only around a checkbox: a staying row has none.
   const Line = onTick ? "label" : "div";
@@ -242,10 +244,9 @@ function Row({
           {b.stray ? `in ${b.stray}` : b.stays}
         </span>
       ) : (
-        by.length > 0 && (
-          <span className="min-w-0 shrink truncate text-[12px] text-tx3" title={by.join(", ")}>
-            in {by[0]}
-            {by.length > 1 && ` +${by.length - 1}`}
+        held && (
+          <span className="min-w-0 shrink truncate text-[12px] text-tx3" title={held.title}>
+            {held.text}
           </span>
         )
       )}

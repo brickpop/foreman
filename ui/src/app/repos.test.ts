@@ -8,11 +8,13 @@ import {
   cleanupDone,
   cleanupGroups,
   cleanupPick,
+  cleanupRows,
   cleanupSections,
   crumbs,
   folderOf,
   folderPage,
   graph,
+  heldIn,
   matching,
   pickedBranches,
   readmeOf,
@@ -392,6 +394,47 @@ describe("cleanupGroups", () => {
         { repo: "api", branch: "wt/p/x/main" },
       ]);
     }
+  });
+  it("explains a free row by its least integrated repo and names each repo's holders, whatever their order", () => {
+    // ana's wt/p/ana/mix: merged in api, superseded in web (held by wt/p/ana/next).
+    const merged = free("wt/p/ana/mix", "merged", "api");
+    const superseded = {
+      ...free("wt/p/ana/mix", "superseded", "web"),
+      supersededBy: ["wt/p/ana/next", "wt/p/ana/more"],
+    };
+    for (const order of [
+      [merged, superseded],
+      [superseded, merged],
+    ]) {
+      const { groups } = cleanupGroups(order);
+      // One row, one checkbox, in Superseded: off at first.
+      expect(groups.map((g) => [g.key, g.on, keys(g.rows)])).toEqual([
+        ["free-superseded", false, ["free:ana:wt/p/ana/mix"]],
+      ]);
+      const row = groups[0].rows[0];
+      expect(row.picks.map((p) => p.repo)).toEqual(["api", "web"]);
+      expect(heldIn(row, readable)).toEqual({
+        text: "in wt/p/ana/next (Web) +1",
+        title: "Api: merged; Web: in wt/p/ana/next, wt/p/ana/more",
+      });
+    }
+  });
+  it("takes a state it doesn't know as the farthest from integrated, whatever the order", () => {
+    const merged = free("wt/p/ana/odd", "merged", "api");
+    const odd = free("wt/p/ana/odd", "diverged", "web");
+    for (const order of [
+      [merged, odd],
+      [odd, merged],
+    ]) {
+      expect(cleanupRows(order)[0].branch.state).toBe("diverged");
+    }
+  });
+  it("names a one-repo row's holders without its repo, and none when nothing is superseded", () => {
+    const one = cleanupRows([
+      { ...b("feature/base", false, "superseded"), supersededBy: ["wt/p/x/a", "wt/p/x/b"] },
+    ])[0];
+    expect(heldIn(one, readable)).toEqual({ text: "in wt/p/x/a +1", title: "wt/p/x/a, wt/p/x/b" });
+    expect(heldIn(cleanupRows([b("feature/done", false, "merged")])[0], readable)).toBeUndefined();
   });
   it("follows the sections' order, folding the ones that may lose work", () => {
     const order = cleanupSections.map((s) => s.key);

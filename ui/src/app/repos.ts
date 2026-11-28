@@ -205,15 +205,24 @@ export function graph(commits: { hash: string; parents: string[] }[]): GraphRow[
 export type CleanupRow = {
   /** What a pick holds. */
   key: string;
-  /** The branch as its first repo has it: its name, state and why it stays. */
+  /** The branch as its least integrated repo has it (superseded over merged): its name,
+   * state and why it stays. What the row is grouped and explained by. */
   branch: CleanupBranch;
-  /** Every repo it stands for, each sent on Delete. */
+  /** Every repo it stands for, by repo, each sent on Delete. */
   picks: CleanupBranch[];
+};
+
+/** How far a state is from being in its target: the row takes its farthest repo's. A state
+ * not known here counts as the farthest. */
+const integration = ["merged", "superseded", "unmerged"];
+const distance = (state: string) => {
+  const at = integration.indexOf(state);
+  return at < 0 ? integration.length : at;
 };
 
 /** The branch cleanup's rows, in the order the branches came: one per branch
  * and repo, except a free one's siblings (the same free agent and branch),
- * which are one row. */
+ * which are one row. Whatever order the repos came in, a row reads the same. */
 export function cleanupRows(branches: CleanupBranch[]): CleanupRow[] {
   const rows = new Map<string, CleanupRow>();
   for (const b of branches) {
@@ -223,7 +232,33 @@ export function cleanupRows(branches: CleanupBranch[]): CleanupRow[] {
     if (row) row.picks.push(b);
     else rows.set(key, { key, branch: b, picks: [b] });
   }
-  return [...rows.values()];
+  return [...rows.values()].map((row) => {
+    const picks = [...row.picks].sort((a, b) => a.repo.localeCompare(b.repo));
+    const branch = picks.reduce((far, p) => (distance(p.state) > distance(far.state) ? p : far));
+    return { ...row, branch, picks };
+  });
+}
+
+/** Where a row's superseded work is held: its first holder and how many more, and for its
+ * tooltip each repo's (with several repos, each named, its state when not superseded). None
+ * when no repo of it is superseded. */
+export function heldIn(
+  row: CleanupRow,
+  name: (repo: string) => string,
+): { text: string; title: string } | undefined {
+  const by = (p: CleanupBranch) => p.supersededBy ?? [];
+  const held = row.picks.filter((p) => by(p).length > 0);
+  if (held.length === 0) return undefined;
+  const all = [...new Set(held.flatMap(by))];
+  const many = row.picks.length > 1;
+  return {
+    text: `in ${all[0]}${many ? ` (${name(held[0].repo)})` : ""}${all.length > 1 ? ` +${all.length - 1}` : ""}`,
+    title: many
+      ? row.picks
+          .map((p) => `${name(p.repo)}: ${by(p).length > 0 ? `in ${by(p).join(", ")}` : p.state}`)
+          .join("; ")
+      : all.join(", "),
+  };
 }
 
 /** What Delete sends for the rows picked: every repo of each. */

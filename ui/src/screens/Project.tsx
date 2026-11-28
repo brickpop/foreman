@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { projectName, repoName, repoTitle } from "../app/model";
 import { projectHome, type Section, sectionOf, sections, windowTitle } from "../app/project";
 import { useInstances, useProjects, useReview } from "../app/queries";
+import { reviewShortId } from "../app/reviews";
 import { hasPanel } from "../app/sidePanel";
 import { Loading } from "../components/ui";
 import { ReviewTreeProvider } from "./project/ReviewTree";
@@ -86,7 +87,7 @@ export function ProjectBar({ section }: { section: Section }) {
               >
                 {label}
               </Link>{" "}
-              · <ReviewTitle review={review} />
+              · <ReviewCrumb review={review} />
             </>
           ) : (
             label
@@ -98,11 +99,10 @@ export function ProjectBar({ section }: { section: Section }) {
   );
 }
 
-/** A review's title (its branch while it has none), in the bar. */
-function ReviewTitle({ review }: { review: string }) {
+/** The review's short id, its title in the tooltip (the page shows it under the bar). */
+function ReviewCrumb({ review }: { review: string }) {
   const v = useReview(review).data;
-  const title = v ? v.title || v.branch : "";
-  return <span title={title}>{title}</span>;
+  return <span title={v ? v.title || v.branch : undefined}>{reviewShortId(review)}</span>;
 }
 
 /** /projects/<id>: its Session while a team is on it, else its Wiki. */

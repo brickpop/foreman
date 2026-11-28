@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { railWidth } from "./rail";
 import {
   hasPanel,
   panelWidth,
@@ -75,12 +76,12 @@ describe("the side panel's width", () => {
 describe("the side panel's widest", () => {
   it("leaves the page 480px at least, beside the rail", () => {
     expect(widestPanel(1600)).toBe(560);
-    expect(widestPanel(1000)).toBe(454); // 1000 - 66 - 480
+    expect(widestPanel(1000)).toBe(1000 - railWidth - 480);
     expect(widestPanel(700)).toBe(panelWidths.min);
   });
 
   it("holds a wider width to it", () => {
-    expect(panelWidth(500, widestPanel(1000))).toBe(454);
+    expect(panelWidth(500, widestPanel(1000))).toBe(1000 - railWidth - 480);
     expect(panelWidth(null, 200)).toBe(200);
   });
 });

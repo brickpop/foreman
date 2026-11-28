@@ -341,3 +341,8 @@ export function submoduleBlocks(
     });
   });
 }
+
+/** A review's short id, as the project's bar shows it (the CEO, 2026-11-28): rev-150 → REV150. */
+export function reviewShortId(id: string): string {
+  return id.replaceAll("-", "").toUpperCase();
+}

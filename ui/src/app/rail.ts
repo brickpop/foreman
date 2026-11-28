@@ -10,7 +10,7 @@ import type { Accent } from "./theme";
 
 /** The rail's width, in px (the CEO, 2026-11-28): the grid's first column, and what the side
  * panel and the rail's menus are placed by. */
-export const railWidth = 66;
+export const railWidth = 56;
 
 /** The width of each rail item, centered in the rail. */
 export const railItemWidth = 40;

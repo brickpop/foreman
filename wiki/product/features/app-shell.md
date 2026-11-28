@@ -10,7 +10,7 @@ The frame every screen lives in: a fixed left rail, a main area, and the overlay
 
 ## Layout
 
-A two-column grid: the rail **66px** (the CEO, 2026-11-28), main area `minmax(0, 1fr)`, full viewport height. The main area scrolls as a whole, except on a project's [Session](./sessions.md), which fills the height and scrolls inside its terminal. Every screen has the same slim sides, 24px ([Project page → Layout](./project-page.md#layout)).
+A two-column grid: the rail **56px** (the CEO, 2026-11-28; Dessy's width), main area `minmax(0, 1fr)`, full viewport height. The main area scrolls as a whole, except on a project's [Session](./sessions.md), which fills the height and scrolls inside its terminal. Every screen has the same slim sides, 24px ([Project page → Layout](./project-page.md#layout)).
 
 **One breakpoint** (basic responsiveness): under 760px the rail hides behind a menu button (three lines) at the top left and opens as a 260px overlay. On a project's page the button sits at the left of its bar, which leaves it room; elsewhere the content starts below it; everything else keeps its layout and scrolls horizontally where it needs the width (e.g. the 880px [board](./board.md)). Touch is not a goal (the CEO, 2026-11-28).
 
@@ -18,10 +18,11 @@ Screens: [Dashboard](./dashboard.md); a [Project](./project-page.md), with its s
 
 ## The rail
 
-One column, `--side` background, `--line` right border, each icon with one meaning always (the CEO, 2026-11-28: one column only). Every item is a 40px square, centered in the column (13px each side), its icon or box centered in it, so its hover background sits evenly around it (the CEO, 2026-11-28; sizes Dessy's, in px; in the narrow overlay, where names show, a 40px-high row from the left, icons and boxes in one column) (`--tx3`, `--hover` on hover, the current place `--raised` `--tx`, an `--acc` outline for keyboard focus), with a [tooltip](#tooltips) and an `aria-label` of its name. Top to bottom (the CEO, 2026-11-28; Dessy's specs):
+One column, `--side` background, `--line` right border, each icon with one meaning always (the CEO, 2026-11-28: one column only). Every item is a 40px square, centered in the column (8px each side), its icon or box centered in it, so its hover background sits evenly around it (the CEO, 2026-11-28; sizes Dessy's, in px; in the narrow overlay, where names show, a 40px-high row from the left, icons and boxes in one column) (`--tx3`, `--hover` on hover, the current place `--raised` `--tx`, an `--acc` outline for keyboard focus), with a [tooltip](#tooltips) and an `aria-label` of its name. Top to bottom (the CEO, 2026-11-28; Dessy's specs):
 
 1. **Home**, fixed at the top: a 30px accent square (`--acc`) with a house (18px, `--accInk`: 60% of the square, as a box's initials are). A click always goes to the **Dashboard**, where it shows raised (`--raised`), as an open section does; a ring shows only for keyboard focus. Its badge sits on its top right, inside the rail. It is a plain link: the [project switcher](#the-project-switcher) opens by its shortcut only.
 2. **The middle**, the only part that scrolls when the rail overflows (its scrollbar hidden, a 12px fade at each edge with more beyond it; the current section scrolls into view as the page loads and on a project switch):
+   - **The open project's box** (the CEO, 2026-11-28), right under Home: its box as below, opening its Session, with no mark (its Inbox and Session icons, under it, show them), never raised, and no divider under it (Dessy: the box heads its sections). Opening another project puts that one here, and this one goes back among the other boxes.
    - **The open project's sections**, one icon each (20px): **Session** (a terminal window), **Inbox** (a tray), **Board** (columns), **Repos** (a fork), **Wiki** (a book), **Team** (two people), **Project settings** (sliders).
    - A divider (`--line`), then **every other visible project as a box**: 30px, radius 6, 1–2 initials (12px 600) of how it shows, the first letters of its first two words (split on spaces, `-`, `_`, `.`), or of its only word, letters and digits only (none left: its id's first letter). Its hue comes from its id, the same every time (FNV-1a onto six: blue, green, purple, teal, orange, pink; never amber), in its hue, on a soft tint of it (`--hueBox`, `--hueBoxTx`), readable at 4.5:1 or more. Its mark sits over the box's top right corner, clear of the initials. A click opens its **Session**. `projectInitials` and `projectHue` in `ui/src/app/rail.ts`.
    - Right after the last box, scrolling with them (the CEO, 2026-11-28), **Hidden projects** (a chevron pointing down), only while some project is [hidden](../models/project-config.md#the-project-record): a menu right of the rail, level with the button, a row per hidden project with its box, name and mark; Escape closes it, back to the button.
@@ -33,7 +34,7 @@ One column, `--side` background, `--line` right border, each icon with one meani
 
 The icons are drawn by hand in `ui/src/components/icons.tsx`, like the others: no icon library.
 
-**Which project is open:** every project page starts with [the project's bar](./project-page.md#the-projects-bar), `<project> · <Section>`; the project switcher marks it `Current`, and the browser tab says `<project> · Foreman`. The open project has no box in the rail.
+**Which project is open:** every project page starts with [the project's bar](./project-page.md#the-projects-bar), `<project> · <Section>`; the project switcher marks it `Current`, and the browser tab says `<project> · Foreman`. Its box heads the rail's middle, above its sections.
 
 ### Badges
 

@@ -21,6 +21,7 @@ import {
   placeComments,
   readingFile,
   reviewGroups,
+  reviewShortId,
   reviewTeam,
   statusLabel,
   submoduleBlocks,
@@ -454,5 +455,12 @@ describe("submoduleBlocks", () => {
       ],
       ["API · Couldn't read the submodules: bad\\u202E line"],
     ]);
+  });
+});
+
+describe("reviewShortId", () => {
+  it("is the review's id in capitals, without its dash", () => {
+    expect(reviewShortId("rev-150")).toBe("REV150");
+    expect(reviewShortId("rev-3")).toBe("REV3");
   });
 });

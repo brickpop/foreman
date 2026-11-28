@@ -97,6 +97,8 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
       <Scroller open={current?.id}>
         {current && (
           <nav aria-label="Sections" className="flex flex-col gap-1">
+            {/* The open project's box first, under Home (the CEO, 2026-11-28). */}
+            <ProjectItem project={current} open />
             <Sections project={current} />
           </nav>
         )}
@@ -315,16 +317,18 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
   );
 }
 
-/** A project in the rail, as its box: opens its Session. */
-function ProjectItem({ project: p }: { project: RailProject }) {
-  const mark = markOf(p);
+/** A project in the rail, as its box: opens its Session. The open one sits under Home. */
+function ProjectItem({ project: p, open = false }: { project: RailProject; open?: boolean }) {
+  // The open project's marks show on its Inbox and Session icons, right under it.
+  const mark = open ? undefined : markOf(p);
   return (
     <Tip text={railTip(p.name, mark)}>
       <Link
         to="/projects/$project/session"
         params={{ project: p.id }}
-        aria-label={`${p.name}${markLabel(mark)}`}
-        className={`${railItem} ${boxPad}`}
+        aria-label={`${p.name}${open ? ", open" : ""}${markLabel(mark)}`}
+        // Not raised on its Session page: the Session icon is.
+        className={`${railItem} ${boxPad} ${open ? "data-[status=active]:bg-transparent hover:data-[status=active]:bg-hover" : ""}`}
       >
         <ProjectBox project={p} />
         <span className={`${narrowOnly} min-w-0 truncate`}>{p.name}</span>

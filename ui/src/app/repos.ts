@@ -1,4 +1,4 @@
-import type { Cleanup, CleanupBranch, Repo, RepoBranch, Team } from "../api/client";
+import type { BranchPick, Cleanup, CleanupBranch, Repo, RepoBranch, Team } from "../api/client";
 import { agentOf, plural } from "./model";
 import { atWork } from "./sessions";
 
@@ -413,25 +413,89 @@ export function cleanupDone(
   done: Cleanup,
   name: (repo: string) => string,
 ): { title: string; body: string } {
-  const branches = done.removed.filter((c) => c.what === "branch").length;
+  const lines = [...doneLines(done, name), "Foreman keeps a copy of each for 30 days."];
+  return {
+    title: `${plural(deletedCount(done), "branch", "branches")} deleted`,
+    body: lines.join("\n"),
+  };
+}
+
+/** The branch cleanup's result after a Delete where some repos failed, shown in the dialog
+ * (spec: research/cleanup-partial-results-ux.md): its head, how many of the branches picked
+ * went, then one line each: the worktrees left idle, what was kept, each failed repo with
+ * the picks it never tried, and the 30-day copy when something went. */
+export function cleanupPartial(
+  done: Cleanup,
+  picked: BranchPick[],
+  name: (repo: string) => string,
+): { head: string; lines: string[] } {
+  const deleted = deletedCount(done);
+  const reached = (p: BranchPick) =>
+    [...done.removed, ...done.kept].some((c) => c.repo === p.repo && c.branch === p.branch);
+  const failed = done.failed.map((f) => {
+    const untried = picked.filter((p) => p.repo === f.repo && !reached(p)).map((p) => p.branch);
+    return `Failed in ${name(f.repo)} (${f.why})${untried.length > 0 ? `: ${untried.join(", ")}` : ""}.`;
+  });
+  return {
+    head:
+      deleted > 0
+        ? `Partly done: ${deleted} of ${plural(picked.length, "branch", "branches")} deleted.`
+        : "Nothing was deleted.",
+    lines: [
+      ...doneLines(done, name),
+      ...failed,
+      ...(deleted > 0 ? ["Foreman keeps a copy of each deleted branch for 30 days."] : []),
+    ],
+  };
+}
+
+/** Team → Clean up's toast: how many went, then what was kept, under the agents; partly done
+ * when some repos failed (they are listed under the agents too). */
+export function cleanUpToast(done: Cleanup): { title: string; body: string; color: string } {
+  const n = done.removed.length;
+  if (done.failed.length > 0)
+    return {
+      title: n > 0 ? `Partly done: ${n} removed` : "Nothing was removed",
+      body: "Some repos failed: see under the agents.",
+      color: "var(--attn)",
+    };
+  const kept = done.kept.length;
+  return {
+    title: n > 0 ? `Cleaned up: ${n} removed` : "Nothing was safe to remove",
+    body:
+      kept === 0
+        ? "Nothing was kept."
+        : kept === 1
+          ? "1 kept, with why, under the agents."
+          : `${kept} kept, each with why, under the agents.`,
+    color: "var(--ok)",
+  };
+}
+
+/** The branches a cleanup deleted. */
+function deletedCount(done: Cleanup): number {
+  return done.removed.filter((c) => c.what === "branch").length;
+}
+
+/** A cleanup's lines that apply: the worktrees left idle, by agent, then what was kept and why. */
+function doneLines(done: Cleanup, name: (repo: string) => string): string[] {
   const idle = new Map<string, string[]>();
   for (const c of done.removed.filter((c) => c.what === "detached")) {
     idle.set(c.agent, [...(idle.get(c.agent) ?? []), name(c.repo)]);
   }
-  const lines = [
-    idle.size > 0 &&
-      `Left idle at the same commit: ${[...idle]
-        .map(
-          ([agent, repos]) =>
-            `${agent}'s ${repos.join(", ")} ${repos.length === 1 ? "worktree" : "worktrees"}`,
-        )
-        .join("; ")}.`,
-    done.kept.length > 0 &&
-      `Kept: ${done.kept.map((k) => `${name(k.repo)} ${k.branch} (${k.why})`).join(", ")}.`,
-    "Foreman keeps a copy of each for 30 days.",
+  return [
+    ...(idle.size > 0
+      ? [
+          `Left idle at the same commit: ${[...idle]
+            .map(
+              ([agent, repos]) =>
+                `${agent}'s ${repos.join(", ")} ${repos.length === 1 ? "worktree" : "worktrees"}`,
+            )
+            .join("; ")}.`,
+        ]
+      : []),
+    ...(done.kept.length > 0
+      ? [`Kept: ${done.kept.map((k) => `${name(k.repo)} ${k.branch} (${k.why})`).join(", ")}.`]
+      : []),
   ];
-  return {
-    title: `${plural(branches, "branch", "branches")} deleted`,
-    body: lines.filter(Boolean).join("\n"),
-  };
 }

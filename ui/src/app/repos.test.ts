@@ -6,8 +6,10 @@ import {
   branchOwner,
   bytes,
   cleanable,
+  cleanUpToast,
   cleanupDone,
   cleanupGroups,
+  cleanupPartial,
   cleanupPick,
   cleanupRows,
   cleanupSections,
@@ -512,6 +514,7 @@ describe("cleanupDone", () => {
           c("branch", "api", "wt/leady/doc"),
         ],
         kept: [],
+        failed: [],
       },
       readable,
     );
@@ -528,12 +531,94 @@ describe("cleanupDone", () => {
           c("branch", "api", "wt/p/tove/x", "", "tove started meanwhile"),
           c("branch", "web", "wt/p/tove/x", "", "tove started meanwhile"),
         ],
+        failed: [],
       },
       readable,
     );
     expect(done.title).toBe("1 branch deleted");
     expect(done.body).toBe(
       "Kept: Api wt/p/tove/x (tove started meanwhile), Web wt/p/tove/x (tove started meanwhile).\nForeman keeps a copy of each for 30 days.",
+    );
+  });
+});
+
+describe("cleanupPartial", () => {
+  const c = (what: string, repo: string, branch: string, agent = "", why = "") => ({
+    agent,
+    repo,
+    what,
+    branch,
+    why,
+  });
+  const picked = [
+    { repo: "api", branch: "wt/p/tove/x" },
+    { repo: "api", branch: "feature/done" },
+    { repo: "web", branch: "wt/p/tove/x" },
+    { repo: "web", branch: "wt/a" },
+    { repo: "web", branch: "wt/b" },
+  ];
+  it("says what went out of what was picked, then what stayed, each failed repo with what it never tried, then the copy", () => {
+    const done = cleanupPartial(
+      {
+        removed: [
+          c("detached", "api", "wt/p/tove/x", "tove"),
+          c("branch", "api", "wt/p/tove/x"),
+          c("branch", "api", "feature/done"),
+        ],
+        kept: [c("branch", "web", "wt/p/tove/x", "", "tove started meanwhile")],
+        failed: [{ repo: "web", why: "Foreman couldn't read this repo" }],
+      },
+      picked,
+      readable,
+    );
+    expect(done.head).toBe("Partly done: 2 of 5 branches deleted.");
+    expect(done.lines).toEqual([
+      "Left idle at the same commit: tove's Api worktree.",
+      "Kept: Web wt/p/tove/x (tove started meanwhile).",
+      "Failed in Web (Foreman couldn't read this repo): wt/a, wt/b.",
+      "Foreman keeps a copy of each deleted branch for 30 days.",
+    ]);
+  });
+  it("says nothing was deleted, with no copy line; a failed repo with nothing untried has no list", () => {
+    const done = cleanupPartial(
+      {
+        removed: [],
+        kept: [c("branch", "api", "feature/done", "", "its review is open")],
+        failed: [{ repo: "api", why: "a merge is under way in it" }],
+      },
+      [{ repo: "api", branch: "feature/done" }],
+      readable,
+    );
+    expect(done.head).toBe("Nothing was deleted.");
+    expect(done.lines).toEqual([
+      "Kept: Api feature/done (its review is open).",
+      "Failed in Api (a merge is under way in it).",
+    ]);
+  });
+});
+
+describe("cleanUpToast", () => {
+  const c = { agent: "tove", repo: "api", what: "worktree", branch: "" };
+  it("is partly done when a repo failed, the details under the agents", () => {
+    expect(
+      cleanUpToast({ removed: [c, c], kept: [], failed: [{ repo: "web", why: "x" }] }),
+    ).toEqual({
+      title: "Partly done: 2 removed",
+      body: "Some repos failed: see under the agents.",
+      color: "var(--attn)",
+    });
+    expect(cleanUpToast({ removed: [], kept: [], failed: [{ repo: "web", why: "x" }] }).title).toBe(
+      "Nothing was removed",
+    );
+  });
+  it("says what went and what was kept otherwise, an empty run included", () => {
+    expect(cleanUpToast({ removed: [], kept: [], failed: [] })).toEqual({
+      title: "Nothing was safe to remove",
+      body: "Nothing was kept.",
+      color: "var(--ok)",
+    });
+    expect(cleanUpToast({ removed: [c], kept: [c], failed: [] }).body).toBe(
+      "1 kept, with why, under the agents.",
     );
   });
 });

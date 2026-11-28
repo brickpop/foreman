@@ -891,8 +891,9 @@ func TestFreeingRechecksUnderTheLocks(t *testing.T) {
 	}
 }
 
-// A free that fails and can't undo all it did says so, with what stays and
-// where the branch's head is kept, never just "kept".
+// A free that fails and can't undo all it did says so, with the ref where
+// the branch's head is kept, never just "kept"; what stays where is in the
+// log.
 func TestCleanupSaysWhenFreeingCantBeUndone(t *testing.T) {
 	f := newFixture(t)
 	real, err := exec.LookPath("git")
@@ -919,13 +920,13 @@ exec `+real+` "$@"
 	if len(done.Removed) != 0 || len(done.Kept) != 2 {
 		t.Fatalf("removed %+v, kept %+v", done.Removed, done.Kept)
 	}
-	api := filepath.Join(f.root, "ledger", "api")
 	for _, c := range done.Kept {
-		if !strings.Contains(c.Why, "undoing it didn't finish") || !strings.Contains(c.Why, api+": "+toveMain+"'s head") || !strings.Contains(c.Why, "stays under refs/foreman/cleaned/") {
+		// The ref holding its head, and no path or git output (in the log).
+		if c.Why != "it was only partly freed: its head is kept under "+git.BackupRef("cleaned", f.w.Now(), toveMain) || strings.Contains(c.Why, f.root) {
 			t.Errorf("kept %+v", c)
 		}
 	}
-	if refs := f.git(api, "for-each-ref", "--format=%(refname)", "refs/foreman/cleaned/"); refs == "" {
+	if refs := f.git(filepath.Join(f.root, "ledger", "api"), "for-each-ref", "--format=%(refname)", "refs/foreman/cleaned/"); refs == "" {
 		t.Error("api's backup went")
 	}
 }

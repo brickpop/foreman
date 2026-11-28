@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
-import type { Cleaned, Instance, Team } from "../../api/client";
+import type { Cleaned, Cleanup, Instance, Team } from "../../api/client";
 import { agentOf, projectName, reloadLine, reloadOf, roleLabel, when } from "../../app/model";
 import { latestStopped, sessionOf, teamView, teamViews } from "../../app/project";
 import {
@@ -12,7 +12,13 @@ import {
   useStoppedDeployments,
   useTeams,
 } from "../../app/queries";
-import { cleanable, uncommittedWork, type Worktree, worktrees } from "../../app/repos";
+import {
+  cleanable,
+  cleanUpToast,
+  uncommittedWork,
+  type Worktree,
+  worktrees,
+} from "../../app/repos";
 import { rosterOrder } from "../../app/sessions";
 import { DeployDialog } from "../../components/DeployDialog";
 import { StopIcon } from "../../components/icons";
@@ -57,7 +63,7 @@ export function ProjectTeam() {
   const left = trees.filter((w) => !roster.some((i) => i.agentId === w.agent));
   // What Clean up may remove: those and the team's asleep or stopped agents' worktrees.
   const idle = cleanable(trees, roster);
-  const [cleaned, setCleaned] = useState<CleanedUp>({ kept: [], discarded: [] });
+  const [cleaned, setCleaned] = useState<CleanedUp>({ kept: [], discarded: [], failed: [] });
   // Named as the team that stopped last there has them: the one that left them, usually.
   const earlier = latestStopped(project.id, stopped);
   const search = useSearch({ from: "/projects/$project/team" });
@@ -310,7 +316,7 @@ function EarlierTeams({
 }
 
 /** What the last cleanup did, shown under the agents. */
-type CleanedUp = { kept: Cleaned[]; discarded: Cleaned[] };
+type CleanedUp = { kept: Cleaned[]; discarded: Cleaned[]; failed: Cleanup["failed"] };
 
 /** Clean up, shown while any worktree is an agent's not at work (cleanable): it asks first,
  * then removes only what is safe (a worktree with nothing uncommitted, a wt/<project>/ branch
@@ -338,20 +344,12 @@ function CleanUp({
   const run = () =>
     clean.mutate(uncommitted, {
       onSuccess: (done) => {
-        onDone({ kept: done.kept, discarded: done.removed.filter((c) => c.backup) });
-        toast({
-          title:
-            done.removed.length > 0
-              ? `Cleaned up: ${done.removed.length} removed`
-              : "Nothing was safe to remove",
-          body:
-            done.kept.length > 0
-              ? done.kept.length === 1
-                ? "1 kept, with why, under the agents."
-                : `${done.kept.length} kept, each with why, under the agents.`
-              : "Nothing was kept.",
-          color: "var(--ok)",
+        onDone({
+          kept: done.kept,
+          discarded: done.removed.filter((c) => c.backup),
+          failed: done.failed,
         });
+        toast(cleanUpToast(done));
       },
       onError: (e) => toast({ title: "Not cleaned up", body: e.message, color: "var(--err)" }),
     });
@@ -393,7 +391,8 @@ function CleanUp({
   );
 }
 
-/** What the last cleanup removed with its uncommitted work, and what it kept, with why. */
+/** What the last cleanup removed with its uncommitted work, what it kept, with why, and the
+ * repos it couldn't work in. */
 function CleanUpResults({ project, done }: { project: string; done: CleanedUp }) {
   return (
     <>
@@ -430,6 +429,17 @@ function CleanUpResults({ project, done }: { project: string; done: CleanedUp })
                 )}
               </span>
               : {c.why}.
+            </span>
+          ))}
+        </div>
+      )}
+      {done.failed.length > 0 && (
+        <div className="flex flex-col gap-1 text-[13px] text-tx3 [overflow-wrap:anywhere]">
+          <span>Failed in the last cleanup:</span>
+          {done.failed.map((f) => (
+            <span key={f.repo}>
+              <RepoName project={project} id={f.repo} className="text-tx2" />: {f.why}. The rest of{" "}
+              <RepoName project={project} id={f.repo} /> wasn't tried.
             </span>
           ))}
         </div>

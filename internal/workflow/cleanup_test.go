@@ -2,9 +2,12 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -219,5 +222,166 @@ func TestCleanUpStopsAtAnAgentThatWakes(t *testing.T) {
 	}
 	if refs := f.git(filepath.Join(f.root, "ledger", "web"), "for-each-ref", "refs/foreman/cleaned/"); strings.Contains(refs, "mara") {
 		t.Errorf("a backup of what stayed: %q", refs)
+	}
+}
+
+// breaks is a Git where a repo's reads fail once something has changed: as a
+// disk or a lock failing midway. Its errors carry a path and git's words, as
+// git's do, which never reach the user.
+type breaks struct {
+	Git
+	repo    string // the repo whose reads fail
+	broken  *bool  // set once a branch is deleted or freed
+	reading string // what fails: "worktrees" or "branches"
+}
+
+func (g breaks) fail(dir, what string) error {
+	if *g.broken && dir == g.repo && what == g.reading {
+		return fmt.Errorf("git %s: exit status 128: fatal: %s/.git/index.lock: File exists", what, dir)
+	}
+	return nil
+}
+
+func (g breaks) Worktrees(ctx context.Context, dir string) (map[string]string, error) {
+	if err := g.fail(dir, "worktrees"); err != nil {
+		return nil, err
+	}
+	return g.Git.Worktrees(ctx, dir)
+}
+
+func (g breaks) Branches(ctx context.Context, dir, prefix string) ([]string, error) {
+	if err := g.fail(dir, "branches"); err != nil {
+		return nil, err
+	}
+	return g.Git.Branches(ctx, dir, prefix)
+}
+
+func (g breaks) DeleteBranch(ctx context.Context, dir, branch, backup string) error {
+	err := g.Git.DeleteBranch(ctx, dir, branch, backup)
+	*g.broken = *g.broken || err == nil
+	return err
+}
+
+func (g breaks) FreeBranch(ctx context.Context, frees []git.Free, branch, backup string, still func() error) error {
+	err := g.Git.FreeBranch(ctx, frees, branch, backup, still)
+	*g.broken = *g.broken || err == nil
+	return err
+}
+
+func (g breaks) RemoveWorktree(ctx context.Context, repo, worktree, backup string, still func() error) error {
+	err := g.Git.RemoveWorktree(ctx, repo, worktree, backup, still)
+	*g.broken = *g.broken || err == nil
+	return err
+}
+
+// shown checks no why the user sees holds a path or git's words.
+func shown(t *testing.T, f *fixture, done Cleanup) {
+	t.Helper()
+	var whys []string
+	for _, c := range done.Kept {
+		whys = append(whys, c.Why)
+	}
+	for _, x := range done.Failed {
+		whys = append(whys, x.Why)
+	}
+	for _, why := range whys {
+		if strings.Contains(why, f.root) || strings.Contains(why, "fatal") || strings.Contains(why, "exit status") {
+			t.Errorf("a why with a path or git's words: %q", why)
+		}
+	}
+}
+
+// A repo the branch cleanup can't read after earlier work changed something
+// is reported failed, and what was done stays reported: in an earlier repo,
+// or by a free group.
+func TestBranchCleanupReportsWhatItDidBeforeARepoFailed(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		picks []BranchPick
+		want  []string // removed, as repo what branch
+	}{
+		{"an earlier repo", []BranchPick{{Repo: "api", Branch: "wt/ledger/tove/done"}, {Repo: "web", Branch: "wt/ledger/tove/done"}},
+			[]string{"api branch wt/ledger/tove/done"}},
+		{"a free group", []BranchPick{{Repo: "api", Branch: toveMain}, {Repo: "web", Branch: toveMain}, {Repo: "web", Branch: "wt/ledger/tove/done"}},
+			[]string{"api branch " + toveMain, "api detached " + toveMain, "web branch " + toveMain, "web detached " + toveMain}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			for _, r := range []string{"api", "web"} {
+				f.git(filepath.Join(f.root, "ledger", r), "branch", "wt/ledger/tove/done", mainOf(r))
+			}
+			web := filepath.Join(f.root, "ledger", "web")
+			f.w.Git = breaks{Git: f.w.Git, repo: web, broken: new(bool), reading: "worktrees"}
+			done, err := f.w.DeleteBranches(ctx, "ledger", tc.picks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var removed []string
+			for _, c := range done.Removed {
+				removed = append(removed, c.Repo+" "+c.What+" "+c.Branch)
+			}
+			if !reflect.DeepEqual(removed, tc.want) {
+				t.Errorf("removed %q, want %q", removed, tc.want)
+			}
+			if want := []Failed{{Repo: "web", Why: "Foreman couldn't read this repo"}}; !reflect.DeepEqual(done.Failed, want) {
+				t.Errorf("failed %+v", done.Failed)
+			}
+			if f.git(web, "branch", "--list", "wt/ledger/tove/done") == "" {
+				t.Error("web's pick went, in a repo it couldn't read")
+			}
+			shown(t, f, done)
+		})
+	}
+}
+
+// Clean up goes on past a repo it can't read: here api's branches, after its
+// worktrees went. What went in api stays reported; web is cleaned.
+func TestCleanUpReportsWhatItDidBeforeARepoFailed(t *testing.T) {
+	f := newFixture(t)
+	api := filepath.Join(f.root, "ledger", "api")
+	f.w.Git = breaks{Git: f.w.Git, repo: api, broken: new(bool), reading: "branches"}
+	done, err := f.w.CleanUp(ctx, "ledger", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var removed []string
+	for _, c := range done.Removed {
+		removed = append(removed, c.Agent+" "+c.Repo+" "+c.What)
+	}
+	for _, want := range []string{"tove api worktree", "tove web worktree"} {
+		if !slices.Contains(removed, want) {
+			t.Errorf("removed %q, want %q in it", removed, want)
+		}
+	}
+	if slices.Contains(removed, "tove api branch") {
+		t.Errorf("api's branches were deleted, though it couldn't read them: %q", removed)
+	}
+	if want := []Failed{{Repo: "api", Why: "Foreman couldn't read this repo"}}; !reflect.DeepEqual(done.Failed, want) {
+		t.Errorf("failed %+v", done.Failed)
+	}
+	shown(t, f, done)
+}
+
+// A run with nothing to do sends empty lists, never null: the UI reads their
+// length.
+func TestACleanupWithNothingToDoSendsEmptyLists(t *testing.T) {
+	f := newFixture(t)
+	f.teams.instances = []store.Instance{
+		{ID: "mara@ledger", AgentID: "mara", DeploymentID: "atlas@ledger", Status: "running"},
+		{ID: "tove@ledger", AgentID: "tove", DeploymentID: "atlas@ledger", Status: "running"},
+	}
+	cleaned, err := f.w.CleanUp(ctx, "ledger", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := f.w.DeleteBranches(ctx, "ledger", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, done := range map[string]Cleanup{"cleanup": cleaned, "branch cleanup": deleted} {
+		data, _ := json.Marshal(done)
+		if string(data) != `{"removed":[],"kept":[],"failed":[]}` {
+			t.Errorf("%s: %s", name, data)
+		}
 	}
 }

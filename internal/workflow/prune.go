@@ -243,7 +243,7 @@ func (w *Workflow) stays(b branchRepo, branch string) string {
 	case who != "":
 		return "checked out by " + who
 	case stray != "":
-		return "checked out in " + stray
+		return "checked out in a stray worktree" // its folder is the row's stray
 	}
 	return reviewed(b, branch)
 }
@@ -268,7 +268,7 @@ func (w *Workflow) delete(ctx context.Context, b branchRepo, branch string) stri
 	case errors.Is(err, git.ErrCheckedOut):
 		return "checked out"
 	case err != nil:
-		return err.Error()
+		return logged(whyNotDeleted, err, b.project.ID, b.repo.ID, branch)
 	}
 	return ""
 }
@@ -490,9 +490,9 @@ func (w *Workflow) DeleteBranches(ctx context.Context, projectID string, picks [
 	if err != nil {
 		return Cleanup{}, err
 	}
-	var out Cleanup
+	out := newCleanup()
 	if picks, err = w.freePicks(ctx, p, picks, &out); err != nil {
-		return out, err
+		return out, err // read before any change: nothing done
 	}
 	for _, r := range p.Repos {
 		var names []string
@@ -510,9 +510,7 @@ func (w *Workflow) DeleteBranches(ctx context.Context, projectID string, picks [
 			}
 			continue
 		}
-		if err := w.deleteIn(ctx, p, r, names, &out); err != nil {
-			return out, err
-		}
+		w.deleteIn(ctx, p, r, names, &out)
 	}
 	for _, pick := range picks {
 		if !slices.ContainsFunc(p.Repos, func(r home.Repo) bool { return r.ID == pick.Repo }) {
@@ -522,10 +520,13 @@ func (w *Workflow) DeleteBranches(ctx context.Context, projectID string, picks [
 	return out, nil
 }
 
-func (w *Workflow) deleteIn(ctx context.Context, p home.Project, r home.Repo, branches []string, out *Cleanup) error {
+// deleteIn deletes the picked branches of one code repo. A repo it can't
+// read goes in out.Failed, and the run moves on to the next.
+func (w *Workflow) deleteIn(ctx context.Context, p home.Project, r home.Repo, branches []string, out *Cleanup) {
 	b, err := w.branchRepo(ctx, p, r)
 	if err != nil {
-		return err
+		out.Failed = append(out.Failed, Failed{Repo: r.ID, Why: logged(whyUnread, err, p.ID, r.ID, "")})
+		return
 	}
 	removed := len(out.Removed)
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(branches))) {
@@ -550,7 +551,6 @@ func (w *Workflow) deleteIn(ctx context.Context, p home.Project, r home.Repo, br
 	if len(out.Removed) > removed {
 		w.pruneBackups(ctx, r.Path)
 	}
-	return nil
 }
 
 // freePicks frees the picks an agent of the project has checked out
@@ -659,7 +659,7 @@ func (w *Workflow) freeHeld(ctx context.Context, p home.Project, repos map[strin
 	for _, r := range siblings {
 		tip, err := w.Git.Resolve(ctx, r.Path, "refs/heads/"+branch)
 		if err != nil {
-			keep(err.Error())
+			keep(logged(whyNotFreed, err, p.ID, r.ID, branch))
 			return
 		}
 		frees = append(frees, git.Free{Repo: r.Path, Tree: repos[r.ID].trees[branch], Head: tip})
@@ -699,7 +699,9 @@ func (w *Workflow) freeHeld(ctx context.Context, p home.Project, repos map[strin
 		}
 		return nil
 	}
-	err := w.Git.FreeBranch(ctx, frees, branch, git.BackupRef("cleaned", w.Now(), branch), still)
+	backup := git.BackupRef("cleaned", w.Now(), branch)
+	err := w.Git.FreeBranch(ctx, frees, branch, backup, still)
+	notFreed := func(err error) string { return logged(whyNotFreed, err, p.ID, strings.Join(ids, ","), branch) }
 	var tree *git.TreeError
 	var kept keptError
 	var rollback *git.RollbackError
@@ -709,8 +711,9 @@ func (w *Workflow) freeHeld(ctx context.Context, p home.Project, repos map[strin
 	case errors.As(err, &kept):
 		keep(string(kept))
 	case errors.As(err, &rollback):
-		// Not all as it was: what stays, and where the branch's head is kept.
-		keep(rollback.Error())
+		// Not all as it was: where the branch's head is kept, the one ref
+		// named to the user; what stays where, in the log.
+		keep(logged("it was only partly freed: its head is kept under "+backup, err, p.ID, strings.Join(ids, ","), branch))
 	case errors.As(err, &tree):
 		i := slices.IndexFunc(frees, func(f git.Free) bool { return f.Tree == tree.Tree })
 		repo := siblings[max(i, 0)].ID
@@ -722,10 +725,10 @@ func (w *Workflow) freeHeld(ctx context.Context, p home.Project, repos map[strin
 		case errors.Is(tree.Err, git.ErrMoved):
 			keep("it has new commits in " + repo + " since it was checked")
 		default:
-			keep(tree.Err.Error())
+			keep(notFreed(err))
 		}
 	case err != nil:
-		keep(err.Error())
+		keep(notFreed(err))
 	default:
 		for _, r := range siblings {
 			out.Removed = append(out.Removed,
@@ -750,13 +753,13 @@ func (w *Workflow) unstray(ctx context.Context, b branchRepo, branch string, out
 		return why
 	}
 	if merging, err := w.Git.Merging(ctx, stray); err == nil && merging {
-		return "a merge is under way in its worktree, " + stray
+		return "a merge is under way in its worktree"
 	}
 	switch err := w.Git.RemoveWorktree(ctx, b.repo.Path, stray, "", nil); {
 	case errors.Is(err, git.ErrUncommitted):
-		return "its worktree holds changes not committed, " + stray
+		return "its worktree holds changes not committed"
 	case err != nil:
-		return err.Error()
+		return logged(whyNotRemoved, err, b.project.ID, b.repo.ID, branch)
 	}
 	delete(b.trees, branch)
 	out.Removed = append(out.Removed, Cleaned{Repo: b.repo.ID, What: "worktree", Branch: branch, Why: stray})

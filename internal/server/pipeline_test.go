@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -13,12 +15,19 @@ import (
 
 type fakePipeline struct{}
 
+// errBroken is a cleanup that failed before changing anything, worded as git
+// words it: a path and its stderr.
+var errBroken = errors.New("git worktree list: exit status 128: fatal: /home/ceo/dev/api/.git: not a git repository")
+
 func (fakePipeline) Pipeline(_ context.Context, project string) (workflow.Pipeline, error) {
 	return workflow.Pipeline{WorkItems: []store.WorkItem{{ID: "wi-1", Branch: "wt/tove/" + project}}, MergeRequests: []store.MergeRequest{}}, nil
 }
 
 // CleanUp: ledger's tove's worktree goes, with its draft only when asked.
 func (fakePipeline) CleanUp(_ context.Context, project string, uncommitted bool) (workflow.Cleanup, error) {
+	if project == "broken" {
+		return workflow.Cleanup{}, errBroken
+	}
 	if project != "ledger" {
 		return workflow.Cleanup{}, home.ErrNotFound
 	}
@@ -38,6 +47,9 @@ func (fakePipeline) CleanupBranches(_ context.Context, project string) ([]workfl
 }
 
 func (f fakePipeline) DeleteBranches(ctx context.Context, project string, picks []workflow.BranchPick) (workflow.Cleanup, error) {
+	if project == "broken" {
+		return workflow.Cleanup{}, errBroken
+	}
 	if _, err := f.CleanupBranches(ctx, project); err != nil {
 		return workflow.Cleanup{}, err
 	}
@@ -169,6 +181,23 @@ func TestRequests(t *testing.T) {
 	for id, code := range map[string]int{"req-1": http.StatusBadRequest, "req-3": http.StatusConflict} {
 		if w := send(h, "POST", "/api/requests/"+id+"/dismiss", ""); w.Code != code {
 			t.Errorf("dismiss %s: %d", id, w.Code)
+		}
+	}
+}
+
+// A cleanup that fails before changing anything is a 500 whose message is a
+// sentence for the user: git's output and paths go to the log only.
+func TestCleanupErrorsAreSentences(t *testing.T) {
+	h := New(Options{Guard: openGuard{}, Home: fakeHome("/home/ceo/.foreman"), Pipeline: fakePipeline{}, UI: builtUI})
+	for path, body := range map[string]string{
+		"/api/projects/broken/cleanup":        `{}`,
+		"/api/projects/broken/branch-cleanup": `{"branches":[]}`,
+	} {
+		w := send(h, "POST", path, body)
+		var e struct{ Code, Error string }
+		_ = json.Unmarshal(w.Body.Bytes(), &e)
+		if w.Code != http.StatusInternalServerError || e.Code != "INTERNAL" || e.Error != "Foreman couldn't read the project's repos" {
+			t.Errorf("%s: %d %+v", path, w.Code, e)
 		}
 	}
 }

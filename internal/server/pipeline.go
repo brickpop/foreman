@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 
+	"github.com/brickpop/foreman/internal/home"
 	"github.com/brickpop/foreman/internal/workflow"
 )
 
@@ -43,7 +46,7 @@ func pipelineRoutes(mux *http.ServeMux, p Pipeline) {
 			return
 		}
 		done, err := p.CleanUp(r.Context(), r.PathValue("id"), req.Uncommitted)
-		writeFound(w, done, err, "project")
+		writeCleanup(w, r, done, err)
 	})
 	mux.HandleFunc("GET /api/projects/{id}/branch-cleanup", func(w http.ResponseWriter, r *http.Request) {
 		list, err := p.CleanupBranches(r.Context(), r.PathValue("id"))
@@ -57,6 +60,21 @@ func pipelineRoutes(mux *http.ServeMux, p Pipeline) {
 			return
 		}
 		done, err := p.DeleteBranches(r.Context(), r.PathValue("id"), req.Branches)
-		writeFound(w, done, err, "project")
+		writeCleanup(w, r, done, err)
 	})
+}
+
+// writeCleanup answers a cleanup with what it did, a repo it couldn't read
+// included (Failed). An error means it changed nothing: the user gets a
+// sentence, the log the full error (git's output, paths).
+func writeCleanup(w http.ResponseWriter, r *http.Request, done workflow.Cleanup, err error) {
+	switch {
+	case errors.Is(err, home.ErrNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "No such project")
+	case err != nil:
+		slog.Error("cleanup", "project", r.PathValue("id"), "err", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "Foreman couldn't read the project's repos")
+	default:
+		writeJSON(w, http.StatusOK, done)
+	}
 }

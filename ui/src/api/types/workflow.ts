@@ -5,12 +5,22 @@ import type * as store from "./store";
 // source: cleanup.go
 
 /**
- * Cleanup is what CleanUp did on a project: what went, and what stayed with
- * why, so the CEO sees what is left to do by hand.
+ * Cleanup is what a cleanup did on a project (CleanUp, DeleteBranches): what
+ * went, what stayed with why, and the repos it couldn't work in, so the CEO
+ * sees what is left to do by hand. Each list is [] on the wire, never null.
  */
 export interface Cleanup {
   removed: Cleaned[];
   kept: Cleaned[];
+  failed: Failed[];
+}
+/**
+ * Failed is a repo a cleanup couldn't read, so it tried nothing more there:
+ * what it had removed there before stays in Removed.
+ */
+export interface Failed {
+  repo: string;
+  why: string; // a short sentence for the user
 }
 /**
  * Cleaned is one worktree or branch of an agent, in one code repo.

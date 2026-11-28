@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { plural } from "../app/model";
 import { useCleanupBranches, useDeleteBranches, useRepoName } from "../app/queries";
 import {
@@ -7,6 +7,7 @@ import {
   type CleanupSection,
   cleanupDone,
   cleanupGroups,
+  cleanupPartial,
   cleanupPick,
   cleanupSections,
   heldIn,
@@ -56,17 +57,27 @@ function CleanupDialog({ project, onClose }: { project: string; onClose: () => v
     groups.flatMap((g) => g.rows),
     pick,
   );
-  const run = () =>
+  // What the last Delete left to say in the dialog: a partial result, or why nothing went.
+  const [result, setResult] = useState<Result>();
+  const run = () => {
+    setResult(undefined);
     remove.mutate(picked, {
       onSuccess: (done) => {
+        if (done.failed.length > 0) {
+          // A retry is a fresh pick, from the list as it is now (refetched on settle).
+          setTicked(new Set());
+          setResult(cleanupPartial(done, picked, repoName.name));
+          return;
+        }
         toast({
           ...cleanupDone(done, repoName.name),
           color: done.kept.length > 0 ? "var(--attn)" : "var(--ok)",
         });
         onClose();
       },
-      onError: (e) => toast({ title: "Not deleted", body: e.message, color: "var(--err)" }),
+      onError: (e) => setResult({ head: `Not deleted: ${e.message}`, lines: [], error: true }),
     });
+  };
   return (
     <Modal open onClose={onClose} title="Clean up branches" width={640}>
       <div className="flex flex-col gap-4">
@@ -106,6 +117,7 @@ function CleanupDialog({ project, onClose }: { project: string; onClose: () => v
             )}
           </div>
         )}
+        {result && <ResultBlock result={result} />}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button
@@ -119,6 +131,36 @@ function CleanupDialog({ project, onClose }: { project: string; onClose: () => v
         </div>
       </div>
     </Modal>
+  );
+}
+
+type Result = { head: string; lines: string[]; error?: boolean };
+
+/** A Delete's result shown in the dialog, until it closes or the next Delete: a partial one
+ * (some repos failed), line by line, or the error. It takes the focus as it shows, since
+ * Delete goes disabled under it. */
+function ResultBlock({ result }: { result: Result }) {
+  const block = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    block.current?.focus();
+  }, []);
+  return (
+    <div
+      ref={block}
+      role="alert"
+      tabIndex={-1}
+      className="flex flex-col rounded-lg border border-line bg-raised px-3 py-2.5 text-[13px] text-tx2 outline-none [overflow-wrap:anywhere]"
+    >
+      <span className={`font-semibold ${result.error ? "text-err" : "text-attnTx"}`}>
+        {result.head}
+      </span>
+      {result.lines.map((line) => (
+        <span key={line}>{line}</span>
+      ))}
+      {!result.error && (
+        <span className="text-tx3">The list is up to date. Tick what to try again.</span>
+      )}
+    </div>
   );
 }
 

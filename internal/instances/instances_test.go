@@ -928,7 +928,8 @@ func TestHooksBecomeActivityLines(t *testing.T) {
 }
 
 // The harness gets foreman-agent's place and the instance's own token. With
-// the tools, it opens repos itself: its start makes no worktree, and no branch.
+// the tools, it opens repos itself: its start makes no worktree (only the
+// empty folder a worktree is mounted at), and no branch.
 func TestTheHarnessGetsTheAgentLink(t *testing.T) {
 	f := newFixture(t, `echo "link=$FOREMAN_AGENT_URL $FOREMAN_AGENT_TOKEN"; cat`, 12)
 	f.deps.Agent = AgentLink{Host: "/bin/foreman-agent", Path: "/opt/foreman/foreman-agent", URL: "http://h:8889",
@@ -939,8 +940,11 @@ func TestTheHarnessGetsTheAgentLink(t *testing.T) {
 	}
 	f.waitStatus("mara@ledger", Running)
 	f.output("mara@ledger", "link=http://h:8889 token-of-mara@ledger")
-	if _, err := os.Stat(filepath.Join(f.hm.Sandbox("ledger", "mara"), "ledger-api")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(f.hm.Sandbox("ledger", "mara"), "ledger-api", ".git")); !os.IsNotExist(err) {
 		t.Errorf("a repo checked out at start: %v", err)
+	}
+	if !emptyDir(filepath.Join(f.hm.Sandbox("ledger", "mara"), "ledger-api")) {
+		t.Error("the repo's folder isn't empty")
 	}
 	repo := filepath.Join(f.root, "dev", "ledger-api")
 	if out, _ := exec.Command("git", "-C", repo, "for-each-ref", "refs/heads/wt/", "refs/heads/lead/").Output(); len(out) > 0 {
@@ -1621,8 +1625,11 @@ func TestTheMountsAreTheSandboxAndTheReposOnly(t *testing.T) {
 	harnessDir := f.hm.Path("harness", "ledger", "mara")
 	inbox := filepath.Join(f.root, "foreman", "projects", "ledger", "files", "inbox")
 	shared := filepath.Join(f.root, "foreman", "projects", "ledger", "files", "shared")
+	worktree := filepath.Join(mara, "ledger-api")
 	want := []runner.Mount{
 		{Source: mara, Target: mara},
+		// Its own mount, so the agent can't rename it or swap it for a symlink.
+		{Source: worktree, Target: worktree},
 		{Source: filepath.Join(realAPI, ".git"), Target: filepath.Join(realAPI, ".git"), ReadOnly: true},
 		// At its real path, as everything else: no mount point in the sandbox.
 		{Source: hq, Target: hq},
@@ -1633,6 +1640,10 @@ func TestTheMountsAreTheSandboxAndTheReposOnly(t *testing.T) {
 	}
 	if got := rec.last(); !slices.Equal(got.Mounts, want) || got.Labels[HomeLabel] != f.hm.Root() {
 		t.Errorf("the lead's mounts:\n%+v\nwant\n%+v\nlabels %v", got.Mounts, want, got.Labels)
+	}
+	// open refuses a repo added later, which has no mount in this run.
+	if inst, err := f.db.Instances().Get(ctx, "mara@ledger"); err != nil || !slices.Equal(inst.MountedRepos, []string{"ledger-api"}) {
+		t.Errorf("the run's mounted repos: %v, %v", inst.MountedRepos, err)
 	}
 	for _, dir := range []string{inbox, shared} {
 		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
@@ -1646,8 +1657,8 @@ func TestTheMountsAreTheSandboxAndTheReposOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.waitStatus("tove@ledger", Running)
-	if got := rec.last(); got.Mounts[2] != (runner.Mount{Source: hq, Target: hq, ReadOnly: true}) {
-		t.Errorf("a member's HQ: %+v", got.Mounts[2])
+	if got := rec.last(); got.Mounts[3] != (runner.Mount{Source: hq, Target: hq, ReadOnly: true}) {
+		t.Errorf("a member's HQ: %+v", got.Mounts[3])
 	}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
@@ -1655,6 +1666,22 @@ func TestTheMountsAreTheSandboxAndTheReposOnly(t *testing.T) {
 		if !slices.Contains(spec.Env, "PROJECT_HQ="+hq) {
 			t.Errorf("%s's environment has no PROJECT_HQ: %v", spec.Name, spec.Env)
 		}
+	}
+}
+
+// A Direct run mounts nothing, so it keeps no mounted repos: open takes
+// every repo, one added after its start too.
+func TestADirectRunKeepsNoMountedRepos(t *testing.T) {
+	f := newFixture(t, keepsRunning, 12)
+	f.deps.Runner = &specs{}
+	f.deps.Direct = true
+	f.m = New(f.deps)
+	if _, err := f.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
+		t.Fatal(err)
+	}
+	f.waitStatus("mara@ledger", Running)
+	if inst, err := f.db.Instances().Get(ctx, "mara@ledger"); err != nil || inst.MountedRepos != nil {
+		t.Errorf("a Direct run's mounted repos: %v, %v; want none kept", inst.MountedRepos, err)
 	}
 }
 
@@ -2430,6 +2457,12 @@ func TestAStartIsAtWorkBeforeItsWorktreesArePrepared(t *testing.T) {
 			t.Errorf("%s prepared while %q", id, p.seen[id])
 		}
 	}
+}
+
+// emptyDir says whether dir is a folder with nothing in it.
+func emptyDir(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err == nil && len(entries) == 0
 }
 
 // An instance's sandbox is never stored: the list works it out from

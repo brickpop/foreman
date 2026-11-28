@@ -22,7 +22,7 @@ The [Agent page](../features/agent-page.md) shows this exact composed text, one 
 ## This assignment
 Project: {project}
 Goal: the "Current goal" line at the top of {hq}/backlog/index.md, {who keeps it}
-Your sandbox: {sandbox}. A code repo is checked out there, as <sandbox>/<repo>, only once you open it: open(repo), or switch, merge or set_submodule opening what they need. Before working in a repo, open it.
+Your sandbox: {sandbox}. A code repo is checked out there, as <sandbox>/<repo> (its folder is there from the start, empty: put nothing in it before you open the repo), only once you open it: open(repo), or switch, merge or set_submodule opening what they need. Before working in a repo, open it.
 Code repos: {repos}. Read one you haven't opened through its git, no checkout needed: git -C <its path> log {default}, show {default}:<file>, grep -n <text> {default}.
 Branches: {branches}
 {worktrees persist}

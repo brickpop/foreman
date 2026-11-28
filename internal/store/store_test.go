@@ -335,11 +335,14 @@ func TestInstanceRoundTripsEveryField(t *testing.T) {
 		ID: "mara@ledger", DeploymentID: "atlas@ledger", AgentID: "mara", Status: "running",
 		Task: "LED-44", PID: 4242, PtyID: "c0ffee",
 		Harness: "claude-code", Profile: "work", HarnessSessionID: "s-1", StartedAt: at, Restarts: 2,
-		StopReason: "app has no branch main", PromptHash: "9f2c",
+		StopReason: "app has no branch main", PromptHash: "9f2c", MountedRepos: []string{"app", "lib"},
 	}
 	bare := Instance{ID: "tove@ledger", DeploymentID: "atlas@ledger", AgentID: "tove", Status: "starting",
 		Harness: "claude-code"}
-	for _, want := range []Instance{full, bare} {
+	// A run that mounted no repo is not one from before they were kept.
+	none := Instance{ID: "ines@ledger", DeploymentID: "atlas@ledger", AgentID: "ines", Status: "starting",
+		Harness: "claude-code", MountedRepos: []string{}}
+	for _, want := range []Instance{full, bare, none} {
 		if err := db.Instances().Put(ctx, want); err != nil {
 			t.Fatal(err)
 		}
@@ -351,7 +354,7 @@ func TestInstanceRoundTripsEveryField(t *testing.T) {
 			t.Errorf("started %v, want %v", got.StartedAt, want.StartedAt)
 		}
 		got.StartedAt, want.StartedAt = time.Time{}, time.Time{}
-		if got != want {
+		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v\nwant %+v", got, want)
 		}
 	}
@@ -1253,8 +1256,8 @@ func TestInstancesSurviveTheSandboxPathsGoing(t *testing.T) {
 	before := fstest.MapFS{}
 	names, _ := fs.Glob(migrationFiles, "migrations/*.sql")
 	for _, name := range names {
-		if strings.HasPrefix(filepath.Base(name), "028_") {
-			continue
+		if filepath.Base(name) >= "028_" {
+			break // the database as it was before 028
 		}
 		data, _ := fs.ReadFile(migrationFiles, name)
 		before[name] = &fstest.MapFile{Data: data}
@@ -1270,7 +1273,7 @@ func TestInstancesSurviveTheSandboxPathsGoing(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := instances{sqlDB}.Get(ctx, "mara@ledger")
-	if err != nil || got.AgentID != "mara" || got.Status != "asleep" || got.Harness != "claude-code" {
+	if err != nil || got.AgentID != "mara" || got.Status != "asleep" || got.Harness != "claude-code" || got.MountedRepos != nil {
 		t.Errorf("after the migration: %+v, %v", got, err)
 	}
 }

@@ -94,7 +94,7 @@ func TestLeadPromptWithTeamTools(t *testing.T) {
 		"# You are Mara, Team Lead on team Atlas\nCalm, decisive.\n",
 		"Break the goal into cards on the board. Assign cards and review every handoff before integrating. You are the only member who requests merges into the CEO's branches", // the role's default job
 		"Branches: lead/ledger/atlas/<topic>, as many as you need. Switch to one (or make it) with switch(branch, from). Between pieces of work your repos sit on no branch, at their default branch: switch to a topic before you commit or merge (edits made meanwhile come along to a new topic).",
-		"Your sandbox: /home/ceo/foreman/worktrees/ledger/mara. A code repo is checked out there, as <sandbox>/<repo>, only once you open it: open(repo), or switch, merge or set_submodule opening what they need. Before working in a repo, open it.",
+		"Your sandbox: /home/ceo/foreman/worktrees/ledger/mara. A code repo is checked out there, as <sandbox>/<repo> (its folder is there from the start, empty: put nothing in it before you open the repo), only once you open it: open(repo), or switch, merge or set_submodule opening what they need. Before working in a repo, open it.",
 		"open(repo)                          Check a code repo out in your sandbox, the first time you need its",
 		"Code repos: api at /home/ceo/dev/api (default main). Read one you haven't opened through its git, no checkout needed: git -C <its path> log main, show main:<file>, grep -n <text> main.",
 		"(read and write: edit, then commit its repo, hq)",

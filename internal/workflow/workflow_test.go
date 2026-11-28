@@ -129,6 +129,9 @@ type fixture struct {
 	// problems gives a repo of ledger a problem, by repo id.
 	problems map[string]string
 	events   []events.Event
+	// mounted are the repos an agent's run has a mount of, by agent: nil
+	// (unset) mounts them all.
+	mounted map[string][]string
 }
 
 // newFixture: project ledger with code repos api and web and the project
@@ -214,7 +217,7 @@ func (f *fixture) call(agent, tool string, args any) agentlink.Result {
 	f.t.Helper()
 	raw, _ := json.Marshal(args)
 	c := teamtools.Caller{
-		Instance:   store.Instance{ID: agent + "@ledger", AgentID: agent},
+		Instance:   store.Instance{ID: agent + "@ledger", AgentID: agent, MountedRepos: f.mounted[agent]},
 		Deployment: store.Deployment{ID: "atlas@ledger", TeamID: "atlas", ProjectID: "ledger", Status: store.DeploymentActive},
 		Team:       atlas, Lead: agent == "mara",
 	}

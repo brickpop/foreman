@@ -38,6 +38,10 @@ type Instance struct {
 	// PromptHash is the hash of the session prompt its current run started
 	// with; "" for a run from before it was kept.
 	PromptHash string `json:"-"`
+	// MountedRepos are the code repos its current run has a mount of, set at
+	// each start; nil for a Direct run (no mounts) and a run from before it
+	// was kept, which open every repo.
+	MountedRepos []string `json:"-"`
 	// Fresh: its next start begins a new conversation rather than continuing
 	// its last one on the project; set at deploy, cleared once it starts.
 	Fresh bool `json:"-"`

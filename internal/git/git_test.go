@@ -535,3 +535,23 @@ func TestReflogNamesTheFallbackAddressWithoutAnIdentity(t *testing.T) {
 		t.Errorf("reflog by %q, want the configured ceo@example.com", got)
 	}
 }
+
+// An agent's repo folder exists before it opens the repo (Foreman mounts it
+// at start): opening makes the worktree in that empty folder, under the
+// guard as Foreman runs it.
+func TestPrepareFillsAnEmptyFolder(t *testing.T) {
+	ctx := testCtx(t)
+	r := codeRepo(t, "main")
+	sandboxes := filepath.Join(t.TempDir(), "sandboxes")
+	guard(t, sandboxes, r)
+	wt := filepath.Join(sandboxes, "mara", "api")
+	if err := os.MkdirAll(wt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := New().Prepare(ctx, r, wt, "wt/mara/card", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if b := branchOf(t, wt); b != "wt/mara/card" {
+		t.Errorf("branch %q", b)
+	}
+}

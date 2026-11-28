@@ -181,7 +181,7 @@ func Compose(in Input) string {
 	line("Goal: %s", goal(in.HQ, lead))
 	if code {
 		if has("open") {
-			line("Your sandbox: %s. A code repo is checked out there, as <sandbox>/<repo>, only once you open it: open(repo), or switch, merge or set_submodule opening what they need. Before working in a repo, open it.", in.Sandbox)
+			line("Your sandbox: %s. A code repo is checked out there, as <sandbox>/<repo> (its folder is there from the start, empty: put nothing in it before you open the repo), only once you open it: open(repo), or switch, merge or set_submodule opening what they need. Before working in a repo, open it.", in.Sandbox)
 			line("Code repos: %s. Read one you haven't opened through its git, no checkout needed: git -C <its path> log %s, show %s:<file>, grep -n <text> %s.", repoList(in.Repos), first(in.Repos), first(in.Repos), first(in.Repos))
 		} else {
 			line("Your sandbox: %s (your own git worktree of each code repo)", in.Sandbox)

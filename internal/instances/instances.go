@@ -83,8 +83,11 @@ type Config interface {
 
 // Deps are the blocks the manager is assembled from.
 type Deps struct {
-	Home        string // Foreman's home: its processes are labelled with it
-	Runner      runner.Runner
+	Home   string // Foreman's home: its processes are labelled with it
+	Runner runner.Runner
+	// Direct: the runner has no containers (the Direct engine), so it mounts
+	// nothing, and a run may open any repo, one added since it started too.
+	Direct      bool
 	Images      runner.Images
 	Git         Git
 	Config      Config

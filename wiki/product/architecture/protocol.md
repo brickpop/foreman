@@ -167,7 +167,7 @@ type OpenResult struct { Repo, Path, Branch string }    // Branch "" when idle, 
 
 - Effect: Workflow asks Git to make the caller's worktree of `Repo` at `<sandbox>/<repo>` ([Sandboxes and git policy → Opening a repo](./sandboxes-and-git.md#opening-a-repo)): on the branch the caller's other open worktrees are on (made from the repo's default branch where the repo lacks it), or detached at the default branch's head while the caller is idle or has none open. Then its submodules are checked out ([Submodules](./sandboxes-and-git.md#submodules)); one that can't be is said in the result. A repo already open is left as it is, and the text says where it is. The text: `Opened web at /…/agents/ivo/web, on wt/ledger/ivo/LED-7.`, or `…, idle on no branch, at its default branch's head. Switch to a topic before you commit there.`
 - Nothing is delivered; no marker. Recorded as an action, the repo named even when refused.
-- Errors: `unknown_repo` (not a code repo of the project: the refusal lists them), `git_error`.
+- Errors: `unknown_repo` (not a code repo of the project: the refusal lists them), `folder_taken` (the repo's folder holds files of the agent's own before it is open: move them out first; also from `switch`, `merge` and `set_submodule` when they open a repo), `added_after_start` (the repo was added to the project after the agent started, so its folder has no mount in this run: a member asks the lead, and the lead asks the CEO, to restart it; from the same tools), `git_error`.
 
 ### `switch`
 

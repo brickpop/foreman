@@ -150,3 +150,68 @@ func TestADeletedWorktreeIsOpenedAgain(t *testing.T) {
 		t.Errorf("api is on %q after the switch", b)
 	}
 }
+
+// A repo's folder is there before the repo is open (mounted empty at start).
+// Files the agent put in it are refused with a sentence, never mixed into
+// a checkout, and opening works once they're moved out.
+func TestOpenRefusesAFilledFolder(t *testing.T) {
+	f := newFixture(t)
+	web := f.wt("ivo", "web")
+	if err := os.MkdirAll(web, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(web, "notes.md"), []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.refused("ivo", "open", map[string]string{"repo": "web"}, "folder_taken"); !strings.Contains(got, "move them out") {
+		t.Errorf("refusal: %q", got)
+	}
+	if f.opened("ivo", "web") {
+		t.Error("web opened over the agent's files")
+	}
+	if err := os.Remove(filepath.Join(web, "notes.md")); err != nil {
+		t.Fatal(err)
+	}
+	f.ok("ivo", "open", map[string]string{"repo": "web"})
+	if !f.opened("ivo", "web") {
+		t.Error("web didn't open in its empty folder")
+	}
+}
+
+// A repo added to the project after the run started has no mount in it, so
+// the agent could put a symlink in its folder's place: open, and a switch
+// that would open it, refuse it with a sentence, until a restart mounts it.
+// The repos mounted at start open as always.
+func TestOpenRefusesARepoAddedAfterTheStart(t *testing.T) {
+	f := newFixture(t)
+	f.mounted = map[string][]string{"ivo": {"api"}, "mara": {"api"}}
+	if got := f.refused("ivo", "open", map[string]string{"repo": "web"}, "added_after_start"); !strings.Contains(got, "web was added to the project after you started") || !strings.Contains(got, "ask the lead, who asks the CEO to restart you") {
+		t.Errorf("refusal: %q", got)
+	}
+	f.git(filepath.Join(f.root, "ledger", "web"), "branch", "wt/ledger/ivo/old", "trunk")
+	f.refused("ivo", "switch", map[string]string{"branch": "wt/ledger/ivo/old"}, "added_after_start")
+	if f.opened("ivo", "web") {
+		t.Error("web opened without a mount")
+	}
+	f.ok("ivo", "open", map[string]string{"repo": "api"})
+	f.mounted["ivo"] = []string{"api", "web"} // restarted
+	f.ok("ivo", "open", map[string]string{"repo": "web"})
+	// The lead asks the CEO.
+	if err := os.RemoveAll(f.wt("mara", "web")); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.refused("mara", "open", map[string]string{"repo": "web"}, "added_after_start"); !strings.Contains(got, "ask the CEO to restart you") {
+		t.Errorf("the lead's refusal: %q", got)
+	}
+}
+
+// A Direct run mounts nothing and keeps no mounted repos (nil): a repo added
+// to the project after its start opens with no restart.
+func TestADirectRunOpensARepoAddedAfterItsStart(t *testing.T) {
+	f := newFixture(t)
+	f.mounted = map[string][]string{"ivo": nil}
+	f.ok("ivo", "open", map[string]string{"repo": "web"})
+	if !f.opened("ivo", "web") {
+		t.Error("web isn't open")
+	}
+}

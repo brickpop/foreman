@@ -270,7 +270,7 @@ func run(args []string, stdout io.Writer) error {
 	login := profileLogins{store: profileStore, adapters: adapters, images: engineImages, terms: newSessions(engineRunner, openLog),
 		project: h.Project}
 	manager = instances.New(instances.Deps{
-		Home: h.Root(), Runner: engineRunner, Images: engineImages, Git: gitCLI, Config: h,
+		Home: h.Root(), Runner: engineRunner, Direct: running == "direct", Images: engineImages, Git: gitCLI, Config: h,
 		Deployments: state.Deployments(), Instances: state.Instances(), Adapters: adapters, Profile: login.Of,
 		OpenLog: openLog, Publish: publish, Agent: agent,
 		Blocked: func() error { return checklist.Blocked() }, Requests: state.Requests(),

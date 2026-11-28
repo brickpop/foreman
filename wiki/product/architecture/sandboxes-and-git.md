@@ -95,6 +95,7 @@ Everything at the **same path as on the host** ([Session runner](./session-runne
 | Host path | In the container | Mode |
 |---|---|---|
 | `<folder>/worktrees/<project>/<agent>/` (the sandbox: its worktrees) | same path; the working directory | rw |
+| `<sandbox>/<repo>/` (each code repo's worktree folder, made empty if the repo isn't open yet) | same path, over the mount above | rw, but a mount point: the agent can't rename or remove the folder, so it can't swap it for a symlink that would send Foreman's git, on the host, to write anywhere. At each start, the agent stopped, a symlink or a file it left there is removed (never followed) and a real folder made; the folder is mounted only if its real path is `<real sandbox>/<repo>`. Files the agent puts in it before opening the repo are refused by `open` (`folder_taken`). A repo added to the project while the agent runs has no mount until its next start, so `open` refuses it (`added_after_start`: a member asks the lead, and the lead asks the CEO, to restart it), and the repos mounted at start open as always (the CEO, 2026-11-28). Each run keeps the repos it mounted (`mounted_repos` on the instance). A Direct run mounts nothing and keeps none, so it opens every repo with no restart, as does a run from before they were kept |
 | `<repo path>/.git` (each code repo, at its real path) | same path | **ro** |
 | `<folder>/projects/<project>/hq/` (the project's HQ) | same path | rw for the lead, ro for the others |
 | `<folder>/projects/<project>/hq/.git` | same path, over the mount above | **ro** for every agent |

@@ -378,8 +378,19 @@ func (t tool) current(ctx context.Context) string {
 // open makes the caller's worktree of a code repo, on branch (made from the
 // repo's default when the repo lacks it), or detached at the default for ""
 // (wiki/product/architecture/sandboxes-and-git.md#opening-a-repo).
+// Its folder is there before, empty (Foreman mounts it at start): files the
+// agent put in it are refused (*filledError), never mixed into a checkout.
+// A repo added to the project since the run started has no mount, so the
+// agent could swap its folder for a symlink: refused (*unmountedError) until
+// a restart mounts it.
 func (t tool) open(ctx context.Context, r home.Repo, branch string) (repo, error) {
 	wt := repo{r.ID, filepath.Join(t.sandbox(), r.ID)}
+	if m := t.c.Instance.MountedRepos; m != nil && !slices.Contains(m, r.ID) {
+		return wt, &unmountedError{repo: r.ID}
+	}
+	if entries, err := os.ReadDir(wt.dir); err == nil && len(entries) > 0 {
+		return wt, &filledError{repo: r.ID, dir: wt.dir}
+	}
 	if err := t.w.Git.Prepare(ctx, r.Path, wt.dir, branch, t.project.Default(r.ID)); err != nil {
 		return wt, fmt.Errorf("opening %s: %w", r.ID, err)
 	}
@@ -437,6 +448,36 @@ func (t tool) own(branch string) (string, bool) {
 
 func gitError(err error) agentlink.Result {
 	return teamtools.Refusal("git_error", "%v", err)
+}
+
+// filledError: a repo's folder holds files of the agent's own before the
+// repo is open.
+type filledError struct{ repo, dir string }
+
+func (e *filledError) Error() string { return e.dir + " holds files, but " + e.repo + " isn't open" }
+
+// unmountedError: a repo added to the project after the caller's run
+// started, so its folder has no mount in this run.
+type unmountedError struct{ repo string }
+
+func (e *unmountedError) Error() string { return e.repo + " has no mount in this run" }
+
+// openError answers why a repo couldn't be opened.
+func (t tool) openError(err error) agentlink.Result {
+	var filled *filledError
+	if errors.As(err, &filled) {
+		return teamtools.Refusal("folder_taken", "%s holds files of your own, but %s isn't open yet: move them out of that folder, then open it", filled.dir, filled.repo)
+	}
+	var unmounted *unmountedError
+	if errors.As(err, &unmounted) {
+		// Only the CEO restarts an agent.
+		who := "the lead, who asks the CEO"
+		if t.c.Lead {
+			who = "the CEO"
+		}
+		return teamtools.Refusal("added_after_start", "%s was added to the project after you started, so it can't be opened until you restart: ask %s to restart you", unmounted.repo, who)
+	}
+	return gitError(err)
 }
 
 // dirty are the repos with changes or an unfinished merge.
@@ -523,7 +564,7 @@ func (t tool) openRepo(ctx context.Context, name string) agentlink.Result {
 	branch := t.current(ctx)
 	wt, err := t.open(ctx, r, branch)
 	if err != nil {
-		return gitError(err)
+		return t.openError(err)
 	}
 	t.act.Repos = []store.ActionRepo{{Repo: name, Branch: branch}}
 	text := fmt.Sprintf("Opened %s at %s, %s.", name, wt.dir, onBranch(branch))
@@ -614,7 +655,7 @@ func (t tool) switchTo(ctx context.Context, branch, from string) agentlink.Resul
 	for _, r := range closed {
 		wt, err := t.open(ctx, r, branch)
 		if err != nil {
-			return gitError(err)
+			return t.openError(err)
 		}
 		repos = append(repos, wt)
 		opened = append(opened, r.ID)
@@ -801,7 +842,7 @@ func (t tool) merge(ctx context.Context, branch string) agentlink.Result {
 	for _, r := range closed {
 		wt, err := t.open(ctx, r, into)
 		if err != nil {
-			return gitError(err)
+			return t.openError(err)
 		}
 		repos = append(repos, wt)
 	}
@@ -1056,7 +1097,7 @@ func (t tool) setSubmodule(ctx context.Context, name, path, ref, url string) age
 	if slices.ContainsFunc(t.unopened(), func(u home.Repo) bool { return u.ID == name }) {
 		var err error
 		if r, err = t.open(ctx, t.project.Repos[i], into); err != nil {
-			return gitError(err)
+			return t.openError(err)
 		}
 	} else if res, ok := t.idle(ctx, []repo{r}, "set the submodule"); !ok {
 		return res

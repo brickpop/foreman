@@ -99,6 +99,38 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 	opens := slices.Contains(m.tools(lead, len(project.Repos) > 0), "open")
 	var mounts []runner.Mount
 	mounts = append(mounts, runner.Mount{Source: sandbox, Target: sandbox})
+	// Each code repo's worktree folder is a mount of its own, made if the
+	// agent hasn't opened the repo yet (open fills it later): the agent can
+	// then neither rename it nor put a symlink in its place, which would
+	// send Foreman's git, on the host, to write wherever the symlink points
+	// (EBUSY on a mount point).
+	realSandbox, err := filepath.EvalSymlinks(sandbox)
+	if err != nil {
+		return nil, err
+	}
+	mounted := []string{} // kept on the instance: open refuses any other repo (not on Direct)
+	for _, repo := range project.Repos {
+		worktree := filepath.Join(sandbox, repo.ID)
+		// A symlink or a file the agent left in its place (the agent is
+		// stopped now) goes, never followed: mounted, a symlink would put
+		// any folder of the CEO's in the container, writable.
+		if info, err := os.Lstat(worktree); err == nil && !info.IsDir() {
+			if err := os.Remove(worktree); err != nil {
+				return nil, err
+			}
+		}
+		if err := os.MkdirAll(worktree, 0o755); err != nil {
+			return nil, err
+		}
+		if real, err := filepath.EvalSymlinks(worktree); err != nil || real != filepath.Join(realSandbox, repo.ID) {
+			// Left out of mounted_repos too: open will refuse it as added after
+			// the start, and this line says why.
+			slog.Warn("not mounting a repo folder that leads out of its sandbox; open will refuse the repo until a restart mounts it", "instance", inst.ID, "repo", repo.ID, "folder", worktree)
+			continue
+		}
+		mounts = append(mounts, runner.Mount{Source: worktree, Target: worktree})
+		mounted = append(mounted, repo.ID)
+	}
 	for _, repo := range project.Repos {
 		repoDir, worktree := repo.Path, filepath.Join(sandbox, repo.ID)
 		// Only the repos it opened have a worktree: one is made when the agent
@@ -152,9 +184,13 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 	mounts = append(mounts, runner.Mount{Source: dir, Target: dir})
 
 	text := m.compose(inst, dep, team, project)
-	if hash := promptHash(text); hash != inst.PromptHash {
+	hash := promptHash(text)
+	if m.Direct {
+		mounted = nil // no mounts: open takes every repo
+	}
+	if hash != inst.PromptHash || !slices.Equal(mounted, inst.MountedRepos) || (mounted == nil) != (inst.MountedRepos == nil) {
 		err := m.change(ctx, id, func(i *store.Instance) bool {
-			i.PromptHash = hash
+			i.PromptHash, i.MountedRepos = hash, mounted
 			return true
 		})
 		if err != nil {

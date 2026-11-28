@@ -31,17 +31,19 @@ var shell = []string{"/usr/bin/env", "-u", "FOREMAN_AGENT_TOKEN", "-u", "FOREMAN
 
 // ShellCommand is the command the CEO pastes into their own terminal for a
 // shell in a running agent's container, in dir (the same path in the
-// container as on the host), as the agent's user. Foreman never runs it. With
+// container as on the host), as the agent's user. name is the process name
+// its runner.Spec started with: the container is named from it as Start
+// names it (containerName). Foreman never runs it. With
 // FOREMAN_PODMAN_SOCKET set it names that socket, so the CEO's podman reaches
 // the same service Foreman uses. Every part is single-quoted when it needs to
 // be; a part holding a quote, a backslash, a newline or a control character
 // is refused (ErrUnquotable) rather than escaped.
-func ShellCommand(container, dir string) (string, error) {
+func ShellCommand(name, dir string) (string, error) {
 	args := []string{"podman"}
 	if s := socketOverride(); s != "" {
 		args = append(args, "--url", "unix://"+s)
 	}
-	args = append(args, "exec", "-it", "--user", shellUser, "-w", dir, container)
+	args = append(args, "exec", "-it", "--user", shellUser, "-w", dir, containerName(name))
 	args = append(args, shell...)
 	quoted := make([]string, len(args))
 	for i, a := range args {

@@ -90,10 +90,10 @@ type Deps struct {
 	// nothing, and a run may open any repo, one added since it started too.
 	Direct bool
 	// ContainerShell is the command for a shell in a running instance's
-	// container (its process name) in a folder, for the CEO to paste
-	// (podman.ShellCommand), or why it can't be quoted safely; nil on an
-	// engine without containers.
-	ContainerShell func(container, dir string) (string, error)
+	// container, named from its process name as its runner names it, in a
+	// folder, for the CEO to paste (podman.ShellCommand), or why it can't be
+	// quoted safely; nil on an engine without containers.
+	ContainerShell func(name, dir string) (string, error)
 	Images         runner.Images
 	Git            Git
 	Config         Config

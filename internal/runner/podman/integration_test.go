@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -423,5 +424,24 @@ func TestCheckInit(t *testing.T) {
 	}
 	if err := r.CheckInit(ctx, "localhost/foreman/no-such-image:none"); err == nil {
 		t.Error("a missing image passed")
+	}
+}
+
+// The copied shell command names the running container: started under an
+// instance's process name (with its @), the container its command names
+// exists, and podman exec reaches it there.
+func TestShellCommandReachesTheRunningContainer(t *testing.T) {
+	r := engine(t)
+	name := fmt.Sprintf("%x-tove@ledger", time.Now().UnixNano())
+	p := start(t, r, runner.Spec{Name: name, Command: sh(`echo ready; while true; do sleep 1; done`)})
+	collect(p).waitFor(t, "ready")
+	command, err := ShellCommand(name, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := strings.Fields(command)
+	container := words[slices.Index(words, "-w")+2] // after the folder (a --url may come first)
+	if out, err := exec.Command("podman", "exec", container, "true").CombinedOutput(); err != nil {
+		t.Errorf("podman exec %s (from %q): %v: %s", container, command, err, out)
 	}
 }

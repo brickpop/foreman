@@ -77,7 +77,7 @@ func agentRoutes(mux *http.ServeMux, a Agents) {
 		case errors.Is(err, instances.ErrNotRunning):
 			writeError(w, http.StatusConflict, "NOT_RUNNING", fmt.Sprintf("%s isn't running: its container exists only while it runs.", id))
 		case errors.Is(err, instances.ErrUnquotable):
-			writeError(w, http.StatusConflict, "UNQUOTABLE", "The command can't be quoted safely: its folder or container name holds a quote, a backslash or a control character.")
+			writeError(w, http.StatusConflict, "UNQUOTABLE", "The command can't be quoted safely: its folder holds a quote, a backslash or a control character.")
 		case err != nil:
 			writeError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		default:

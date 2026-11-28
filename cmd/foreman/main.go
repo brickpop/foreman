@@ -270,7 +270,7 @@ func run(args []string, stdout io.Writer) error {
 	login := profileLogins{store: profileStore, adapters: adapters, images: engineImages, terms: newSessions(engineRunner, openLog),
 		project: h.Project}
 	// A shell to copy into an agent's container: only where agents run in one.
-	var containerShell func(container, dir string) (string, error)
+	var containerShell func(name, dir string) (string, error)
 	if running != "direct" {
 		containerShell = podman.ShellCommand
 	}

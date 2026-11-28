@@ -54,7 +54,7 @@ POST   /api/deployments                       {team, project, fresh}; fresh (def
 DELETE /api/deployments/:id                   stop
 GET    /api/instances                         the instances of the active deployments, with their status, activity line (doing) and sandbox (sandboxPath, worked out from Foreman's folder on each list, never stored)
 GET    /api/instances/:id/prompt              {prompt}: the session prompt, exactly as composed for the harness
-GET    /api/instances/:id/shell               {command}: the command for a shell in the agent's container, in its sandbox (the folder holding its repos), for the CEO to copy into their own terminal; Foreman never runs it (Security → Container shell). 404 NOT_FOUND (agent or its project); 409 NO_CONTAINER (engine = "direct"), NOT_RUNNING (no container while it isn't live), UNQUOTABLE (a quote, backslash or control character in its folder or container name)
+GET    /api/instances/:id/shell               {command}: the command for a shell in the agent's container, in its sandbox (the folder holding its repos), for the CEO to copy into their own terminal; Foreman never runs it (Security → Container shell). 404 NOT_FOUND (agent or its project); 409 NO_CONTAINER (engine = "direct"), NOT_RUNNING (no container while it isn't live), UNQUOTABLE (a quote, backslash or control character in its folder)
 GET    /api/teams/:id/agents/:agent/prompt    {prompt}: the template before any deployment, {placeholders} for its parts
 WS     /ws/pty/:instance                      bidirectional PTY bytes + resize
 POST   /api/instances/:id/wake            starts an asleep instance, or a stopped one of an active deployment (Start again); both pick up their conversation (204; any other status is left as it is)

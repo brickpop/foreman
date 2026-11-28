@@ -1,7 +1,7 @@
 import type { Instance, Project, Request } from "../api/client";
 import { openRequests } from "./inbox";
 import { projectName } from "./model";
-import { deploymentStatus, isMac } from "./sessions";
+import { deploymentStatus, foremanKeys, isMac } from "./sessions";
 import type { Accent } from "./theme";
 
 // What the rail and the project switcher show (wiki/product/features/app-shell.md#the-rail):
@@ -13,7 +13,7 @@ import type { Accent } from "./theme";
 export const railWidth = 66;
 
 /** The width of each rail item, centered in the rail. */
-export const railItemWidth = 36;
+export const railItemWidth = 40;
 
 export type RailProject = {
   id: string;
@@ -148,14 +148,15 @@ type Keys = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "me
 
 // By key position (e.code), so any layout works, and Alt's special characters on a Mac too.
 
-/** Foreman's project keys' modifiers: Cmd+Alt on a Mac, Ctrl+Alt elsewhere (the CEO,
- * 2026-11-28). */
+/** The next and previous project keys' modifiers: Cmd+Alt on a Mac, Ctrl+Alt elsewhere (the
+ * CEO, 2026-11-28). */
 const projectKeys = (e: Keys, mac: boolean) =>
   (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey && !e.shiftKey;
 
-/** Cmd+Alt+P on a Mac, Ctrl+Alt+P elsewhere, opens the project switcher from anywhere. */
+/** Cmd+Shift+K on a Mac, Ctrl+Shift+K elsewhere, opens the project switcher from anywhere
+ * (the CEO, 2026-11-28: some macOS browsers take Cmd+Alt+P and Cmd+Shift+P in their own bar). */
 export function isSwitcherShortcut(e: Keys, mac = isMac): boolean {
-  return projectKeys(e, mac) && e.code === "KeyP";
+  return foremanKeys(e, mac) && e.code === "KeyK";
 }
 
 /** Cmd+Alt+↓ / ↑ on a Mac, Ctrl+Alt+↓ / ↑ elsewhere, cycles to the next (1) or previous (-1)

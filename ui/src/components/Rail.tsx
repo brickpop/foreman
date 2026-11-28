@@ -37,11 +37,10 @@ import {
 import { MarkView, ProjectBox } from "./ProjectBox";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
-// The rail (wiki/product/features/app-shell.md#the-rail): one
-// One column (railWidth), each icon one meaning, named in a tooltip at once. Home, fixed at the
+// The rail (wiki/product/features/app-shell.md#the-rail): one column (railWidth), each icon one meaning, named in a tooltip at once. Home, fixed at the
 // top, goes to the Dashboard; under it, scrolling, the open project's sections, then
-// every other visible project as a box with its initials; fixed at the bottom, the
-// hidden projects, New project and Foreman's settings. On a narrow screen it opens as a
+// every other visible project as a box with its initials, and the hidden projects' menu;
+// fixed at the bottom, New project and Foreman's settings. On a narrow screen it opens as a
 // 260px overlay (the Shell's), where the names show instead.
 
 const icons: Record<Section, { Icon: (p: { size?: string }) => ReactElement; name?: string }> = {
@@ -54,12 +53,19 @@ const icons: Record<Section, { Icon: (p: { size?: string }) => ReactElement; nam
   settings: { Icon: SlidersIcon, name: "Project settings" },
 };
 
-/** Every rail icon's size. */
-const iconSize = "size-[18px]";
+/** Every rail icon's size, Home's house apart (18px: 60% of its square, as the initials and
+ * their padding are of a box; Dessy, 2026-11-28). In px, not rem steps, as the 14px root
+ * shrinks those. */
+const iconSize = "size-[20px]";
+const homeIconSize = "size-[18px]";
 
-/** An 18px icon's padding, centering it in the 36px row; a 28px box's. */
-const iconPad = "px-[9px]";
-const boxPad = "px-1";
+/** A 20px icon's padding, centering it in the 40px item; a 30px box's. In the narrow
+ * overlay, where items start from the left, they keep icons and boxes in one column. */
+const iconPad = "px-[10px]";
+const boxPad = "px-[5px]";
+
+/** A box's mark (and Home's): over the 30px square's top right corner, 4px past it. */
+const boxCorner = "top-[1px] right-[1px]";
 
 /** How far inside the rail's right edge its items end, centered in it: what puts a tooltip
  * or menu beside the rail rather than over it. */
@@ -70,8 +76,10 @@ const narrowOnly = "hidden max-[760px]:inline";
 
 // !: links take the accent colour by default (styles.css); the open section (Link's
 // data-status) shows raised.
+// A square, as tall as it is wide, its icon or box centered in it, so its hover background
+// sits evenly around it; from the left where the names show (the narrow overlay).
 const railItem =
-  "relative flex h-9 shrink-0 items-center gap-3 rounded-md !text-tx3 outline-none hover:bg-hover hover:!text-tx2 focus-visible:outline-2 focus-visible:outline-acc data-[status=active]:bg-raised data-[status=active]:!text-tx";
+  "relative flex h-(--rail-item) shrink-0 items-center justify-center gap-3 rounded-md max-[760px]:justify-start !text-tx3 outline-none hover:bg-hover hover:!text-tx2 focus-visible:outline-2 focus-visible:outline-acc data-[status=active]:bg-raised data-[status=active]:!text-tx";
 
 export function Rail({ onNewProject }: { onNewProject: () => void }) {
   const projects = useProjects();
@@ -92,20 +100,21 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
             <Sections project={current} />
           </nav>
         )}
-        {current && others.length > 0 && (
+        {current && (others.length > 0 || model.hidden.length > 0) && (
           <hr className="mx-2 my-1 h-px shrink-0 border-0 bg-line" />
         )}
-        {others.length > 0 && (
+        {(others.length > 0 || model.hidden.length > 0) && (
           <nav aria-label="Projects" className="flex flex-col gap-1">
             {others.map((p) => (
               <ProjectItem key={p.id} project={p} />
             ))}
+            {/* After the last box, scrolling with them (the CEO, 2026-11-28). */}
+            {model.hidden.length > 0 && <HiddenMenu projects={model.hidden} />}
           </nav>
         )}
         {model.hidden.length > 0 && <HiddenList projects={model.hidden} />}
       </Scroller>
       <div className="flex shrink-0 flex-col gap-1 border-t border-line px-1 pt-1 pb-3">
-        {model.hidden.length > 0 && <HiddenMenu projects={model.hidden} />}
         <Tip text="New project">
           <button
             type="button"
@@ -238,12 +247,12 @@ function Sections({ project }: { project: RailProject }) {
 /** A mark over an item's top right corner (a box's own corner, clear of its initials),
  * reaching 4px past it, as Home's does, well inside the rail; at the row's right end where
  * the names show (the narrow screens' overlay). */
-function MarkOn({ mark, corner = "top-0.5" }: { mark: Mark; corner?: string }) {
+function MarkOn({ mark, corner = "top-0.5 -right-1" }: { mark: Mark; corner?: string }) {
   if (!mark) return null;
   return (
     <span
       aria-hidden="true"
-      className={`absolute ${corner} -right-1 flex max-[760px]:static max-[760px]:ml-auto`}
+      className={`absolute ${corner} flex max-[760px]:static max-[760px]:ml-auto`}
     >
       <MarkView mark={mark} />
     </span>
@@ -288,16 +297,16 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
         aria-label={`Foreman, Dashboard${markLabel(mark, where)}`}
         activeOptions={{ exact: true }}
         // The Dashboard shows raised, as an open section does; the ring is the keyboard's.
-        className="group relative mt-2 mb-2 flex h-11 items-center gap-[9px] rounded-md px-1 outline-none hover:bg-hover data-[status=active]:bg-raised"
+        className="group relative mt-2 mb-2 flex h-(--rail-item) items-center justify-center gap-[9px] rounded-md px-[5px] outline-none max-[760px]:justify-start hover:bg-hover data-[status=active]:bg-raised"
       >
-        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-acc text-accInk ring-acc ring-offset-2 ring-offset-side group-focus-visible:ring-2">
-          <HomeIcon size={iconSize} />
+        <span className="grid size-[30px] shrink-0 place-items-center rounded-md bg-acc text-accInk ring-acc ring-offset-2 ring-offset-side group-focus-visible:ring-2">
+          <HomeIcon size={homeIconSize} />
         </span>
         <span className={`${narrowOnly} text-[15px] font-semibold !text-tx`}>Foreman</span>
         {/* Over the tile's top right corner, at the row's end when names show. */}
         <span
           aria-hidden="true"
-          className="absolute top-1 -right-1 flex max-[760px]:static max-[760px]:ml-auto"
+          className={`absolute ${boxCorner} flex max-[760px]:static max-[760px]:ml-auto`}
         >
           <MarkView mark={mark} />
         </span>
@@ -319,7 +328,7 @@ function ProjectItem({ project: p }: { project: RailProject }) {
       >
         <ProjectBox project={p} />
         <span className={`${narrowOnly} min-w-0 truncate`}>{p.name}</span>
-        <MarkOn mark={mark} corner="top-0" />
+        <MarkOn mark={mark} corner={boxCorner} />
       </Link>
     </Tip>
   );
@@ -328,8 +337,8 @@ function ProjectItem({ project: p }: { project: RailProject }) {
 const menuItem =
   "flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] !text-tx2 outline-none data-[highlighted]:bg-hover data-[highlighted]:!text-tx";
 
-/** [v], the hidden projects, in the footer: a menu right of the rail, bottom-aligned. Not in
- * the narrow screens' overlay, which lists them in place (HiddenList). */
+/** [v], the hidden projects, after the last project box: a menu right of the rail, level with
+ * it. Not in the narrow screens' overlay, which lists them in place (HiddenList). */
 function HiddenMenu({ projects }: { projects: RailProject[] }) {
   const mark = groupMark(projects);
   const name = `Hidden projects (${projects.length})`;
@@ -347,7 +356,7 @@ function HiddenMenu({ projects }: { projects: RailProject[] }) {
       <Menu.Portal>
         <Menu.Content
           side="right"
-          align="end"
+          align="start"
           // 4px past the rail's edge, as the tooltips.
           sideOffset={railInset + 4}
           className="z-50 flex max-h-[80vh] min-w-52 flex-col overflow-auto rounded-lg border border-line2 bg-panel p-1.5 shadow-overlay"
@@ -362,7 +371,7 @@ function HiddenMenu({ projects }: { projects: RailProject[] }) {
                   aria-label={`${p.name}${markLabel(m)}`}
                   className={menuItem}
                 >
-                  <ProjectBox project={p} />
+                  <ProjectBox project={p} small />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   <span aria-hidden="true" className="flex">
                     <MarkView mark={m} />

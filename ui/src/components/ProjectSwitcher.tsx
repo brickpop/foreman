@@ -5,8 +5,8 @@ import { isSwitcherShortcut, markOf, markWords, type RailModel } from "../app/ra
 import { firstPick, type SwitcherRow, switcherRows } from "../app/switcher";
 import { MarkView, ProjectBox } from "./ProjectBox";
 
-// The project switcher (wiki/product/features/app-shell.md#the-project-switcher): Ctrl+Alt+P
-// (Cmd+Alt+P on a Mac), from anywhere, opens it; typing filters the projects, hidden ones
+// The project switcher (wiki/product/features/app-shell.md#the-project-switcher): Ctrl+Shift+K
+// (Cmd+Shift+K on a Mac), from anywhere, opens it; typing filters the projects, hidden ones
 // included; Enter opens the one selected, Escape or the shortcut again closes it.
 
 export function ProjectSwitcher({ model, open }: { model: RailModel; open?: string }) {

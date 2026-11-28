@@ -140,13 +140,13 @@ type Keys = {
   metaKey: boolean;
 };
 
-/** Foreman's own keys on a session: Cmd+Shift on a Mac, Ctrl+Shift elsewhere
- * (on a Mac, Ctrl is the terminal's). */
-const sessionKeys = (e: Keys, mac: boolean) =>
+/** Foreman's own keys (a session's, the project switcher's): Cmd+Shift on a Mac, Ctrl+Shift
+ * elsewhere (on a Mac, Ctrl is the terminal's). */
+export const foremanKeys = (e: Keys, mac: boolean) =>
   (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.shiftKey && !e.altKey;
 
 export function isLineShortcut(e: Keys, mac = isMac): boolean {
-  return e.code === "KeyL" && sessionKeys(e, mac);
+  return e.code === "KeyL" && foremanKeys(e, mac);
 }
 
 /** The agent tab a key moves to: Cmd+Shift+← / → (Ctrl+Shift off a Mac) the
@@ -154,7 +154,7 @@ export function isLineShortcut(e: Keys, mac = isMac): boolean {
  * Line input holds text, 0 too: the keys do what the system makes them do,
  * selecting in a text box (the CEO, 2026-11-05). */
 export function agentStep(e: Keys, lineHeld: boolean, mac = isMac): -1 | 0 | 1 {
-  if (lineHeld || !sessionKeys(e, mac)) return 0;
+  if (lineHeld || !foremanKeys(e, mac)) return 0;
   return e.code === "ArrowLeft" ? -1 : e.code === "ArrowRight" ? 1 : 0;
 }
 

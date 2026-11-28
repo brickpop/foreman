@@ -160,16 +160,19 @@ describe("the project keys", () => {
   const none = { code: "KeyP", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
   const ctrlAlt = { ...none, ctrlKey: true, altKey: true };
 
-  it("opens the switcher on Ctrl+Alt+P, Cmd+Alt+P on a Mac, by key position", () => {
-    expect(isSwitcherShortcut(ctrlAlt, false)).toBe(true);
-    expect(isSwitcherShortcut({ ...ctrlAlt, altKey: false }, false)).toBe(false);
-    expect(isSwitcherShortcut({ ...ctrlAlt, shiftKey: true }, false)).toBe(false);
-    expect(isSwitcherShortcut({ ...ctrlAlt, metaKey: true }, false)).toBe(false);
-    expect(isSwitcherShortcut({ ...ctrlAlt, code: "KeyK" }, false)).toBe(false);
-    const cmdAlt = { ...none, metaKey: true, altKey: true };
-    expect(isSwitcherShortcut(cmdAlt, true)).toBe(true);
-    expect(isSwitcherShortcut(ctrlAlt, true)).toBe(false);
-    expect(isSwitcherShortcut(cmdAlt, false)).toBe(false);
+  it("opens the switcher on Ctrl+Shift+K, Cmd+Shift+K on a Mac, by key position", () => {
+    const ctrlShift = { ...none, code: "KeyK", ctrlKey: true, shiftKey: true };
+    const cmdShift = { ...none, code: "KeyK", metaKey: true, shiftKey: true };
+    expect(isSwitcherShortcut(ctrlShift, false)).toBe(true);
+    expect(isSwitcherShortcut(cmdShift, true)).toBe(true);
+    // Ctrl+K alone is the shells'; Alt or the other platform's key isn't it.
+    expect(isSwitcherShortcut({ ...ctrlShift, shiftKey: false }, false)).toBe(false);
+    expect(isSwitcherShortcut({ ...ctrlShift, altKey: true }, false)).toBe(false);
+    expect(isSwitcherShortcut(ctrlShift, true)).toBe(false);
+    expect(isSwitcherShortcut(cmdShift, false)).toBe(false);
+    expect(isSwitcherShortcut({ ...ctrlShift, code: "KeyP" }, false)).toBe(false);
+    // The old keys no longer open it.
+    expect(isSwitcherShortcut({ ...ctrlAlt, code: "KeyP" }, false)).toBe(false);
   });
 
   it("cycles on Ctrl+Alt+↓ / ↑, Cmd+Alt on a Mac, and leaves other keys alone", () => {

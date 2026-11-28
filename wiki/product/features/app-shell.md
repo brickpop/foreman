@@ -18,16 +18,16 @@ Screens: [Dashboard](./dashboard.md); a [Project](./project-page.md), with its s
 
 ## The rail
 
-One column, `--side` background, `--line` right border, each icon with one meaning always (the CEO, 2026-11-28: one column only). Every item is a 36px-wide row, centered in the column (`--tx3`, `--hover` on hover, the current place `--raised` `--tx`, an `--acc` outline for keyboard focus), with a [tooltip](#tooltips) and an `aria-label` of its name. Top to bottom (the CEO, 2026-11-28; Dessy's specs):
+One column, `--side` background, `--line` right border, each icon with one meaning always (the CEO, 2026-11-28: one column only). Every item is a 40px square, centered in the column (13px each side), its icon or box centered in it, so its hover background sits evenly around it (the CEO, 2026-11-28; sizes Dessy's, in px; in the narrow overlay, where names show, a 40px-high row from the left, icons and boxes in one column) (`--tx3`, `--hover` on hover, the current place `--raised` `--tx`, an `--acc` outline for keyboard focus), with a [tooltip](#tooltips) and an `aria-label` of its name. Top to bottom (the CEO, 2026-11-28; Dessy's specs):
 
-1. **Home**, fixed at the top: a 28px accent square (`--acc`) with a house (18px, `--accInk`). A click always goes to the **Dashboard**, where it shows raised (`--raised`), as an open section does; a ring shows only for keyboard focus. Its badge sits on its top right, inside the rail. It is a plain link: the [project switcher](#the-project-switcher) opens by its shortcut only.
+1. **Home**, fixed at the top: a 30px accent square (`--acc`) with a house (18px, `--accInk`: 60% of the square, as a box's initials are). A click always goes to the **Dashboard**, where it shows raised (`--raised`), as an open section does; a ring shows only for keyboard focus. Its badge sits on its top right, inside the rail. It is a plain link: the [project switcher](#the-project-switcher) opens by its shortcut only.
 2. **The middle**, the only part that scrolls when the rail overflows (its scrollbar hidden, a 12px fade at each edge with more beyond it; the current section scrolls into view as the page loads and on a project switch):
-   - **The open project's sections**, one icon each (18px): **Session** (a terminal window), **Inbox** (a tray), **Board** (columns), **Repos** (a fork), **Wiki** (a book), **Team** (two people), **Project settings** (sliders).
-   - A divider (`--line`), then **every other visible project as a box**: 28px, radius 6, 1–2 initials (11px 600) of how it shows, the first letters of its first two words (split on spaces, `-`, `_`, `.`), or of its only word, letters and digits only (none left: its id's first letter). Its hue comes from its id, the same every time (FNV-1a onto six: blue, green, purple, teal, orange, pink; never amber), in its hue, on a soft tint of it (`--hueBox`, `--hueBoxTx`), readable at 4.5:1 or more. Its mark sits over the box's top right corner, clear of the initials. A click opens its **Session**. `projectInitials` and `projectHue` in `ui/src/app/rail.ts`.
+   - **The open project's sections**, one icon each (20px): **Session** (a terminal window), **Inbox** (a tray), **Board** (columns), **Repos** (a fork), **Wiki** (a book), **Team** (two people), **Project settings** (sliders).
+   - A divider (`--line`), then **every other visible project as a box**: 30px, radius 6, 1–2 initials (12px 600) of how it shows, the first letters of its first two words (split on spaces, `-`, `_`, `.`), or of its only word, letters and digits only (none left: its id's first letter). Its hue comes from its id, the same every time (FNV-1a onto six: blue, green, purple, teal, orange, pink; never amber), in its hue, on a soft tint of it (`--hueBox`, `--hueBoxTx`), readable at 4.5:1 or more. Its mark sits over the box's top right corner, clear of the initials. A click opens its **Session**. `projectInitials` and `projectHue` in `ui/src/app/rail.ts`.
+   - Right after the last box, scrolling with them (the CEO, 2026-11-28), **Hidden projects** (a chevron pointing down), only while some project is [hidden](../models/project-config.md#the-project-record): a menu right of the rail, level with the button, a row per hidden project with its box, name and mark; Escape closes it, back to the button.
 
-   Off a project (the Dashboard, Settings, the Chief of Staff) there are no sections and no divider: every visible project shows as a box under Home.
-3. **The footer**, fixed (a `--line` border above):
-   - **Hidden projects** (a chevron pointing down), only while some project is [hidden](../models/project-config.md#the-project-record): a menu right of the rail, bottom-aligned, a row per hidden project with its box, name and mark; Escape closes it, back to the button.
+   Off a project (the Dashboard, Settings, the Chief of Staff) there are no sections and no divider: every visible project shows as a box under Home, then Hidden projects.
+3. **The footer**, fixed (a `--line` border above), holds only these two:
    - **New project** (a plus): opens [Add a project](./add-project.md).
    - **Foreman settings**, a gear: opens [Settings](./settings.md), and shows active on every Settings page, the team and agent pages included. Sliders and gear never look alike.
 
@@ -47,7 +47,7 @@ One mark per item: a **needs-you badge** (`--attn`, `--attnInk`, Mono 600 10px, 
 | Inbox icon | The open project's badge |
 | Session icon | The open project's busy dot |
 
-Every mark sits over its item's top right corner, reaching 4px past it, so a `9+` stays well inside the rail. The item's tooltip says what it means, after its name. Screen readers hear the mark in the item's name: `Foreman, Dashboard. 3 requests need you in other projects`, `Inbox. 2 requests need you`, `Session. running`.
+Every mark sits over its item's top right corner, reaching 4px past it (Home's and a box's: past its 30px square's corner, 4px above and beyond it), so a `9+` stays well inside the rail. The item's tooltip says what it means, after its name. Screen readers hear the mark in the item's name: `Foreman, Dashboard. 3 requests need you in other projects`, `Inbox. 2 requests need you`, `Session. running`.
 
 ### Tooltips
 
@@ -55,7 +55,7 @@ Every rail item shows its name in a tooltip (the CEO, 2026-11-28; Radix Tooltip)
 
 ### The project switcher
 
-A HUD to jump to a project (the CEO, 2026-11-28; Dessy's spec). **`Ctrl+Alt+P`** (**`Cmd+Alt+P`** on a Mac) opens it from anywhere; pressed again, it closes it. `Ctrl+K` is not used: shells use it.
+A HUD to jump to a project (the CEO, 2026-11-28; Dessy's spec). **`Ctrl+Shift+K`** (**`Cmd+Shift+K`** on a Mac; the CEO, 2026-11-28: some macOS browsers act on `Cmd+Alt+P` and `Cmd+Shift+P` in their own bar) opens it from anywhere; pressed again, it closes it. It is caught by the window before the terminal, as Line's `Ctrl+Shift+L` is. `Ctrl+K` alone is not used: shells use it.
 
 - **The box**: centered, `min(520px, 100% − 32px)` wide, 18vh from the top (16px under 760px, leaving room for a phone's keyboard), on the dialogs' dim backdrop (a click on it closes); `--panel`, `--line` border, radius 14, the overlay shadow, no title row. It opens and closes with no motion.
 - **The input**, 15px, its placeholder `Go to a project…`, a `--line` border under it. It holds the focus while the switcher is open.

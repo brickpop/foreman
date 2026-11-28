@@ -169,7 +169,8 @@ function Entry({
   const lines = (title: string, about: string) => (
     <>
       <span
-        className={`truncate text-[13px] ${selected ? "text-tx" : strong ? "font-medium text-tx" : "text-tx2"}`}
+        // In the accent colour, the line under it neutral (the CEO, 2026-11-28).
+        className={`truncate text-[13px] text-accTx ${strong ? "font-medium" : ""}`}
       >
         {title}
       </span>

@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The CEO's merge into a target (wiki/product/features/pipeline-and-merges.md#merge-to-a-target).
@@ -257,14 +259,33 @@ type TreeError struct {
 func (e *TreeError) Error() string { return e.Tree + ": " + e.Err.Error() }
 func (e *TreeError) Unwrap() error { return e.Err }
 
+// RollbackError is a FreeBranch that failed (Err) and couldn't undo all it
+// had done: Left says, a sentence each, what stays as it is now and where
+// the branch's head is kept.
+type RollbackError struct {
+	Err  error
+	Left []string
+}
+
+func (e *RollbackError) Error() string {
+	return e.Err.Error() + ", and undoing it didn't finish: " + strings.Join(e.Left, "; ")
+}
+func (e *RollbackError) Unwrap() error { return e.Err }
+
+// undoTimeout bounds undoing a failed FreeBranch, which runs even once the
+// caller's context is done: stopping halfway would leave a branch deleted.
+const undoTimeout = 30 * time.Second
+
 // FreeBranch detaches each worktree (one per repo) from branch, at the commit
 // it is on (its files, index and changes not committed untouched), and
 // deletes branch in each repo, its head first kept under backup (a
 // BackupRef). All of it runs holding every repo's lock (Locked), still called
 // first, once. Nothing changes if still fails, or a worktree isn't on branch
 // (ErrOtherBranch) or is in a merge (ErrMerging), both as a TreeError. If a
-// step fails, everything done is undone: the branch restored, the worktree
-// checked out on it again, the backup removed.
+// step fails, everything done is undone, even when ctx is done (undoTimeout):
+// the branch restored, the worktree checked out on it again, and the backup
+// removed once the branch is back at it. What can't be undone is a
+// RollbackError, the backup kept.
 func (g *CLI) FreeBranch(ctx context.Context, frees []Free, branch, backup string, still func() error) error {
 	if !ValidBranch(ctx, branch) || !strings.HasPrefix(backup, "refs/foreman/") || len(frees) == 0 {
 		return ErrBadBranch
@@ -293,22 +314,51 @@ func (g *CLI) FreeBranch(ctx context.Context, frees []Free, branch, backup strin
 				return &TreeError{f.Tree, err}
 			}
 		}
-		// Each step done, to undo in reverse on a failure.
-		var undos []func()
-		step := func(f Free, undo func(), dir string, args ...string) error {
+		// Each step done, undone in reverse on a failure; an undo that fails
+		// says what it left.
+		var undos []func(context.Context) string
+		step := func(f Free, undo func(context.Context) string, dir string, args ...string) error {
 			if _, err := run(ctx, dir, args...); err != nil {
+				failed := &TreeError{f.Tree, err}
+				uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
+				defer cancel()
+				var left []string
 				for _, u := range slices.Backward(undos) {
-					u()
+					if l := u(uctx); l != "" {
+						left = append(left, l)
+					}
 				}
-				return &TreeError{f.Tree, err}
+				if len(left) > 0 {
+					return &RollbackError{Err: failed, Left: left}
+				}
+				return failed
 			}
 			undos = append(undos, undo)
 			return nil
 		}
 		for i, f := range frees {
-			reattach := func() { _, _ = run(ctx, f.Tree, "checkout", "--quiet", branch) }
-			unbackup := func() { _, _ = run(ctx, f.Repo, "update-ref", "-d", backup) }
-			restore := func() { _, _ = run(ctx, f.Repo, "update-ref", "refs/heads/"+branch, heads[i]) }
+			reattach := func(ctx context.Context) string {
+				if _, err := run(ctx, f.Tree, "checkout", "--quiet", branch); err != nil {
+					return fmt.Sprintf("%s stays detached at %.8s (%v)", f.Tree, heads[i], err)
+				}
+				return ""
+			}
+			unbackup := func(ctx context.Context) string {
+				if at, err := g.Resolve(ctx, f.Repo, "refs/heads/"+branch); err != nil || at != heads[i] {
+					return fmt.Sprintf("%s: %s's head, %.8s, stays under %s", f.Repo, branch, heads[i], backup)
+				}
+				if _, err := run(ctx, f.Repo, "update-ref", "-d", backup, heads[i]); err != nil {
+					return fmt.Sprintf("%s: %s stays (%v)", f.Repo, backup, err)
+				}
+				return ""
+			}
+			// Made again only where nothing took its name meanwhile.
+			restore := func(ctx context.Context) string {
+				if _, err := run(ctx, f.Repo, "update-ref", "refs/heads/"+branch, heads[i], ""); err != nil {
+					return fmt.Sprintf("%s: %s isn't back (%v)", f.Repo, branch, err)
+				}
+				return ""
+			}
 			if err := step(f, reattach, f.Tree, "checkout", "--quiet", "--detach"); err != nil {
 				return err
 			}

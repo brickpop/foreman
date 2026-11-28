@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -750,5 +751,44 @@ func TestFreeingAgreesWithTheList(t *testing.T) {
 	}
 	if on := f.git(web, "branch", "--show-current"); on != toveMain {
 		t.Errorf("your checkout of web is on %q", on)
+	}
+}
+
+// A free that fails and can't undo all it did says so, with what stays and
+// where the branch's head is kept, never just "kept".
+func TestCleanupSaysWhenFreeingCantBeUndone(t *testing.T) {
+	f := newFixture(t)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	// web's backup fails, and so does making api's branch again.
+	writeFile(t, filepath.Join(bin, "git"), `#!/bin/sh
+case " $* " in
+*"/ledger/web update-ref refs/foreman/cleaned/"*) echo "fixture: no backup" >&2; exit 1;;
+*" update-ref refs/heads/`+toveMain+` "*) echo "fixture: no restore" >&2; exit 1;;
+esac
+exec `+real+` "$@"
+`)
+	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	done, err := f.w.DeleteBranches(ctx, "ledger", []BranchPick{{Repo: "api", Branch: toveMain}, {Repo: "web", Branch: toveMain}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(done.Removed) != 0 || len(done.Kept) != 2 {
+		t.Fatalf("removed %+v, kept %+v", done.Removed, done.Kept)
+	}
+	api := filepath.Join(f.root, "ledger", "api")
+	for _, c := range done.Kept {
+		if !strings.Contains(c.Why, "undoing it didn't finish") || !strings.Contains(c.Why, api+": "+toveMain+"'s head") || !strings.Contains(c.Why, "stays under refs/foreman/cleaned/") {
+			t.Errorf("kept %+v", c)
+		}
+	}
+	if refs := f.git(api, "for-each-ref", "--format=%(refname)", "refs/foreman/cleaned/"); refs == "" {
+		t.Error("api's backup went")
 	}
 }

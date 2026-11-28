@@ -650,9 +650,13 @@ func (w *Workflow) freeHeld(ctx context.Context, p home.Project, repos map[strin
 	}
 	err := w.Git.FreeBranch(ctx, frees, branch, git.BackupRef("cleaned", w.Now(), branch), still)
 	var tree *git.TreeError
+	var rollback *git.RollbackError
 	switch {
 	case errors.Is(err, errStarted):
 		keep(agent + " started meanwhile")
+	case errors.As(err, &rollback):
+		// Not all as it was: what stays, and where the branch's head is kept.
+		keep(rollback.Error())
 	case errors.As(err, &tree):
 		i := slices.IndexFunc(frees, func(f git.Free) bool { return f.Tree == tree.Tree })
 		repo := siblings[max(i, 0)].ID

@@ -1,9 +1,12 @@
 package git
 
 import (
+	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -783,4 +786,85 @@ func TestLockedInAnyOrder(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("deadlocked")
 	}
+}
+
+// wrapGit puts a git first on PATH that runs script (sh), then the real git
+// with the same arguments.
+func wrapGit(t *testing.T, script string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "git"), "#!/bin/sh\n"+script+"\nexec "+real+" \"$@\"\n")
+	if err := os.Chmod(filepath.Join(dir, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A failure whose undo can't restore the branch keeps its backup, and says
+// what stays and where the head is.
+func TestFreeBranchKeepsTheBackupWhenRestoringFails(t *testing.T) {
+	ctx := testCtx(t)
+	const branch, backup = "wt/ledger/tove/x", "refs/foreman/cleaned/x"
+	g, frees := freeFixture(t, branch)
+	head := mustRun(t, frees[0].Repo, "rev-parse", "refs/heads/"+branch)
+	mustRun(t, frees[1].Repo, "update-ref", backup+"/y", "main") // the second repo's backup fails
+	wrapGit(t, `case " $* " in *" update-ref refs/heads/`+branch+` "*) echo "fixture: no restore" >&2; exit 1;; esac`)
+	err := g.FreeBranch(ctx, frees, branch, backup, func() error { return nil })
+	var rollback *RollbackError
+	if !errors.As(err, &rollback) {
+		t.Fatalf("%v, want a RollbackError", err)
+	}
+	if kept := mustRun(t, frees[0].Repo, "rev-parse", backup); kept != head {
+		t.Errorf("the backup is at %q, want %s", kept, head)
+	}
+	for _, want := range []string{
+		frees[0].Repo + ": " + branch + " isn't back",
+		frees[0].Repo + ": " + branch + "'s head, " + head[:8] + ", stays under " + backup,
+		frees[0].Tree + " stays detached at " + head[:8],
+	} {
+		if !slices.ContainsFunc(rollback.Left, func(l string) bool { return strings.HasPrefix(l, want) }) {
+			t.Errorf("Left %q lacks %q", rollback.Left, want)
+		}
+	}
+	// The second repo, whose own steps were undone, is as it was.
+	if on := mustRun(t, frees[1].Tree, "branch", "--show-current"); on != branch {
+		t.Errorf("%s on %q", frees[1].Tree, on)
+	}
+}
+
+// Undoing finishes after the caller's context is cancelled: here while the
+// second repo's backup is being made.
+func TestFreeBranchUndoesAfterCancel(t *testing.T) {
+	const branch, backup = "wt/ledger/tove/x", "refs/foreman/cleaned/x"
+	g, frees := freeFixture(t, branch)
+	heads := map[string]string{}
+	for _, f := range frees {
+		heads[f.Repo] = mustRun(t, f.Repo, "rev-parse", "refs/heads/"+branch)
+		heads[f.Tree+":on"] = mustRun(t, f.Tree, "branch", "--show-current")
+		heads[f.Tree+":status"] = mustRun(t, f.Tree, "status", "--porcelain")
+	}
+	mark := filepath.Join(t.TempDir(), "mark")
+	wrapGit(t, `case " $* " in *" update-ref `+backup+` "*)
+	if [ -e "`+mark+`" ]; then touch "`+mark+`.second"; exec sleep 30; fi
+	touch "`+mark+`";; esac`)
+	ctx, cancel := context.WithCancel(testCtx(t))
+	go func() {
+		for {
+			if _, err := os.Stat(mark + ".second"); err == nil {
+				cancel()
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	err := g.FreeBranch(ctx, frees, branch, backup, func() error { return nil })
+	var rollback *RollbackError
+	if err == nil || errors.As(err, &rollback) {
+		t.Fatalf("%v, want a failure fully undone", err)
+	}
+	unchanged(t, g, frees, branch, heads)
 }

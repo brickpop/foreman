@@ -63,6 +63,15 @@ Beside the rail, at the tile's top, with no gap (`--panel`, `--line2` border, ra
 
 Data: projects from the [home](../models/home.md), instances from the runtime state ([Deployment](../models/deployment.md)), the badges from open [requests](../models/request.md). All of it updates live from server events ([API](../architecture/api.md)).
 
+## The side panel
+
+260px between the rail and the page (`--side`, a `--line` right border), on the **Wiki** and **Repos** sections only, holding their file trees: the wiki's ([Wiki reader](./wiki-reader.md#file-tree)), or the project's repos, each unfolding into its files ([Repos → A repo's page](./repos.md#a-repos-page)). The pages have no tree column of their own: one tree only (the design the CEO accepted on 2026-11-28).
+
+- **The rail opens it:** Wiki or Repos clicked from another section opens that section and the panel; clicked again there, it opens or closes the panel and stays on the page (the entry or file open stays). Other icons leave it as it was.
+- **Remembered** open or closed in this browser (`foreman.sidePanel`), one state for both. Open on a first visit.
+- **Keyboard:** the trees keep their keys (Tab moves through the rows, Enter or Space opens a file or folds a folder). The panel is a labelled region: `Wiki files`, `Repo files`. On its own section, the rail's Wiki or Repos icon says whether the panel is open (`aria-expanded`) and points at it (`aria-controls`).
+- **Under 760px** it opens over the page (as the rail's overlay, a dimmed backdrop), from a toggle named after it (**`Wiki files`**, **`Repo files`**) at the right end of the project's bar, or from the rail, and closes when a file is picked, on Escape, or a click beside it. Opening, the keyboard goes to the selected row (else the first); closing, back to the toggle. It never shows on its own as a page loads, and follows the window as it crosses 760px.
+
 ## Overlays
 
 | Overlay | Geometry | Layer |

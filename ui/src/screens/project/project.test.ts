@@ -3,7 +3,7 @@ import type { Board, Card, MergeRequest, Node, Request } from "../../api/client"
 import { agentBranch, linkLine } from "../../app/model";
 import { cellLook, columnLabel, laneLabel, lanesShown, moveOf, revealBy } from "./Board";
 import { sourceLabel } from "./Pipeline";
-import { treeLabel } from "./Wiki";
+import { treeLabel } from "./WikiFiles";
 
 const card = (path: string, column: string, lane: string) => ({ path, column, lane }) as Card;
 const board = (cards: Card[], lanes: string[] = []) =>

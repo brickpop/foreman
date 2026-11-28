@@ -5,8 +5,8 @@ import { reviewOf } from "../../app/project";
 import { useRepoName, useRequests, useReviews, useTeams } from "../../app/queries";
 import { reviewGroups, statusLabel } from "../../app/reviews";
 import { Empty, Loading, Panel, SectionTitle } from "../../components/ui";
-import { useProject } from "../Project";
 import { ProjectRequest } from "./Pipeline";
+import { useProject } from "./useProject";
 
 // A project's Inbox (wiki/product/features/reviews.md#the-inbox): what waits
 // on the CEO there (the reviews to decide, then the other requests), what

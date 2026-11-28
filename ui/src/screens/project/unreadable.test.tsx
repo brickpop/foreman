@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { plural } from "../../app/model";
 import { FrontmatterError } from "../../components/Frontmatter";
 import { UnreadNotice } from "./Board";
-import { UnreadableMark } from "./Wiki";
+import { UnreadableMark } from "./WikiFiles";
 
 // An entry whose header the wiki library couldn't read has no fields. The reader,
 // the tree and the board each say so with the library's reason, as the server

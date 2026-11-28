@@ -22,7 +22,7 @@ import { Confirm, Modal } from "../../components/Overlays";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toasts";
 import { Button, Card, cover, Field, Loading } from "../../components/ui";
-import { useProject } from "../Project";
+import { useProject } from "./useProject";
 
 // A project's Repos section (wiki/product/features/repos.md): a card per
 // code repo, wherever it is on disk, each opening its own page (Repo), with

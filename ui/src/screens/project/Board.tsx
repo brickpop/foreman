@@ -18,7 +18,7 @@ import { useToast } from "../../components/Toasts";
 import { Button, Loading, Segmented } from "../../components/ui";
 import { WikiArticle } from "../../components/WikiArticle";
 import { ScaffoldNotice, WikiSetup } from "../../components/WikiSetup";
-import { useProject } from "../Project";
+import { useProject } from "./useProject";
 
 // A kanban over wiki entries (wiki/product/features/board.md). A move rewrites
 // one or two frontmatter lines, version-guarded.

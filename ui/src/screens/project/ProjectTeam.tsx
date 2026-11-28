@@ -31,9 +31,9 @@ import {
   SectionTitle,
   Segmented,
 } from "../../components/ui";
-import { useProject } from "../Project";
 import { Activity } from "./Activity";
 import { InFlight, Merged } from "./Pipeline";
+import { useProject } from "./useProject";
 
 // A project's Team section (wiki/product/features/project-team.md):
 // the team on it, its agents with what they do and the branch

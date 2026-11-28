@@ -15,8 +15,6 @@ import {
 import {
   branchOwner,
   bytes,
-  crumbs,
-  folderOf,
   folderPage,
   type GraphRow,
   graph,
@@ -24,18 +22,17 @@ import {
   readmeOf,
   shownAt,
 } from "../../app/repos";
-import { TreeChildren, TreeRow } from "../../components/FileTree";
 import { Frontmatter, FrontmatterError } from "../../components/Frontmatter";
 import { Chevron } from "../../components/icons";
 import { Markdown, type ResolvedLink } from "../../components/Markdown";
 import { Button, Empty, Loading, Panel, Segmented } from "../../components/ui";
-import { useProject } from "../Project";
+import { useProject } from "./useProject";
 
 // A repo's page in the project's Repos section (wiki/product/features/repos.md),
 // laid out as GitHub does (the CEO, 2026-11-02): read-only and as committed,
-// the branch in a dropdown, its latest commit above the files, the file tree
-// beside the file open (its README until one is picked), and the history
-// taking the page when asked for. Branch, file and history are in the URL, so
+// the branch in a dropdown, its latest commit above the file open (its README
+// until one is picked; the file tree is in the side panel, RepoFiles), and the
+// history taking the page when asked for. Branch, file and history are in the URL, so
 // a link (an agent's worktree, on Deployment) opens them.
 
 type At = { repo: string; branch: string };
@@ -103,29 +100,20 @@ export function Repo() {
               <History project={project.id} at={at} />
             </div>
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-[minmax(180px,260px)_minmax(0,1fr)] gap-6">
-              {/* Keyed by branch: another branch's tree starts folded. */}
-              <Tree
-                key={at.branch}
-                project={project.id}
-                at={at}
-                path={search.path ?? ""}
-                onPick={(path) => go({ path })}
-              />
-              <div className="min-h-0 min-w-0 overflow-auto">
-                {search.path?.endsWith("/") ? (
-                  <FolderView
-                    project={project.id}
-                    at={at}
-                    path={search.path.slice(0, -1)}
-                    onOpen={open}
-                  />
-                ) : search.path ? (
-                  <FileView project={project.id} at={at} path={search.path} onOpen={open} />
-                ) : (
-                  <Readme project={project.id} at={at} onOpen={open} />
-                )}
-              </div>
+            // The branch's files are in the side panel (RepoFiles).
+            <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+              {search.path?.endsWith("/") ? (
+                <FolderView
+                  project={project.id}
+                  at={at}
+                  path={search.path.slice(0, -1)}
+                  onOpen={open}
+                />
+              ) : search.path ? (
+                <FileView project={project.id} at={at} path={search.path} onOpen={open} />
+              ) : (
+                <Readme project={project.id} at={at} onOpen={open} />
+              )}
             </div>
           )}
         </>
@@ -308,120 +296,6 @@ function LastCommit({
       </span>
     </button>
   );
-}
-
-/** The branch's files as a tree: a folder opens in place (read when opened),
- * a file opens beside it. The folders above the file open are open. */
-function Tree({
-  project,
-  at,
-  path,
-  onPick,
-}: {
-  project: string;
-  at: At;
-  path: string;
-  onPick: (path: string) => void;
-}) {
-  const [open, setOpen] = useState(() => new Set(above(path)));
-  // A link to a file far down opens its folders; the CEO's folding stays.
-  useEffect(() => {
-    setOpen((now) => new Set([...now, ...above(path)]));
-  }, [path]);
-  const toggle = (folder: string) =>
-    setOpen((now) => {
-      const next = new Set(now);
-      if (!next.delete(folder)) next.add(folder);
-      return next;
-    });
-  return (
-    <nav aria-label="Files" className="flex min-h-0 flex-col overflow-auto pr-1">
-      <Folder
-        project={project}
-        at={at}
-        path=""
-        depth={0}
-        open={open}
-        selected={path}
-        onToggle={toggle}
-        onPick={onPick}
-      />
-    </nav>
-  );
-}
-
-/** The folders a path is in, outermost first. */
-const above = (path: string) => crumbs(folderOf(path)).map((c) => c.path);
-
-function Folder({
-  project,
-  at,
-  path,
-  depth,
-  open,
-  selected,
-  onToggle,
-  onPick,
-}: {
-  project: string;
-  at: At;
-  path: string;
-  depth: number;
-  open: Set<string>;
-  selected: string;
-  onToggle: (folder: string) => void;
-  onPick: (path: string) => void;
-}) {
-  const tree = useRepoTree(project, at.repo, at.branch, path);
-  if (tree.isPending) return <Loading rows={depth === 0 ? 6 : 1} />;
-  if (tree.isError)
-    return <p className="m-0 px-1.5 py-1 text-[12.5px] text-err">{tree.error.message}</p>;
-  if (tree.data.length === 0 && depth === 0)
-    return <p className="m-0 px-2 text-[13px] text-tx4">Nothing committed here yet.</p>;
-  return tree.data.map((e) => {
-    const to = path ? `${path}/${e.name}` : e.name;
-    if (e.kind === "module")
-      return (
-        <TreeRow key={e.name} mono after={<span className="font-sans text-[11px]">submodule</span>}>
-          {e.name}
-        </TreeRow>
-      );
-    if (e.kind === "dir") {
-      const isOpen = open.has(to);
-      return (
-        <div key={e.name} className="flex flex-col">
-          <TreeRow folder mono open={isOpen} onClick={() => onToggle(to)}>
-            {e.name}
-          </TreeRow>
-          {isOpen && (
-            <TreeChildren>
-              <Folder
-                project={project}
-                at={at}
-                path={to}
-                depth={depth + 1}
-                open={open}
-                selected={selected}
-                onToggle={onToggle}
-                onPick={onPick}
-              />
-            </TreeChildren>
-          )}
-        </div>
-      );
-    }
-    return (
-      <TreeRow
-        key={e.name}
-        mono
-        current={to === selected}
-        onClick={() => onPick(to)}
-        after={e.kind === "link" && <span className="font-sans text-[11px] text-tx4">link</span>}
-      >
-        {e.name}
-      </TreeRow>
-    );
-  });
 }
 
 /** What shows before a file is picked: the root's README (or index.md), else

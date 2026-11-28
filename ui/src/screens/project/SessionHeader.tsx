@@ -10,7 +10,7 @@ import { branchesOf, worktreeRows } from "../../app/repos";
 import { Chevron } from "../../components/icons";
 import { RepoName } from "../../components/RepoName";
 import { Button, CopyButton } from "../../components/ui";
-import { useProject } from "../Project";
+import { useProject } from "./useProject";
 
 // The Session header's agent parts (wiki/product/features/sessions.md#header): the
 // shown agent's branch, which a click copies; its worktrees, each a menu row to copy,

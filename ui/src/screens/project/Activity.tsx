@@ -17,7 +17,7 @@ import { rosterOrder } from "../../app/sessions";
 import { Chevron } from "../../components/icons";
 import { ActionRow, CallMap, FilterStrip, namesOf, ThreadRow } from "../../components/TeamActivity";
 import { Button, Empty, Loading, Panel, SectionTitle } from "../../components/ui";
-import { useProject } from "../Project";
+import { useProject } from "./useProject";
 
 // The Team section's Activity view (wiki/product/features/project-activity.md):
 // its team's messages and git actions as one timeline, newest first, 50 at a

@@ -40,8 +40,9 @@ import { ReloadButton } from "../../components/ReloadButton";
 import { Terminal, type TerminalHandle } from "../../components/Terminal";
 import { useToast } from "../../components/Toasts";
 import { Button, CopyButton, Dot, LeadTag, Loading, Spinner } from "../../components/ui";
-import { ProjectBar, useProject } from "../Project";
+import { ProjectBar } from "../Project";
 import { AgentBranch, FilesMenu, WorktreesMenu } from "./SessionHeader";
+import { useProject } from "./useProject";
 
 // A project's Session section (wiki/product/features/sessions.md): the team
 // on the project, its agent tabs and the chosen agent's terminal. The rest of
@@ -177,7 +178,7 @@ function NoTeam({ project }: { project: string }) {
   const stopped = useStoppedDeployments().data ?? [];
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ProjectBar section="Session" />
+      <ProjectBar section="session" />
       <div className="grid flex-1 place-items-center p-6">
         <div className="flex min-h-[220px] w-full max-w-[440px] flex-col items-center justify-center gap-2 rounded-xl border border-line2 px-6 text-center">
           <h2 className="m-0 text-[15px] font-semibold">No team on {projectNameOf(project)} yet</h2>

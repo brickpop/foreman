@@ -16,7 +16,7 @@ import { Confirm } from "../../components/Overlays";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toasts";
 import { Button, GroupCard } from "../../components/ui";
-import { useProject } from "../Project";
+import { useProject } from "./useProject";
 
 // A project's Settings section (wiki/product/features/project-settings.md):
 // its configuration. The team on it is its Team section.

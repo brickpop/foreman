@@ -19,6 +19,8 @@ import {
   type RailProject,
   railModel,
 } from "../app/rail";
+import { isNarrow } from "../app/screen";
+import { hasPanel, railClick, sidePanelId, useSidePanel } from "../app/sidePanel";
 import { useHoverMenu } from "./hoverMenu";
 import {
   BoardIcon,
@@ -90,8 +92,10 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
   );
 }
 
-/** The open project's sections. */
+/** The open project's sections. Wiki and Repos also open or close the side panel. */
 function Sections({ project }: { project: RailProject }) {
+  const here = sectionOf(useLocation({ select: (l) => l.pathname }))?.path;
+  const panel = useSidePanel(here);
   return sections.map((s) => {
     const { Icon, name = s.label } = icons[s.path];
     const mark: Mark =
@@ -108,6 +112,15 @@ function Sections({ project }: { project: RailProject }) {
         aria-label={`${name}${markLabel(mark)}`}
         title={name}
         className={railItem}
+        {...(s.path === here &&
+          hasPanel(here) && { "aria-expanded": panel.shown, "aria-controls": sidePanelId })}
+        onClick={(e) => {
+          const click = railClick(s.path, here, panel.shown);
+          // Set only when it changes what is stored or what shows.
+          const to = click.open;
+          if (to !== undefined && (to !== panel.open || to !== panel.shown)) panel.setOpen(to);
+          if (!click.navigate) e.preventDefault();
+        }}
       >
         <Icon size={iconSize} />
         <span className={narrowOnly}>{name}</span>
@@ -145,8 +158,6 @@ function MarkView({ mark }: { mark: Mark }) {
     </span>
   );
 }
-
-const narrow = () => window.matchMedia("(width < 760px)").matches;
 
 /** The Foreman tile: a click goes to the Dashboard; resting on it, or focusing it
  * with the keyboard, opens the project popover. Ctrl+Alt+P opens it from anywhere,
@@ -206,7 +217,7 @@ function Tile({
     e.preventDefault();
     e.stopPropagation();
     // On a narrow screen the tile is in the closed overlay: nothing to open beside.
-    if (step === 0) return narrow() ? undefined : openList();
+    if (step === 0) return isNarrow() ? undefined : openList();
     const to = cycle(model, open, step);
     if (!to || to === open) return;
     const section = sectionOf(pathname)?.path;
@@ -231,7 +242,7 @@ function Tile({
           aria-label={`Foreman, Dashboard${markLabel(count > 0 ? { count } : undefined, open ? " in other projects" : "")}`}
           activeOptions={{ exact: true }}
           onPointerEnter={(e) => {
-            if (narrow()) return;
+            if (isNarrow()) return;
             if (!menu.open) opening("hover");
             menu.trigger.onPointerEnter(e);
           }}
@@ -240,7 +251,7 @@ function Tile({
           onPointerDown={(e) => e.pointerType === "mouse" && e.preventDefault()}
           onClick={() => menu.setOpen(false)}
           onFocus={(e) => {
-            if (returning.current || menu.open || narrow()) return;
+            if (returning.current || menu.open || isNarrow()) return;
             if (!e.currentTarget.matches(":focus-visible")) return;
             opening("tile");
             menu.show();

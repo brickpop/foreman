@@ -18,11 +18,11 @@ Under the header, the project's description (15px `--tx3`, at most 780px), from 
 
 ## Layout
 
-A grid (gap 24) using the full width, as a repo's page: the file tree, **always shown** (the CEO, 2026-11-01), `minmax(180px, 260px)`, then the entry, `minmax(0, 1fr)`, at most 820px wide. The tree and the entry **scroll apart**, each in its own pane, the page filling the window (the CEO, 2026-11-02): opening an entry shows its top while the tree stays where it is. Under 760px the tree goes above the entry, behind the `Files` toggle. There the two stack and the page scrolls as one. Body padding `24px 24px 24px` (`48px` at the bottom under 760px), 16px between the header, the description and the grid.
+The file tree is in the [side panel](./app-shell.md#the-side-panel) (the design the CEO accepted on 2026-11-28: one tree only), so the page holds the entry alone, at most 820px wide. The tree and the entry **scroll apart** (the CEO, 2026-11-02): opening an entry shows its top while the tree stays where it is. Under 760px the page scrolls as one. Body padding `24px 24px 24px` (`48px` at the bottom under 760px), 16px between the header, the description and the entry.
 
 ## Toolbar
 
-- **`Files`** toggle, **under 760px only** (above it the tree is always shown, so no toggle): a file-tree icon on its left (raised when open), **closed by default**. It carries no changed dot: those sit on the entries and folders in the tree.
+- **`Wiki files`** toggle, **under 760px only**, at the right end of the project's bar (above 760px the rail's Wiki icon opens and closes the panel): a file-tree icon on its left (raised when open), opening the [side panel](./app-shell.md#the-side-panel) over the page. It carries no changed dot: those sit on the entries and folders in the tree.
 
 ## File tree
 

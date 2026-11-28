@@ -194,4 +194,36 @@ export interface RepoDiff {
    * diff and no head, so it can't merge until the CEO picks another target.
    */
   targetGone: boolean;
+  /**
+   * Submodules are the submodules an open branch adds, or whose URL it
+   * changes, since it parted from its target, by path: once merged, the
+   * CEO's own git fetches them with the CEO's credentials. Empty when none,
+   * and for a decided repo.
+   */
+  submodules: SubmoduleChange[];
+  /**
+   * SubmodulesUnread says why an open repo's submodules couldn't be read
+   * (a malformed .gitmodules, say): the review shows that rather than
+   * none. "" once read.
+   */
+  submodulesUnread: string;
+}
+/**
+ * SubmoduleChange is a submodule a branch adds (Was empty) or points at
+ * another URL, or whose path its .gitmodules names twice, as that file says.
+ * A relative URL shows resolved against the repo's origin.
+ */
+export interface SubmoduleChange {
+  path: string;
+  /**
+   * URLs are every URL the branch's .gitmodules names for the path: one,
+   * unless Twice.
+   */
+  urls: string[];
+  was: string[]; // the URLs on the target's side; empty for a new one
+  /**
+   * Twice: more than one submodule section names this path (or one names
+   * two URLs): which one git fetches can't be told from the file, so all show.
+   */
+  twice: boolean;
 }

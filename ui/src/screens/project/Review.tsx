@@ -42,6 +42,7 @@ import {
   readingFile,
   reviewTeam,
   statusLabel,
+  submoduleBlocks,
   treeWidth,
   treeWidths,
 } from "../../app/reviews";
@@ -299,6 +300,7 @@ export function Review() {
             {diff.error && <p className="text-err">{diff.error.message}</p>}
             {diff.isPending && <Loading rows={8} />}
             {diff.data?.length === 0 && <Empty>Nothing to read: the review has no repo.</Empty>}
+            <SubmoduleNotice project={v.projectId} diffs={repos} />
             {repos
               .filter((r) => r.targetGone)
               .map((r) => (
@@ -752,6 +754,52 @@ const FileBox = memo(function FileBox({
     </section>
   );
 });
+
+/** One quiet notice above the diff: the submodules the branch adds or points
+ * elsewhere, whose URLs the CEO's own git fetches once merged. None when there are
+ * none. An agent's text (path, URLs, reason) is plain Mono, never a link. */
+function SubmoduleNotice({ project, diffs }: { project: string; diffs: RepoDiff[] }) {
+  const repoName = useRepoName(project);
+  const blocks = submoduleBlocks(diffs, repoName.name);
+  if (blocks.length === 0) return null;
+  // An agent's text in Mono; a URL wraps anywhere, the rest at spaces.
+  const code = "font-mono text-[12.5px] text-tx";
+  return (
+    <section
+      aria-labelledby="submodules-title"
+      className="flex flex-col gap-3 rounded-lg border border-line2 bg-panel px-4 py-3 text-[13px] break-words text-tx2"
+    >
+      <h2 id="submodules-title" className="m-0 text-[13px] font-semibold text-tx">
+        Submodules this merge adds or changes
+      </h2>
+      {blocks.map((b, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the blocks never reorder
+        <div key={i} className="flex flex-col gap-0.5">
+          <p className="m-0">
+            {b.repo} · {b.lead} {b.path !== undefined && <code className={code}>{b.path}</code>}
+            {b.why !== undefined && (
+              <>
+                <code className={code}>{b.why}</code>.
+              </>
+            )}
+          </p>
+          {b.urls.map((u, k) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a URL may repeat; the rows never reorder
+            <p key={k} className="m-0 flex gap-2 pl-4">
+              {(u.label || u.indent) && <span className="w-8 shrink-0 text-tx3">{u.label}</span>}
+              <code className={`${code} min-w-0 break-all`}>{u.url}</code>
+            </p>
+          ))}
+          {b.notes.map((n) => (
+            <p key={n} className="m-0 pl-4 text-tx3">
+              {n}
+            </p>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
 
 /** The general comments with a box to write one, then the comments listed
  * apart from the diff. */

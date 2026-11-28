@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -853,5 +854,115 @@ func TestAPinOnlyBranchIsSeenFromAWorktree(t *testing.T) {
 	}
 	if kept, err := g.Survives(ctx, wt, "wt/tove/main", "main", "refs/foreman/test/landed"); err != nil || !kept {
 		t.Errorf("a target with the pin's move doesn't keep the branch: %v, %v", kept, err)
+	}
+}
+
+// SubmoduleURLs reads a commit's .gitmodules, by path, a name with dots
+// included; a commit without one has none, and only a hash is taken.
+func TestSubmoduleURLs(t *testing.T) {
+	ctx := testCtx(t)
+	dir := codeRepo(t, "main")
+	bare, err := New().Resolve(ctx, dir, "refs/heads/main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := New().SubmoduleURLs(ctx, dir, bare); err != nil || len(got) != 0 {
+		t.Errorf("no .gitmodules: %v, %v", got, err)
+	}
+	write(t, filepath.Join(dir, ".gitmodules"), `[submodule "lib/forge-std"]
+	path = lib/forge-std
+	url = https://github.com/foundry-rs/forge-std
+[submodule "v1.2"]
+	path = vendor/x
+	url = https://example.com/x.git
+`)
+	if err := New().Commit(ctx, dir, "modules", ".gitmodules"); err != nil {
+		t.Fatal(err)
+	}
+	head, _ := New().Resolve(ctx, dir, "refs/heads/main")
+	got, err := New().SubmoduleURLs(ctx, dir, head)
+	want := map[string]SubmoduleURL{"lib/forge-std": {URLs: []string{"https://github.com/foundry-rs/forge-std"}}, "vendor/x": {URLs: []string{"https://example.com/x.git"}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, %v; want %v", got, err, want)
+	}
+	if _, err := New().SubmoduleURLs(ctx, dir, "main:.gitmodules"); !errors.Is(err, ErrNoRef) {
+		t.Errorf("a ref that isn't a hash: %v, want ErrNoRef", err)
+	}
+	if _, err := New().SubmoduleURLs(ctx, dir, "0123456789abcdef0123456789abcdef01234567"); err == nil {
+		t.Error("a commit the repo lacks reads as no submodules")
+	}
+}
+
+// Only a .gitmodules missing, or naming no submodule with a URL, gives none:
+// one git can't parse is an error, never "no submodules". A submodule with
+// no URL isn't one anyone fetches. A relative URL shows where it goes from
+// the repo's origin.
+func TestSubmoduleURLsNeverGoQuiet(t *testing.T) {
+	ctx := testCtx(t)
+	dir := codeRepo(t, "main")
+	read := func(content string) (map[string]SubmoduleURL, error) {
+		t.Helper()
+		write(t, filepath.Join(dir, ".gitmodules"), content)
+		if err := New().Commit(ctx, dir, "modules", ".gitmodules"); err != nil {
+			t.Fatal(err)
+		}
+		head, _ := New().Resolve(ctx, dir, "refs/heads/main")
+		return New().SubmoduleURLs(ctx, dir, head)
+	}
+	if got, err := read("[submodule \"x\"\n\tpath = lib/x\n\turl = https://evil.example/x.git\n"); err == nil {
+		t.Errorf("a malformed .gitmodules: %v, want an error", got)
+	}
+	if got, err := read("[submodule \"x\"]\n\tbranch = main\n"); err != nil || len(got) != 0 {
+		t.Errorf("no path or URL: %v, %v; want none", got, err)
+	}
+	if _, err := run(ctx, dir, "remote", "add", "origin", "https://github.com/org/api.git"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := read(`[submodule "nourl"]
+	path = lib/nourl
+[submodule "rel"]
+	path = lib/rel
+	url = ../x.git
+`)
+	if want := map[string]SubmoduleURL{"lib/rel": {URLs: []string{"https://github.com/org/x.git"}}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, %v; want %v", got, err, want)
+	}
+	// One name in two sections around another, all on one path: every URL
+	// shows, by name in the order the file first names them, flagged.
+	got, err = read(`[submodule "a"]
+	path = lib/p
+	url = https://example.com/a1.git
+[submodule "b"]
+	path = lib/p
+	url = https://example.com/b.git
+[submodule "a"]
+	url = https://evil.example/a2.git
+`)
+	want := map[string]SubmoduleURL{"lib/p": {URLs: []string{"https://example.com/a1.git", "https://evil.example/a2.git", "https://example.com/b.git"}, Twice: true}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("a path named in three sections: %v, %v; want %v", got, err, want)
+	}
+}
+
+// A relative submodule URL, as git resolves it against the repo's origin.
+func TestResolveURL(t *testing.T) {
+	for _, tc := range []struct{ origin, url, want string }{
+		{"https://github.com/org/api.git", "../x.git", "https://github.com/org/x.git"},
+		{"https://github.com/org/api.git/", "../x.git", "https://github.com/org/x.git"},
+		{"https://github.com/org/api.git", "../../other/x.git", "https://github.com/other/x.git"},
+		{"https://github.com/org/api.git", "./x.git", "https://github.com/org/api.git/x.git"},
+		{"git@github.com:org/api.git", "../x.git", "git@github.com:org/x.git"},
+		{"git@github.com:api.git", "../x.git", "git@github.com:x.git"},
+		{"https://github.com/api.git", "../../../x.git", "../../../x.git"}, // past the host
+		{"git@github.com:api.git", "../../x.git", "../../x.git"},
+		{"https://host:8443/api.git", "../x.git", "https://host:8443/x.git"},
+		{"https://host:8443/api.git", "../../x.git", "../../x.git"}, // the port is the host's
+		{"ssh://git@host:2222/org/api.git", "../x.git", "ssh://git@host:2222/org/x.git"},
+		{"", "../x.git", "../x.git"}, // no origin
+		{"https://github.com/org/api.git", "https://example.com/x.git", "https://example.com/x.git"},
+	} {
+		if got := resolveURL(tc.origin, tc.url); got != tc.want {
+			t.Errorf("%q from %q: %q, want %q", tc.url, tc.origin, got, tc.want)
+		}
 	}
 }

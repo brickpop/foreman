@@ -39,7 +39,7 @@ func (*fakeReviews) Review(_ context.Context, id string) (workflow.Review, error
 
 func (f *fakeReviews) ReviewDiff(_ context.Context, _ string, since bool) ([]workflow.RepoDiff, error) {
 	f.since = since
-	return []workflow.RepoDiff{{Repo: "api", Diff: "+x"}}, nil
+	return []workflow.RepoDiff{{Repo: "api", Diff: "+x", Submodules: []workflow.SubmoduleChange{{Path: "lib/x", URLs: []string{"https://example.com/x.git"}, Was: []string{}}}}}, nil
 }
 
 func (f *fakeReviews) AddComment(_ context.Context, review string, c store.ReviewComment) (store.ReviewComment, error) {
@@ -110,6 +110,9 @@ func TestReviewRoutes(t *testing.T) {
 	decodeBody(t, get(t, h, "/api/reviews/rev-1/diff?since=1"), &diffs)
 	if len(diffs) != 1 || !f.since {
 		t.Errorf("diff %+v since %v", diffs, f.since)
+	}
+	if s := diffs[0].Submodules; len(s) != 1 || s[0].Path != "lib/x" || len(s[0].URLs) != 1 || s[0].URLs[0] != "https://example.com/x.git" || len(s[0].Was) != 0 {
+		t.Errorf("the submodules a branch adds: %+v", s)
 	}
 	decodeBody(t, get(t, h, "/api/reviews/rev-1/diff"), &diffs)
 	if f.since {

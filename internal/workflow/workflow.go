@@ -65,6 +65,7 @@ type Git interface {
 	Compare(ctx context.Context, dir, from, to string, lines int, paths ...string) (string, error)
 	Resolve(ctx context.Context, dir, ref string) (string, error)
 	PartedFrom(ctx context.Context, dir, target, head string) (string, error)
+	SubmoduleURLs(ctx context.Context, dir, commit string) (map[string]git.SubmoduleURL, error)
 	Keep(ctx context.Context, dir, ref, commit string) error
 	SyncSubmodules(ctx context.Context, dir string, recursive bool) error
 	DirtySubmodules(ctx context.Context, dir string) ([]string, error)

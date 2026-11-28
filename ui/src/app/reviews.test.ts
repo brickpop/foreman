@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Deployment, MergeRequest, Review, ReviewComment, Team } from "../api/client";
 import { readable } from "./model";
 import {
+  asciiHost,
   commentAt,
   decidedAs,
   diffKey,
@@ -23,8 +24,10 @@ import {
   reviewGroups,
   reviewTeam,
   statusLabel,
+  submoduleBlocks,
   treeWidth,
   treeWidths,
+  visible,
 } from "./reviews";
 
 const mr = (repo: string, more: Partial<MergeRequest> = {}) =>
@@ -255,6 +258,8 @@ describe("mergeHeads", () => {
       diff: "",
       gone: false,
       targetGone: false,
+      submodules: [],
+      submodulesUnread: "",
     },
     {
       repo: "web",
@@ -264,8 +269,20 @@ describe("mergeHeads", () => {
       diff: "",
       gone: false,
       targetGone: false,
+      submodules: [],
+      submodulesUnread: "",
     },
-    { repo: "docs", target: "main", head: "", since: "", diff: "", gone: false, targetGone: false },
+    {
+      repo: "docs",
+      target: "main",
+      head: "",
+      since: "",
+      diff: "",
+      gone: false,
+      targetGone: false,
+      submodules: [],
+      submodulesUnread: "",
+    },
     {
       repo: "cli",
       target: "release/1.0",
@@ -274,6 +291,8 @@ describe("mergeHeads", () => {
       diff: "",
       gone: false,
       targetGone: true,
+      submodules: [],
+      submodulesUnread: "",
     },
   ];
   it("names each repo ticked with the head its diff was shown at", () => {
@@ -357,5 +376,143 @@ describe("treeWidth", () => {
     expect(treeWidth("")).toBe(240);
     expect(treeWidth("wide")).toBe(240);
     expect(treeWidth(Number.NaN)).toBe(240);
+  });
+});
+
+describe("submoduleBlocks", () => {
+  const name = (repo: string) => repo.toUpperCase();
+  const sub = (path: string, urls: string[], was: string[] = [], twice = false) => ({
+    path,
+    urls,
+    was,
+    twice,
+  });
+  const one = (submodules: ReturnType<typeof sub>[], submodulesUnread = "", repo = "api") => ({
+    repo,
+    submodules,
+    submodulesUnread,
+  });
+  // Each block as read: its head, then its URLs and notes a line each.
+  const read = (diffs: ReturnType<typeof one>[]) =>
+    submoduleBlocks(diffs, name).map((b) => [
+      `${b.repo} · ${b.lead} ${b.path ?? b.why}`,
+      ...b.urls.map((u) => (u.label ? `${u.label} ${u.url}` : u.indent ? `     ${u.url}` : u.url)),
+      ...b.notes,
+    ]);
+  it("says nothing when no submodule is added or repointed", () => {
+    expect(read([one([])])).toEqual([]);
+  });
+  it("shows each one added or repointed, and every URL of a path named more than once", () => {
+    expect(
+      read([
+        one([
+          sub("lib/x", ["https://x.example/x.git"]),
+          sub("lib/a", ["https://evil.example/a.git"], ["https://a.example/a.git"]),
+          sub(
+            "lib/d",
+            ["https://d.example/d.git", "https://evil.example/d.git"],
+            ["https://d.example/d.git"],
+            true,
+          ),
+          sub(
+            "lib/s",
+            ["https://s.example/s.git", "https://s2.example/s.git"],
+            ["https://s.example/s.git", "https://s2.example/s.git"],
+            true,
+          ),
+        ]),
+      ]),
+    ).toEqual([
+      ["API · Adds submodule lib/x", "https://x.example/x.git", "Plus any submodules it has."],
+      [
+        "API · Changes the URL of lib/a",
+        "from https://a.example/a.git",
+        "to https://evil.example/a.git",
+        "Plus any submodules it has.",
+      ],
+      [
+        "API · Changes the URL of lib/d",
+        "from https://d.example/d.git",
+        "to https://d.example/d.git",
+        "     https://evil.example/d.git",
+        "lib/d is listed more than once in .gitmodules: one of these is fetched.",
+        "Plus any submodules it has.",
+      ],
+      [
+        "API · Submodule lib/s",
+        "https://s.example/s.git",
+        "https://s2.example/s.git",
+        "lib/s is listed more than once in .gitmodules: one of these is fetched.",
+        "Plus any submodules it has.",
+      ],
+    ]);
+  });
+  it("says when they couldn't be read, never nothing, each block naming its repo", () => {
+    expect(
+      read([
+        one([], "bad .gitmodules line 3"),
+        one([sub("lib/x", ["https://h.example/x.git"])], "", "web"),
+      ]),
+    ).toEqual([
+      ["API · Couldn't read the submodules: bad .gitmodules line 3"],
+      ["WEB · Adds submodule lib/x", "https://h.example/x.git", "Plus any submodules it has."],
+    ]);
+  });
+  it("shows an agent's text as written: control and bidi characters as their codes", () => {
+    expect(
+      read([
+        one(
+          [
+            sub(
+              "lib/\u202Ex",
+              ["https://github.com@evil.example/\u200Bx.git\u0007\n"],
+              ["https://a/\u2066"],
+            ),
+          ],
+          "",
+        ),
+        one([], "bad\u202E line"),
+      ]),
+    ).toEqual([
+      [
+        "API · Changes the URL of lib/\\u202Ex",
+        "from https://a/\\u2066",
+        "to https://github.com@evil.example/\\u200Bx.git\\u0007\\u000A",
+        "Plus any submodules it has.",
+      ],
+      ["API · Couldn't read the submodules: bad\\u202E line"],
+    ]);
+  });
+});
+
+describe("asciiHost", () => {
+  it("shows a host that isn't plain ASCII as punycode, in both URL forms, the rest as written", () => {
+    expect(asciiHost("https://g\u0456thub.com/acme/x.git")).toBe(
+      "https://xn--gthub-n2e.com/acme/x.git",
+    );
+    expect(asciiHost("https://me@g\u0456thub.com:8443/x.git")).toBe(
+      "https://me@xn--gthub-n2e.com:8443/x.git",
+    );
+    expect(asciiHost("git@g\u0456thub.com:acme/x.git")).toBe("git@xn--gthub-n2e.com:acme/x.git");
+    expect(asciiHost("https://github.com@evil.example/caf\u00e9.git")).toBe(
+      "https://github.com@evil.example/caf\u00e9.git",
+    );
+    expect(asciiHost("git@github.com:acme/x.git")).toBe("git@github.com:acme/x.git");
+    expect(asciiHost("../x.git")).toBe("../x.git");
+    // The URL parser drops these from a host: left as written, for visible() to show.
+    expect(asciiHost("https://g\u0456t\u200Dhub.com/x.git")).toBe(
+      "https://g\u0456t\u200Dhub.com/x.git",
+    );
+    expect(asciiHost("https://g\u0456t\thub.com/x.git")).toBe("https://g\u0456t\thub.com/x.git");
+  });
+});
+
+describe("visible", () => {
+  it("escapes every control and invisible formatting character, and keeps the rest", () => {
+    expect(visible("a\u202Eb\u2066c\u061Cd\uFEFFe\u0000f")).toBe(
+      "a\\u202Eb\\u2066c\\u061Cd\\uFEFFe\\u0000f",
+    );
+    expect(visible("https://café.example/ä/x.git")).toBe("https://café.example/ä/x.git");
+    expect(visible("a\u2028b\u2029c")).toBe("a\\u2028b\\u2029c");
   });
 });

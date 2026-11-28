@@ -100,6 +100,29 @@ type RepoDiff struct {
 	// TargetGone: an open repo whose target's branch went outside Foreman: no
 	// diff and no head, so it can't merge until the CEO picks another target.
 	TargetGone bool `json:"targetGone"`
+	// Submodules are the submodules an open branch adds, or whose URL it
+	// changes, since it parted from its target, by path: once merged, the
+	// CEO's own git fetches them with the CEO's credentials. Empty when none,
+	// and for a decided repo.
+	Submodules []SubmoduleChange `json:"submodules"`
+	// SubmodulesUnread says why an open repo's submodules couldn't be read
+	// (a malformed .gitmodules, say): the review shows that rather than
+	// none. "" once read.
+	SubmodulesUnread string `json:"submodulesUnread"`
+}
+
+// SubmoduleChange is a submodule a branch adds (Was empty) or points at
+// another URL, or whose path its .gitmodules names twice, as that file says.
+// A relative URL shows resolved against the repo's origin.
+type SubmoduleChange struct {
+	Path string `json:"path"`
+	// URLs are every URL the branch's .gitmodules names for the path: one,
+	// unless Twice.
+	URLs []string `json:"urls"`
+	Was  []string `json:"was"` // the URLs on the target's side; empty for a new one
+	// Twice: more than one submodule section names this path (or one names
+	// two URLs): which one git fetches can't be told from the file, so all show.
+	Twice bool `json:"twice"`
 }
 
 // status is a review's state from its merge requests, and its withdrawal.
@@ -382,7 +405,7 @@ func (w *Workflow) ReviewDiff(ctx context.Context, id string, since bool) ([]Rep
 		if err != nil {
 			return nil, err
 		}
-		d := RepoDiff{Repo: mr.Repo, Target: target}
+		d := RepoDiff{Repo: mr.Repo, Target: target, Submodules: []SubmoduleChange{}}
 		// A decided one shows the change as it was decided: its target has moved,
 		// and its branch may be gone.
 		if mr.State != store.MergeOpen {
@@ -397,6 +420,12 @@ func (w *Workflow) ReviewDiff(ctx context.Context, id string, since bool) ([]Rep
 		if d.Head, err = w.Git.Resolve(ctx, dir, "refs/heads/"+mr.Branch); err != nil {
 			return nil, err
 		}
+		// Against the target whatever since says: it is what a merge brings in.
+		if changes, err := w.submoduleChanges(ctx, dir, target, d.Head); err != nil {
+			d.SubmodulesUnread = err.Error()
+		} else {
+			d.Submodules = changes
+		}
 		if since && mr.ReviewedHead != "" {
 			d.Since = mr.ReviewedHead
 			d.Diff, err = w.Git.Compare(ctx, dir, mr.ReviewedHead, d.Head, 3)
@@ -407,6 +436,32 @@ func (w *Workflow) ReviewDiff(ctx context.Context, id string, since bool) ([]Rep
 			return nil, err
 		}
 		out = append(out, d)
+	}
+	return out, nil
+}
+
+// submoduleChanges are the submodules head adds, or points at another URL,
+// since it parted from target, and any path its .gitmodules names twice, by
+// path; a submodule it removes isn't one.
+func (w *Workflow) submoduleChanges(ctx context.Context, dir, target, head string) ([]SubmoduleChange, error) {
+	out := []SubmoduleChange{}
+	base, err := w.Git.PartedFrom(ctx, dir, target, head)
+	if err != nil || base == "" {
+		// No parting point: the target already has head, so a merge brings nothing.
+		return out, err
+	}
+	was, err := w.Git.SubmoduleURLs(ctx, dir, base)
+	if err != nil {
+		return nil, err
+	}
+	now, err := w.Git.SubmoduleURLs(ctx, dir, head)
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range slices.Sorted(maps.Keys(now)) {
+		if old := was[path]; !slices.Equal(old.URLs, now[path].URLs) || now[path].Twice {
+			out = append(out, SubmoduleChange{Path: path, URLs: now[path].URLs, Was: append([]string{}, old.URLs...), Twice: now[path].Twice})
+		}
 	}
 	return out, nil
 }

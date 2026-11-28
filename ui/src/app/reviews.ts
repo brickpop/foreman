@@ -289,3 +289,99 @@ export function treeWidth(px: number | string | null): number {
   if (n === null || !Number.isFinite(n)) return treeWidths.start;
   return Math.round(Math.min(treeWidths.max, Math.max(treeWidths.min, n)));
 }
+
+/** A control or invisible character: a bidi override, a zero-width space, a line
+ * or paragraph separator. */
+const hidden = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const hiddenAll = new RegExp(hidden.source, "gu");
+
+/** Text an agent wrote, made safe to read: each control or invisible formatting
+ * character (bidi overrides, zero-width ones) shows as its code, `\u202E`, so it
+ * can't reorder or hide what's around it (Audy, 2026-11-28). */
+export function visible(text: string): string {
+  return text.replace(
+    hiddenAll,
+    (c) => `\\u${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`,
+  );
+}
+
+/** A URL with its host as punycode when the host isn't plain ASCII, so a
+ * lookalike (`gіthub.com`, a Cyrillic і) can't pass for the real one (Revy,
+ * 2026-11-28): `https://xn--gthub-n2e.com/…`. Both `scheme://[user@]host/…` and
+ * git's `[user@]host:path` forms; the rest of the URL stays as written. */
+export function asciiHost(url: string): string {
+  const m =
+    url.match(/^([a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?)([^/?#:]+)/i) ??
+    url.match(/^((?:[^/@:]+@)?)([^/:]+)(?=:)/);
+  // Only a host with letters beyond ASCII. One with a control or invisible
+  // character is left for visible() to show: the URL parser would drop it.
+  if (!m || /^[ -~]*$/.test(m[2]) || hidden.test(m[2])) return url;
+  try {
+    const host = new URL(`http://${m[2]}`).hostname;
+    return m[1] + host + url.slice(m[0].length);
+  } catch {
+    return url; // not a host a URL can hold: shown as written, made visible()
+  }
+}
+
+/** One entry of the submodule notice: what the branch does (`lead`) to a path, its
+ * URLs each on a line, then plain notes; or why the submodules couldn't be read.
+ * The path, URLs and reason are an agent's text, already made visible(). */
+export type SubmoduleBlock = {
+  repo: string;
+  lead: string;
+  path?: string;
+  why?: string;
+  /** label heads a from/to group; indent lines a later URL of that group up under it. */
+  urls: { label?: "from" | "to"; indent?: boolean; url: string }[];
+  notes: string[];
+};
+
+/** The submodule notice, above a review's diff: each submodule a repo's branch
+ * adds or points elsewhere, any path its .gitmodules sets more than once, and any
+ * repo whose submodules couldn't be read, so it never goes quiet. Once merged, the
+ * CEO's own git fetches these URLs. Nested submodules aren't read (the CEO,
+ * 2026-11-28): each entry says so. */
+export function submoduleBlocks(
+  diffs: Pick<RepoDiff, "repo" | "submodules" | "submodulesUnread">[],
+  name: (repo: string) => string,
+): SubmoduleBlock[] {
+  return diffs.flatMap((d): SubmoduleBlock[] => {
+    const repo = name(d.repo);
+    if (d.submodulesUnread)
+      return [
+        {
+          repo,
+          lead: "Couldn't read the submodules:",
+          why: visible(d.submodulesUnread),
+          urls: [],
+          notes: [],
+        },
+      ];
+    return (d.submodules ?? []).map((s) => {
+      const path = visible(s.path);
+      const shown = (u: string) => visible(asciiHost(u));
+      const urls = s.urls.map(shown);
+      const notes = [
+        ...(s.twice
+          ? [`${path} is listed more than once in .gitmodules: one of these is fetched.`]
+          : []),
+        "Plus any submodules it has.",
+      ];
+      // Labelled once per group: "from" over the old URLs, "to" over the new.
+      const group = (label: "from" | "to", list: string[]) =>
+        list.map((url, k) => (k === 0 ? { label, url } : { url, indent: true }));
+      if (s.was.length === 0)
+        return { repo, lead: "Adds submodule", path, urls: urls.map((url) => ({ url })), notes };
+      if (s.was.join("\n") !== s.urls.join("\n"))
+        return {
+          repo,
+          lead: "Changes the URL of",
+          path,
+          urls: [...group("from", s.was.map(shown)), ...group("to", urls)],
+          notes,
+        };
+      return { repo, lead: "Submodule", path, urls: urls.map((url) => ({ url })), notes };
+    });
+  });
+}

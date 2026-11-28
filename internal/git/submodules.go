@@ -336,6 +336,140 @@ func relinkSubmodules(ctx context.Context, dir string) error {
 	return nil
 }
 
+// SubmoduleURL is where git would fetch a submodule from, as a commit's
+// .gitmodules says (SubmoduleURLs).
+type SubmoduleURL struct {
+	// URLs are every URL the file names for this path, by submodule name in
+	// the order the file first names them, a relative one (../x.git)
+	// resolved against the repo's origin: one, unless Twice.
+	URLs []string
+	// Twice: more than one submodule section names this path (or one names
+	// two URLs). Which URL git then fetches depends on how it merges the
+	// sections, so all of them show: the extra ones may be decoys.
+	Twice bool
+}
+
+// SubmoduleURLs are where the .gitmodules of commit says each submodule
+// comes from, by path; none only when the commit has no .gitmodules, or it
+// names no submodule with both a path and a URL. Anything else that stops
+// the read (a malformed file, a broken repo, the guard) is an error: a
+// review must say it couldn't read them, never show none. Read from the
+// commit, never a worktree: git only parses the file (config --blob),
+// running nothing.
+func (g *CLI) SubmoduleURLs(ctx context.Context, dir, commit string) (map[string]SubmoduleURL, error) {
+	if !hash.MatchString(commit) {
+		return nil, ErrNoRef
+	}
+	entry, err := run(ctx, dir, "ls-tree", commit, "--", ".gitmodules")
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(entry) == "" {
+		return nil, nil // no .gitmodules
+	}
+	// --list, not --get-regexp: it exits 0 for a file with no submodule,
+	// and fails only on one it can't parse (--get-regexp exits 1 for both).
+	// It lists every entry in the file's order, repeated sections included.
+	out, err := run(ctx, dir, "config", "--blob", commit+":.gitmodules", "-z", "--list")
+	if err != nil {
+		return nil, err
+	}
+	var names []string // in the order the file first names them
+	paths, urls, sections := map[string]string{}, map[string][]string{}, map[string]int{}
+	last := "" // the section of the entry before, to count repeated sections
+	for _, entry := range strings.Split(out, "\x00") {
+		key, value, ok := strings.Cut(entry, "\n")
+		if !ok {
+			continue
+		}
+		key, ok = strings.CutPrefix(key, "submodule.")
+		if !ok {
+			last = ""
+			continue
+		}
+		name, field, ok := cutLast(key, ".")
+		if !ok {
+			continue
+		}
+		if name != last {
+			if sections[name] == 0 {
+				names = append(names, name)
+			}
+			sections[name]++
+			last = name
+		}
+		switch field {
+		case "path":
+			paths[name] = value
+		case "url":
+			urls[name] = append(urls[name], value)
+		}
+	}
+	origin, _ := run(ctx, dir, "config", "--get", "remote.origin.url") // "" when it has none
+	origin = strings.TrimSpace(origin)
+	byPath := map[string]SubmoduleURL{}
+	named := map[string]int{} // sections naming each path
+	for _, name := range names {
+		path := paths[name]
+		if path == "" || len(urls[name]) == 0 {
+			continue // no URL: nothing anyone's git would fetch for it
+		}
+		named[path] += sections[name]
+		e := byPath[path]
+		for _, u := range urls[name] {
+			if u = resolveURL(origin, u); !slices.Contains(e.URLs, u) {
+				e.URLs = append(e.URLs, u)
+			}
+		}
+		e.Twice = named[path] > 1 || len(e.URLs) > 1
+		byPath[path] = e
+	}
+	return byPath, nil
+}
+
+// cutLast cuts s around the last sep.
+func cutLast(s, sep string) (before, after string, found bool) {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[:i], s[i+len(sep):], true
+	}
+	return s, "", false
+}
+
+// resolveURL is a submodule URL as git reads it: one starting ./ or ../ is
+// relative to the repo's origin, each ../ dropping its last part (an
+// scp-style host:path keeps its colon). Any other, one with no origin to go
+// by, or one climbing into the host (a port's colon is the host's), as
+// written.
+func resolveURL(origin, url string) string {
+	if origin == "" || !strings.HasPrefix(url, "./") && !strings.HasPrefix(url, "../") {
+		return url
+	}
+	base, sep, rest := strings.TrimSuffix(origin, "/"), "/", url
+	// host is where a URL's path starts: past scheme://host[:port].
+	host := 0
+	if i := strings.Index(base, "://"); i >= 0 {
+		host = len(base)
+		if j := strings.Index(base[i+3:], "/"); j >= 0 {
+			host = i + 3 + j
+		}
+	}
+	for {
+		if r, ok := strings.CutPrefix(rest, "./"); ok {
+			rest = r
+			continue
+		}
+		r, ok := strings.CutPrefix(rest, "../")
+		if !ok {
+			return base + sep + rest
+		}
+		i := strings.LastIndexAny(base, "/:")
+		if i <= 0 || i < host {
+			return url // into the host
+		}
+		base, sep, rest = base[:i], base[i:i+1], r
+	}
+}
+
 // submoduleURLs are the URLs .gitmodules gives, by submodule name.
 func submoduleURLs(ctx context.Context, dir string) (map[string]string, error) {
 	if _, err := os.Stat(filepath.Join(dir, ".gitmodules")); err != nil {

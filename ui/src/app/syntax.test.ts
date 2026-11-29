@@ -23,6 +23,7 @@ describe("languageOf", () => {
     ["vite.config.mts", "typescript"],
     ["x.cts", "typescript"],
     ["internal/workflow/prune.go", "go"],
+    ["src/main.rs", "rust"],
     ["contracts/Token.sol", "solidity"],
     ["App.swift", "swift"],
     ["Main.kt", "kotlin"],
@@ -95,6 +96,17 @@ describe("highlight", () => {
       ["-", "return:keyword", " ", "1:number"],
       ["+", "return:keyword", " ", "2:number"],
     ]);
+  });
+
+  it.each([
+    ["rust", "fn main() {}"],
+    ["java", "public class A {}"],
+    ["kotlin", "fun main() {}"],
+    ["swift", "func main() {}"],
+    ["makefile", "ifeq ($(A),1)\nendif"],
+  ])("highlights %s, a grammar loaded on demand", async (lang, code) => {
+    const [line] = await highlight(code, lang);
+    expect(line.some((p) => p.classes.some((c) => c.includes("syn-keyword")))).toBe(true);
   });
 
   it("highlights YAML", async () => {

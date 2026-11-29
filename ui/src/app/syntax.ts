@@ -5,8 +5,9 @@ import type { DiffLine } from "./diff";
 // chunk of its own, loaded the first time a file needs it.
 
 /** A file's language, by its whole name (lowercase) or its extension. Adding a language is one
- * line here, plus its grammar in app/highlight.ts. TypeScript files use `typescript`, not
- * `tsx`: TSX reads a type assertion such as `<number>value` as a tag. */
+ * line here, plus its grammar in app/highlight.ts (bundled, or in `onDemand`). TypeScript
+ * files use `typescript`, not `tsx`: TSX reads a type assertion such as `<number>value` as a
+ * tag. */
 const languages: Record<string, string> = {
   ".js": "tsx",
   ".jsx": "tsx",
@@ -17,6 +18,7 @@ const languages: Record<string, string> = {
   ".mts": "typescript",
   ".cts": "typescript",
   ".go": "go",
+  ".rs": "rust",
   ".sol": "solidity",
   ".swift": "swift",
   ".kt": "kotlin",

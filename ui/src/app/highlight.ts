@@ -2,12 +2,8 @@ import type { Element, Root, RootContent } from "hast";
 import bash from "refractor/bash";
 import { refractor, type Syntax } from "refractor/core";
 import go from "refractor/go";
-import java from "refractor/java";
 import json from "refractor/json";
-import kotlin from "refractor/kotlin";
-import makefile from "refractor/makefile";
 import solidity from "refractor/solidity";
-import swift from "refractor/swift";
 import toml from "refractor/toml";
 import tsx from "refractor/tsx";
 import typescript from "refractor/typescript";
@@ -19,26 +15,18 @@ import type { Lines, Piece } from "./syntax";
 // The highlighter, a chunk of its own (app/syntax.ts loads it): refractor, the grammars it
 // holds, and the code turned into lines of text runs, which React shows as text, never HTML.
 
-for (const g of [
-  tsx,
-  typescript,
-  go,
-  solidity,
-  swift,
-  kotlin,
-  java,
-  bash,
-  makefile,
-  just,
-  yaml,
-  toml,
-  json,
-])
+for (const g of [tsx, typescript, go, solidity, bash, just, yaml, toml, json])
   refractor.register(g);
 
-/** Grammars big or rare enough to be a chunk of their own, loaded the first time a file needs
- * one, e.g. `rust: () => import("refractor/rust")`. */
-const onDemand: Record<string, () => Promise<{ default: Syntax }>> = {};
+/** The less common languages, each a chunk of its own, loaded the first time a file needs it
+ * (the CEO, 2026-11-29). The grammars above are in nearly every repo. */
+const onDemand: Record<string, () => Promise<{ default: Syntax }>> = {
+  rust: () => import("refractor/rust"),
+  java: () => import("refractor/java"),
+  kotlin: () => import("refractor/kotlin"),
+  swift: () => import("refractor/swift"),
+  makefile: () => import("refractor/makefile"),
+};
 
 /** Makes sure a language's grammar is registered. */
 export async function ready(lang: string) {

@@ -6,7 +6,7 @@ import { highlight, type Lines, languageOf } from "./syntax";
 function shown(lines: Lines): string[][] {
   return lines.map((pieces) =>
     pieces.map((p) => {
-      const inner = p.classes.at(-1)?.replace(/^token /, "");
+      const inner = p.classes.at(-1)?.replaceAll("syn-", "");
       return inner ? `${p.text}:${inner}` : p.text;
     }),
   );
@@ -38,6 +38,13 @@ describe("languageOf", () => {
     ["Justfile", "just"],
     [".justfile", "just"],
     ["sub/tasks.just", "just"],
+    [".github/workflows/ci.yaml", "yaml"],
+    ["compose.yml", "yaml"],
+    ["Cargo.toml", "toml"],
+    ["wiki/wiki.toml", "toml"],
+    ["package.json", "json"],
+    ["ui/tsconfig.json", "json"],
+    [".vscode/settings.jsonc", "json"],
   ])("%s is %s", (path, lang) => expect(languageOf(path)).toBe(lang));
 
   it.each(["README.md", "go.mod", "styles.css", "Dockerfile", "noext", "a.ts/README", "x.TSX.bak"])(
@@ -90,12 +97,54 @@ describe("highlight", () => {
     ]);
   });
 
+  it("highlights YAML", async () => {
+    const lines = await highlight("# CI\nname: test\nretries: 3\non: [push]", "yaml");
+    expect(shown(lines)).toEqual([
+      ["# CI:comment"],
+      ["name:key atrule", "::punctuation", " test"],
+      ["retries:key atrule", "::punctuation", " ", "3:number"],
+      ["on:key atrule", "::punctuation", " ", "[:punctuation", "push", "]:punctuation"],
+    ]);
+  });
+
+  it("highlights TOML", async () => {
+    const lines = await highlight('[package]\nname = "foreman" # the app\nedition = 2024', "toml");
+    expect(shown(lines)).toEqual([
+      ["[:punctuation", "package:table class-name", "]:punctuation"],
+      [
+        "name:key property",
+        " ",
+        "=:punctuation",
+        " ",
+        '"foreman":string',
+        " ",
+        "# the app:comment",
+      ],
+      ["edition:key property", " ", "=:punctuation", " ", "2024:number"],
+    ]);
+    // Never Prism's bare names: `table` is also Tailwind's display: table.
+    const classes = lines.flat().flatMap((p) => p.classes.flatMap((c) => c.split(" ")));
+    expect(classes.filter((c) => !c.startsWith("syn-"))).toEqual([]);
+  });
+
+  it("highlights JSON", async () => {
+    const lines = await highlight('{\n  "private": true,\n  "port": 8888\n}', "json");
+    expect(shown(lines)).toEqual([
+      ["{:punctuation"],
+      ["  ", '"private":property', "::operator", " ", "true:boolean", ",:punctuation"],
+      ["  ", '"port":property', "::operator", " ", "8888:number"],
+      ["}:punctuation"],
+    ]);
+  });
+
   it("highlights a justfile", async () => {
     const lines = await highlight(
       [
-        "# Build it",
+        '# Build it, "quoted"',
         'set shell := ["bash", "-c"]',
         'out := "dist"',
+        'color := "#fff"',
+        'url := "https://x/#top"',
         "[group('dev')]",
         "build target='ui': deps",
         "    echo {{out}}/{{target}}",
@@ -106,9 +155,11 @@ describe("highlight", () => {
       l.filter((r) => r.includes(":") && !r.endsWith(":punctuation")),
     );
     expect(tokens).toEqual([
-      ["# Build it:comment"],
+      ['# Build it, "quoted":comment'],
       ["set:keyword", ":=:operator", '"bash":string', '"-c":string'],
       ["out:variable", ":=:operator", '"dist":string'],
+      ["color:variable", ":=:operator", '"#fff":string'],
+      ["url:variable", ":=:operator", '"https://x/#top":string'],
       ["[group('dev')]:attribute constant"],
       ["build:function", "'ui':string"],
       ["out:interpolation", "/:operator", "target:interpolation"],

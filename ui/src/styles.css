@@ -188,32 +188,33 @@ a {
   }
 }
 
-/* Highlighted code (components/Highlighted.tsx): refractor's token classes, from Prism's
-   grammars, mapped to the --syn* tokens. A token inside another takes its own colour, or
-   its parent's. */
-.token:is(.keyword, .important, .atrule, .rule) {
+/* Highlighted code (components/Highlighted.tsx): Prism's token types, as syn-<type>
+   classes (app/highlight.ts), mapped to the --syn* tokens. A token inside another takes its
+   own colour, or its parent's. */
+:is(.syn-keyword, .syn-important, .syn-atrule, .syn-rule) {
   color: var(--synKeyword);
 }
 /* After the keywords: a shell script's shebang is also "important". */
-.token:is(.comment, .prolog, .doctype, .cdata, .shebang) {
+:is(.syn-comment, .syn-prolog, .syn-doctype, .syn-cdata, .syn-shebang) {
   color: var(--synComment);
 }
-.token:is(.string, .char, .attr-value, .regex, .url) {
+:is(.syn-string, .syn-char, .syn-attr-value, .syn-regex, .syn-url) {
   color: var(--synString);
 }
-.token:is(.number, .boolean) {
+:is(.syn-number, .syn-boolean) {
   color: var(--synNumber);
 }
-.token:is(.function, .function-variable) {
+:is(.syn-function, .syn-function-variable) {
   color: var(--synFunction);
 }
-.token:is(.class-name, .builtin) {
+:is(.syn-class-name, .syn-builtin) {
   color: var(--synType);
 }
-.token:is(.tag, .selector, .attr-name) {
+:is(.syn-tag, .syn-selector, .syn-attr-name) {
   color: var(--synTag);
 }
-.token:is(.constant, .symbol, .variable, .annotation) {
+/* Keys (JSON, TOML, YAML, an object's): after the keywords, since YAML's are also "atrule". */
+:is(.syn-constant, .syn-symbol, .syn-variable, .syn-annotation, .syn-key, .syn-property) {
   color: var(--synConstant);
 }
 

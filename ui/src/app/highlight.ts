@@ -3,12 +3,15 @@ import bash from "refractor/bash";
 import { refractor, type Syntax } from "refractor/core";
 import go from "refractor/go";
 import java from "refractor/java";
+import json from "refractor/json";
 import kotlin from "refractor/kotlin";
 import makefile from "refractor/makefile";
 import solidity from "refractor/solidity";
 import swift from "refractor/swift";
+import toml from "refractor/toml";
 import tsx from "refractor/tsx";
 import typescript from "refractor/typescript";
+import yaml from "refractor/yaml";
 import type { DiffLine } from "./diff";
 import { just } from "./justGrammar";
 import type { Lines, Piece } from "./syntax";
@@ -16,7 +19,21 @@ import type { Lines, Piece } from "./syntax";
 // The highlighter, a chunk of its own (app/syntax.ts loads it): refractor, the grammars it
 // holds, and the code turned into lines of text runs, which React shows as text, never HTML.
 
-for (const g of [tsx, typescript, go, solidity, swift, kotlin, java, bash, makefile, just])
+for (const g of [
+  tsx,
+  typescript,
+  go,
+  solidity,
+  swift,
+  kotlin,
+  java,
+  bash,
+  makefile,
+  just,
+  yaml,
+  toml,
+  json,
+])
   refractor.register(g);
 
 /** Grammars big or rare enough to be a chunk of their own, loaded the first time a file needs
@@ -82,7 +99,12 @@ function split(root: Root): Lines {
   return lines;
 }
 
+/** An element's token types as our classes, `token keyword` as `syn-keyword`: Prism's own names
+ * (`table`, `italic`, …) would also be Tailwind's utilities. */
 function classOf(e: Element): string {
   const c = e.properties.className;
-  return Array.isArray(c) ? c.join(" ") : String(c ?? "");
+  return (Array.isArray(c) ? c : [c])
+    .filter((name) => name && name !== "token")
+    .map((name) => `syn-${name}`)
+    .join(" ");
 }

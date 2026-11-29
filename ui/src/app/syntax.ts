@@ -28,6 +28,11 @@ const languages: Record<string, string> = {
   makefile: "makefile",
   gnumakefile: "makefile",
   ".mk": "makefile",
+  ".yaml": "yaml",
+  ".yml": "yaml",
+  ".toml": "toml",
+  ".json": "json",
+  ".jsonc": "json",
   justfile: "just",
   ".justfile": "just",
   ".just": "just",
@@ -44,8 +49,8 @@ export function languageOf(path: string): string | undefined {
  * about 150 ms. */
 export const maxLines = 5000;
 
-/** A run of text and the token classes it sits in, outermost first (each as refractor names it,
- * "token keyword"); none for plain text. */
+/** A run of text and the token classes it sits in, outermost first (as styles.css names them,
+ * "syn-keyword"); none for plain text. */
 export type Piece = { text: string; classes: string[] };
 
 /** Highlighted text, one entry per line. */

@@ -1,7 +1,18 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { highlight } from "../app/syntax";
 import { render } from "../test/dom";
 import { HighlightedLine, useHighlighted } from "./Highlighted";
+
+// The real highlighter, watched: whether a file is highlighted at all is known once it renders,
+// with no waiting.
+vi.mock("../app/syntax", async (actual) => {
+  const syntax = await actual<typeof import("../app/syntax")>();
+  return { ...syntax, highlight: vi.fn(syntax.highlight) };
+});
+beforeEach(() => {
+  vi.mocked(highlight).mockClear();
+});
 
 /** A file as the Repos file view shows it: each line highlighted, or plain until it is. */
 function Code({ path, text }: { path: string; text: string }) {
@@ -16,7 +27,7 @@ function Code({ path, text }: { path: string; text: string }) {
   );
 }
 
-const tokens = () => document.querySelectorAll(".token").length;
+const tokens = () => document.querySelectorAll('[class*="syn-"]').length;
 
 describe("highlighted code", () => {
   it("shows code as text, never as HTML", async () => {
@@ -29,18 +40,17 @@ describe("highlighted code", () => {
 
   it("leaves a file in another language plain", async () => {
     await render(<Code path="notes.txt" text={"const n = 1;"} />);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(tokens()).toBe(0);
+    expect(highlight).not.toHaveBeenCalled();
   });
 
   it("highlights a file of 5,000 lines", async () => {
     await render(<Code path="big.go" text={Array(5000).fill("x := 1").join("\n")} />);
+    expect(highlight).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(tokens()).toBeGreaterThan(0), { timeout: 3000 });
   });
 
   it("leaves a file past 5,000 lines plain", async () => {
     await render(<Code path="big.go" text={Array(5001).fill("x := 1").join("\n")} />);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(tokens()).toBe(0);
+    expect(highlight).not.toHaveBeenCalled();
   });
 });

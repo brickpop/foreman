@@ -60,7 +60,7 @@ Code in diffs and the Repos file view ([Syntax highlighting](../features/syntax-
 | `--synFunction` | `#DCBDFB` | `#6639BA` | Functions, a justfile's recipes |
 | `--synType` | `#F69D50` | `#953800` | Class names, built-in types |
 | `--synTag` | `#8DDB8C` | `#116329` | JSX tags, attribute names |
-| `--synConstant` | `#6CB6FF` | `#0550AE` | Constants, symbols, variables, annotations |
+| `--synConstant` | `#6CB6FF` | `#0550AE` | Constants, symbols, variables, annotations, keys (JSON, TOML, YAML, an object's) |
 
 ### Accents
 

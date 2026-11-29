@@ -12,11 +12,12 @@ export const just: Syntax = Object.assign(
       attribute: { pattern: /^\[[^\]\n]+\]/m, alias: "constant", greedy: true },
       variable: /^[A-Za-z_][\w-]*(?=\s*:=)/m,
       function: /^@?[A-Za-z_][\w-]*(?=[^\n:]*:(?!=))/m,
-      comment: { pattern: /#.*/, greedy: true },
       string: {
         pattern: /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/,
         greedy: true,
       },
+      // After strings: a # inside one ("#fff", a URL's #anchor) isn't a comment.
+      comment: { pattern: /#.*/, greedy: true },
       interpolation: {
         pattern: /\{\{[\s\S]*?\}\}/,
         inside: { punctuation: /^\{\{|\}\}$/, operator: /==|!=|\+|\//, keyword: /\b(?:if|else)\b/ },

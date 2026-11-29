@@ -33,7 +33,7 @@ function lineCount(source: Source): number {
 }
 
 /** A highlighted line: each run as text, in a span per token it sits in, which styles.css
- * colours (.token.<type>). */
+ * colours (.syn-<type>). */
 export function HighlightedLine({ pieces }: { pieces: Piece[] }) {
   // biome-ignore lint/suspicious/noArrayIndexKey: a line's runs are positional
   return pieces.map((p, i) => <Run key={i} text={p.text} classes={p.classes} />);

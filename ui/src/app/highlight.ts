@@ -3,6 +3,7 @@ import bash from "refractor/bash";
 import { refractor, type Syntax } from "refractor/core";
 import go from "refractor/go";
 import json from "refractor/json";
+import markdown from "refractor/markdown";
 import solidity from "refractor/solidity";
 import toml from "refractor/toml";
 import tsx from "refractor/tsx";
@@ -15,7 +16,7 @@ import type { Lines, Piece } from "./syntax";
 // The highlighter, a chunk of its own (app/syntax.ts loads it): refractor, the grammars it
 // holds, and the code turned into lines of text runs, which React shows as text, never HTML.
 
-for (const g of [tsx, typescript, go, solidity, bash, just, yaml, toml, json])
+for (const g of [tsx, typescript, go, solidity, bash, just, yaml, toml, json, markdown])
   refractor.register(g);
 
 /** The less common languages, each a chunk of its own, loaded the first time a file needs it

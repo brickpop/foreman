@@ -35,6 +35,8 @@ const languages: Record<string, string> = {
   ".toml": "toml",
   ".json": "json",
   ".jsonc": "json",
+  ".md": "markdown",
+  ".markdown": "markdown",
   justfile: "just",
   ".justfile": "just",
   ".just": "just",

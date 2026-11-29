@@ -217,6 +217,24 @@ a {
 :is(.syn-constant, .syn-symbol, .syn-variable, .syn-annotation, .syn-key, .syn-property) {
   color: var(--synConstant);
 }
+/* Markdown, in the same colours: headings as GitHub shows them, list markers and quotes as
+   keywords, inline and fenced code as strings. */
+.syn-title {
+  color: var(--synConstant);
+  font-weight: 600;
+}
+:is(.syn-list, .syn-blockquote, .syn-hr) {
+  color: var(--synKeyword);
+}
+:is(.syn-code-snippet, .syn-code) {
+  color: var(--synString);
+}
+.syn-bold {
+  font-weight: 600;
+}
+.syn-italic {
+  font-style: italic;
+}
 
 /* A rendered wiki entry (wiki/product/features/wiki-reader.md#article), from
    its Markdown (components/Markdown.tsx); these are its styles, reader size by

@@ -24,6 +24,8 @@ describe("languageOf", () => {
     ["x.cts", "typescript"],
     ["internal/workflow/prune.go", "go"],
     ["src/main.rs", "rust"],
+    ["wiki/index.md", "markdown"],
+    ["README.markdown", "markdown"],
     ["contracts/Token.sol", "solidity"],
     ["App.swift", "swift"],
     ["Main.kt", "kotlin"],
@@ -48,7 +50,7 @@ describe("languageOf", () => {
     [".vscode/settings.jsonc", "json"],
   ])("%s is %s", (path, lang) => expect(languageOf(path)).toBe(lang));
 
-  it.each(["README.md", "go.mod", "styles.css", "Dockerfile", "noext", "a.ts/README", "x.TSX.bak"])(
+  it.each(["go.mod", "styles.css", "Dockerfile", "noext", "a.ts/README", "x.TSX.bak"])(
     "leaves %s plain",
     (path) => expect(languageOf(path)).toBeUndefined(),
   );
@@ -137,6 +139,12 @@ describe("highlight", () => {
     // Never Prism's bare names: `table` is also Tailwind's display: table.
     const classes = lines.flat().flatMap((p) => p.classes.flatMap((c) => c.split(" ")));
     expect(classes.filter((c) => !c.startsWith("syn-"))).toEqual([]);
+  });
+
+  it("highlights Markdown", async () => {
+    const lines = await highlight("# Title\n\nSome **bold** and `code`.", "markdown");
+    const classes = lines.flat().flatMap((p) => p.classes.flatMap((c) => c.split(" ")));
+    expect(classes).toEqual(expect.arrayContaining(["syn-title", "syn-bold", "syn-code-snippet"]));
   });
 
   it("highlights JSON", async () => {

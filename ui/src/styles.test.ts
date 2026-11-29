@@ -44,6 +44,14 @@ function contrast(a: string, b: string): number {
 }
 
 const root = tokens(":root");
+/** --lift's white share, [light, dark]: what a hovered tile has laid over it. */
+const lift = (
+  css.match(
+    /--lift: light-dark\(rgb\(255 255 255 \/ ([\d.]+)\), rgb\(255 255 255 \/ ([\d.]+)\)\)/,
+  ) ?? []
+)
+  .slice(1)
+  .map(Number);
 const blue = tokens(':root,\n[data-accent="blue"]');
 const themes = [
   ["light", 0],
@@ -98,6 +106,11 @@ describe("the palettes", () => {
         const box = mix(own.accTx[i], root.side[i], share("hueBox"));
         const text = mix(own.accTx[i], root.tx[i], share("hueBoxTx"));
         expect(contrast(text, box), `${hue} box`).toBeGreaterThanOrEqual(4.5);
+        expect(
+          // Hovered, the box lightens and its initials turn --tx.
+          contrast(root.tx[i], mix("#ffffff", box, lift[i])),
+          `${hue} box hovered`,
+        ).toBeGreaterThanOrEqual(4.5);
       }
     });
 
@@ -122,6 +135,11 @@ describe("the palettes", () => {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
         expect(contrast(own.accTx[i], root.bg[i]), `${accent} text`).toBeGreaterThanOrEqual(4.5);
         expect(contrast(own.accInk[i], own.acc[i]), `${accent} ink`).toBeGreaterThanOrEqual(4.5);
+        // Home's tile, hovered: a large icon, so 3:1 (WCAG's non-text contrast).
+        expect(
+          contrast(own.accInk[i], mix("#ffffff", own.acc[i], lift[i])),
+          `${accent} Home hovered`,
+        ).toBeGreaterThanOrEqual(3);
       }
     });
   }

@@ -74,10 +74,12 @@ const narrowOnly = "hidden max-[760px]:inline";
 
 // !: links take the accent colour by default (styles.css); the open section (Link's
 // data-status) shows raised.
-// A square, as tall as it is wide, its icon or box centered in it, so its hover background
-// sits evenly around it; from the left where the names show (the narrow overlay).
+// A square, as tall as it is wide, its icon or box centered in it, so the open section's
+// background sits evenly around it; from the left where the names show (the narrow overlay).
+// Hovered, no background (the CEO, 2026-11-29): an icon, and a name, turn --tx; a box lightens
+// (group/item, ProjectBox).
 const railItem =
-  "relative flex h-(--rail-item) shrink-0 items-center justify-center gap-3 rounded-md max-[760px]:justify-start !text-tx3 outline-none hover:bg-hover hover:!text-tx2 focus-visible:outline-2 focus-visible:outline-acc data-[status=active]:bg-raised data-[status=active]:!text-tx";
+  "group/item relative flex h-(--rail-item) shrink-0 items-center justify-center gap-3 rounded-md max-[760px]:justify-start !text-tx3 outline-none hover:!text-tx focus-visible:outline-2 focus-visible:outline-acc data-[status=active]:bg-raised data-[status=active]:!text-tx";
 
 export function Rail({ onNewProject }: { onNewProject: () => void }) {
   const projects = useProjects();
@@ -285,9 +287,9 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
         aria-label="Foreman, Dashboard"
         activeOptions={{ exact: true }}
         // The Dashboard shows raised, as an open section does; the ring is the keyboard's.
-        className="group relative mt-2 mb-2 flex h-(--rail-item) items-center justify-center gap-[9px] rounded-md px-[5px] outline-none max-[760px]:justify-start hover:bg-hover data-[status=active]:bg-raised"
+        className="group relative mt-2 mb-2 flex h-(--rail-item) items-center justify-center gap-[9px] rounded-md px-[5px] outline-none max-[760px]:justify-start data-[status=active]:bg-raised"
       >
-        <span className="grid size-[30px] shrink-0 place-items-center rounded-md bg-acc text-accInk ring-acc ring-offset-2 ring-offset-side group-focus-visible:ring-2">
+        <span className="grid size-[30px] shrink-0 place-items-center rounded-md bg-acc text-accInk ring-acc ring-offset-2 ring-offset-side group-hover:lift group-focus-visible:ring-2">
           <HomeIcon size={homeIconSize} />
         </span>
         <span className={`${narrowOnly} text-[15px] font-semibold !text-tx`}>Foreman</span>
@@ -307,7 +309,7 @@ function ProjectItem({ project: p, open = false }: { project: RailProject; open?
         params={{ project: p.id }}
         aria-label={`${p.name}${open ? ", open" : ""}${markLabel(mark)}`}
         // Not raised on its Session page: the Session icon is.
-        className={`${railItem} ${boxPad} ${open ? "data-[status=active]:bg-transparent hover:data-[status=active]:bg-hover" : ""}`}
+        className={`${railItem} ${boxPad} ${open ? "data-[status=active]:bg-transparent" : ""}`}
       >
         <ProjectBox project={p} />
         <span className={`${narrowOnly} min-w-0 truncate`}>{p.name}</span>

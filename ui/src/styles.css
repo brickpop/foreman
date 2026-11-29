@@ -39,6 +39,9 @@
   --accSoft: color-mix(in srgb, var(--accTx) 14%, transparent);
   --accLine: color-mix(in srgb, var(--accTx) 40%, transparent);
   --shadow: 0 12px 32px light-dark(rgb(140 149 159 / 0.3), rgb(0 0 0 / 0.45));
+  /* White laid over a coloured tile to lighten it on hover (the lift utility): more in light,
+     whose tiles are pale already; as much as Home's icon and a box's initials allow. */
+  --lift: light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.12));
   /* Syntax highlighting: GitHub's code colours, with dark's comments a step lighter and
      light's keywords a step darker, to stay readable on a diff's tints. */
   --synComment: light-dark(#59636e, #8b97a4);
@@ -133,6 +136,12 @@
   --shadow-overlay: var(--shadow);
   --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", monospace;
+}
+
+/* A coloured tile, lighter: --lift laid over its own background, whatever its colour (a
+   project's box, Home; the rail's hover). */
+@utility lift {
+  background-image: linear-gradient(var(--lift), var(--lift));
 }
 
 html,

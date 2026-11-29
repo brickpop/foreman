@@ -19,12 +19,13 @@ import { unavailable } from "../../app/rail";
 import { AddRepo } from "../../components/AddRepo";
 import { BranchCleanup } from "../../components/BranchCleanup";
 import { FolderBrowser, useFolderBrowser } from "../../components/FolderBrowser";
-import { MoreIcon, RepoIcon } from "../../components/icons";
+import { MoreIcon } from "../../components/icons";
 import { Confirm, Modal } from "../../components/Overlays";
 import { FetchAll, upstreamWords } from "../../components/RepoSync";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toasts";
-import { Button, Card, cover, Field, Loading } from "../../components/ui";
+import { AddCard, Button, Card, cover, Field, Loading } from "../../components/ui";
+import { BarActions } from "../Project";
 import { useProject } from "./useProject";
 
 // A project's Repos section (wiki/product/features/repos.md): a card per
@@ -69,12 +70,11 @@ export function Repos() {
   const shown = changing ? repoName(project, changing.repo) : "";
   return (
     <div className="flex max-w-[920px] flex-col gap-4 px-6 pt-6 pb-12">
-      {/* The actions on the right, the main one last (the CEO, 2026-11-16); the
-          project's bar names the section. */}
-      <header className="flex flex-wrap items-center justify-end gap-2">
+      {/* In the project's bar, at its right end (the CEO, 2026-11-29). */}
+      <BarActions>
         {read.data && <FetchAll project={project} repos={read.data} />}
         {project.repos.length > 0 && <BranchCleanup project={project.id} />}
-      </header>
+      </BarActions>
       {project.repos.length === 0 && (
         <p className="m-0 text-[13.5px] text-tx3">
           No code repo: agents work in the project's wiki only. Add one for them to write code.
@@ -128,14 +128,10 @@ export function Repos() {
           </Frame>
         )}
         {/* Adding is the grid's last card (the CEO, 2026-11-29). */}
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="flex min-h-[96px] items-center justify-center gap-2 rounded-xl border border-dashed border-line2 text-[13.5px] font-medium text-tx3 hover:border-line3 hover:text-tx"
-        >
-          <RepoIcon />
-          Add a repo
-        </button>
+        <AddCard onClick={() => setAdding(true)}>
+          <span className="font-semibold text-tx2">+ Add a repo</span>
+          <span>Clone one, or pick a folder.</span>
+        </AddCard>
       </div>
       {read.isError && <p className="m-0 text-[13px] text-err">{read.error.message}</p>}
       <Modal

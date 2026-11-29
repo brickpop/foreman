@@ -348,11 +348,45 @@ export function Loading({ rows = 3, className = "" }: { rows?: number; className
   );
 }
 
-/** A dashed empty state. */
-export function Empty({ children }: { children: ReactNode }) {
+/** A dashed card that adds one more (a project, a team, a repo): its title and a line
+ * under it, centered. */
+export function AddCard({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-line2 px-6 py-8 text-center text-tx3">
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-[132px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line2 px-4 py-3.5 text-center text-[13px] text-tx4 hover:border-line3 hover:text-tx3"
+    >
       {children}
+    </button>
+  );
+}
+
+/** An empty state: a card a shade raised, centered, with an icon, a title and the way out
+ * when it has them. */
+export function Empty({
+  icon,
+  title,
+  action,
+  children,
+}: {
+  /** In a soft accent circle above the rest. */
+  icon?: ReactNode;
+  title?: string;
+  /** Under the text: the way out (Deploy a team). */
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-1.5 rounded-xl border border-line bg-linear-to-b from-raised to-panel px-6 py-8 text-center">
+      {icon && (
+        <span className="mb-1.5 grid size-10 place-items-center rounded-full bg-accSoft text-accTx">
+          {icon}
+        </span>
+      )}
+      {title && <h2 className="m-0 text-[15px] font-semibold text-tx">{title}</h2>}
+      {children && <div className="text-[13.5px] text-tx3">{children}</div>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }

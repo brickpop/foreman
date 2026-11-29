@@ -33,9 +33,10 @@ import { FolderIcon } from "../components/icons";
 import { NewProject } from "../components/NewProject";
 import { RequestPanel } from "../components/RequestPanel";
 import { SetupChecklist } from "../components/SetupChecklist";
-import { AddCard, TeamGrid } from "../components/TeamGrid";
+import { TeamGrid } from "../components/TeamGrid";
 import { useToast } from "../components/Toasts";
 import {
+  AddCard,
   Button,
   Card,
   CopyButton,
@@ -209,7 +210,10 @@ function BringHere({ project: p, first }: { project: Project; first: boolean }) 
       <div className="flex items-center gap-3">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-[14px] font-medium text-tx">{projectNameOf(p.id)}</span>
-          <span className="truncate font-mono text-[12.5px] text-tx3">
+          {/* The remote in Mono; the sentence in its stead, as text. */}
+          <span
+            className={`truncate text-tx3 ${p.remote ? "font-mono text-[12.5px]" : "text-[13px]"}`}
+          >
             {p.remote || "Its HQ has no origin: push it where it is, then start Foreman there once"}
           </span>
         </span>

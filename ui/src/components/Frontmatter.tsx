@@ -40,7 +40,7 @@ export function Frontmatter({
     }
   };
   return (
-    <div className="rounded-lg border border-line bg-panel text-[12.5px]">
+    <div className="rounded-lg border border-infoLine bg-infoSoft text-[12.5px]">
       <button
         type="button"
         aria-expanded={open}
@@ -51,7 +51,7 @@ export function Frontmatter({
         {open ? "Properties" : <Summary fields={fields} />}
       </button>
       {open && (
-        <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t border-line px-3 py-2.5">
+        <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t border-infoLine px-3 py-2.5">
           {fields.map((f) => (
             <Fragment key={f.key}>
               {/* Keys stay muted: colour is for what can be clicked. */}

@@ -36,11 +36,11 @@ import {
 } from "../../app/sessions";
 import { setUnsentLine, useUnsentLine } from "../../app/unsentLines";
 import { DeployDialog } from "../../components/DeployDialog";
-import { PlayIcon, PromptIcon } from "../../components/icons";
+import { PlayIcon, PromptIcon, TeamIcon } from "../../components/icons";
 import { ReloadButton } from "../../components/ReloadButton";
 import { Terminal, type TerminalHandle } from "../../components/Terminal";
 import { useToast } from "../../components/Toasts";
-import { Button, CopyButton, Dot, LeadTag, Loading, Spinner } from "../../components/ui";
+import { Button, CopyButton, Dot, Empty, LeadTag, Loading, Spinner } from "../../components/ui";
 import { ProjectBar } from "../Project";
 import { AgentBranch, HeaderActions } from "./SessionHeader";
 import { useProject } from "./useProject";
@@ -165,7 +165,7 @@ export function Session() {
   );
 }
 
-/** No team on the project: a quiet box in the middle of the screen, to deploy one,
+/** No team on the project: an empty state in the middle of the screen, to deploy one,
  * the last one here preset. */
 function NoTeam({ project }: { project: string }) {
   const projectNameOf = useProjectName();
@@ -175,12 +175,18 @@ function NoTeam({ project }: { project: string }) {
     <div className="flex h-full min-h-0 flex-col">
       <ProjectBar section="session" />
       <div className="grid flex-1 place-items-center p-6">
-        <div className="flex min-h-[220px] w-full max-w-[440px] flex-col items-center justify-center gap-2 rounded-xl border border-line2 px-6 text-center">
-          <h2 className="m-0 text-[15px] font-semibold">No team on {projectNameOf(project)} yet</h2>
-          <p className="m-0 text-[13.5px] text-tx3">Deploy a team to start its sessions.</p>
-          <Button variant="primary" className="mt-3" onClick={() => setDeploy(true)}>
-            Deploy a team
-          </Button>
+        <div className="w-full max-w-[440px]">
+          <Empty
+            icon={<TeamIcon />}
+            title={`Put a team on ${projectNameOf(project)}`}
+            action={
+              <Button variant="primary" onClick={() => setDeploy(true)}>
+                Deploy a team
+              </Button>
+            }
+          >
+            Its agents' sessions show here, one tab each.
+          </Empty>
         </div>
       </div>
       {/* Mounted only while open: each opening starts fresh. */}

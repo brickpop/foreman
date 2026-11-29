@@ -10,7 +10,7 @@ The project's **Wiki** section ([Project page](./project-page.md); Overview unti
 
 ## Header
 
-Under the [project's bar](./project-page.md#the-projects-bar) (`<project> · Wiki`), the wiki's folder on this machine, `<hq>/wiki` (Mono 12.5px `--tx4`, ellipsis, its whole path as its title), the HQ's real path.
+Under the [project's bar](./project-page.md#the-projects-bar) (`<project> · Wiki`), no line of the HQ's folder (the CEO, 2026-11-29: two path lines, one over the other, said the same twice): the entry's path says where it is, and its tooltip holds the whole path on this machine, `<hq>/<path>`.
 
 ## The description
 
@@ -62,7 +62,7 @@ No "On this page" list (the CEO, 2026-10-17: removed; a heading map at the side,
 
 ## Frontmatter
 
-As WikiShell shows it (its `EntryView`; the CEO, 2026-11-02, replacing the `key: value` chips): a panel above the body (`--panel`, `--line` border, radius 8, 12.5px), the same everywhere a Markdown file shows, in the reader, the board's card sheet and a repo's file ([Repos](./repos.md#a-repos-page)).
+As WikiShell shows it (its `EntryView`; the CEO, 2026-11-02, replacing the `key: value` chips): a panel above the body, tinted apart from the content (`--infoSoft`, `--infoLine` border and divider, radius 8, 12.5px; the CEO, 2026-11-29), the same everywhere a Markdown file shows, in the reader, the board's card sheet and a repo's file ([Repos](./repos.md#a-repos-page)).
 
 - **Folded** (at first): a chevron, then one line of the values without their keys, split by ` · ` and clipped, never wrapped. Empty fields are left out; a field naming several entries shows their count (`2 blocked_by`).
 - **Open**: `Properties`, then a grid of keys (`--tx4`, never colored: color is for what can be clicked) and values. An empty field says `(nothing)`; `tags` are chips, each with its colored dot (one color per tag, from its name, the same everywhere); any other list is a chip per value; a scalar is text, clipped with its whole value as its tooltip.

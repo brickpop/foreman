@@ -29,7 +29,9 @@ export function BranchCleanup({ project }: { project: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Clean up branches</Button>
+      <Button variant="small" onClick={() => setOpen(true)}>
+        Clean up branches
+      </Button>
       {open && <CleanupDialog project={project} onClose={() => setOpen(false)} />}
     </>
   );

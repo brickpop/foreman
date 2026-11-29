@@ -43,14 +43,25 @@ export function nextEntry(left: InboxEntry[], index: number): InboxEntry | undef
   return left[index] ?? left[0];
 }
 
-/** The body's line while nothing is picked: what needs the CEO, and to pick one on the left
- * when the panel lists any (`listed`: every entry, waiting and done included). */
-export function pickLine(count: number, listed: number): string {
+/** The body while nothing is picked: all clear, or how many things need the CEO, and to
+ * pick one on the left when the panel lists any (`listed`: every entry, waiting and done
+ * included). */
+export function pickState(
+  count: number,
+  listed: number,
+): { clear: boolean; title: string; line: string } {
   if (count === 0)
-    return listed > 0 ? "Nothing needs you. Pick one on the left." : "Nothing needs you.";
+    return {
+      clear: true,
+      title: "All clear",
+      line:
+        listed > 0
+          ? "Nothing waits on you. Earlier ones are on the left."
+          : "Nothing waits on you.",
+    };
   return count === 1
-    ? "1 thing needs you. Pick it on the left."
-    : `${count} things need you. Pick one on the left.`;
+    ? { clear: false, title: "1 thing needs you", line: "Pick it on the left." }
+    : { clear: false, title: `${count} things need you`, line: "Pick one on the left." };
 }
 
 /** Whether an entry is picked on the Inbox: a review's page, or a question (?request). */

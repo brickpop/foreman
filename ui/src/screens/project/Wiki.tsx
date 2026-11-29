@@ -67,10 +67,6 @@ export function Wiki() {
       ref={top}
       className="flex h-full min-h-[420px] flex-col gap-4 px-6 pt-6 pb-6 max-[760px]:h-auto max-[760px]:pb-12"
     >
-      {/* The project's bar names the section; here, where the wiki lives. */}
-      <span className="truncate font-mono text-[12.5px] text-tx4" title={repo}>
-        {repo}
-      </span>
       {config.description && (
         <p className="m-0 max-w-[780px] text-[15px] text-tx3">{config.description}</p>
       )}
@@ -85,7 +81,11 @@ export function Wiki() {
         <div className="flex max-w-[820px] flex-col gap-2.5 pb-6">
           {/* The entry's path, in view while it scrolls, as a repo's file's is. */}
           <div className="sticky top-0 z-10 bg-bg pb-1">
-            <span className="block truncate font-mono text-[12.5px] text-tx2" title={path}>
+            {/* Where the wiki lives, in the tooltip: the path is what tells entries apart. */}
+            <span
+              className="block truncate font-mono text-[12.5px] text-tx2"
+              title={`${repo}/${path}`}
+            >
               {path}
             </span>
           </div>

@@ -51,8 +51,8 @@ it("words how a branch stands with origin's", () => {
 it("offers Pull and Push, with their counts, only on the CEO's own branch", async () => {
   await show({}, <SyncBar project={project} repo={api} branch="main" />);
   expect(buttons("Fetch")).toHaveLength(1);
-  expect(buttons("Pull 3")).toHaveLength(1);
-  expect(buttons("Push 1")).toHaveLength(1);
+  expect(button("Pull: 3 commits").textContent).toBe("Pull↓3");
+  expect(button("Push: 1 commit").textContent).toBe("Push↑1");
 });
 
 it("offers only Fetch on an agent's branch", async () => {
@@ -73,10 +73,10 @@ it("pulls the branch shown and says what came in; the team at work says why it w
     .mockResolvedValueOnce({ pulled: 3 })
     .mockRejectedValueOnce(new ApiError("tove is running. Pull once the team is idle", "BUSY"));
   await show({ pull }, <SyncBar project={project} repo={api} branch="main" />);
-  await click(button("Pull 3"));
+  await click(button("Pull: 3 commits"));
   expect(pull).toHaveBeenLastCalledWith("ledger", "api", "main");
   expect(text()).toContain("3 commits pulled into main");
-  await click(button("Pull 3"));
+  await click(button("Pull: 3 commits"));
   expect(text()).toContain("Not pulled");
   expect(text()).toContain("tove is running. Pull once the team is idle");
 });

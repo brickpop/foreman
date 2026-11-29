@@ -1,5 +1,6 @@
 import { Link, Navigate, Outlet, useLocation, useParams } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { projectName, repoName, repoTitle } from "../app/model";
 import { projectHome, type Section, sectionOf, sections, windowTitle } from "../app/project";
 import { useInstances, useProjects, useReview } from "../app/queries";
@@ -10,14 +11,27 @@ import { ReviewTreeProvider } from "./project/ReviewTree";
 import { PanelToggle, SidePanel } from "./project/SidePanel";
 
 // A project's page (wiki/product/features/project-page.md): a bar naming the
-// project and the section, the rail showing its sections; each section is a
-// route under it.
+// project and the section, with the section's actions at its right end
+// (BarActions), the rail showing its sections; each section is a route under it.
+
+/** Where a section's actions go: the project's bar's right end. */
+const BarSlot = createContext<{
+  slot: HTMLElement | null;
+  setSlot: (el: HTMLElement | null) => void;
+}>({ slot: null, setSlot: () => {} });
+
+/** A section's actions, shown at the right end of the project's bar. */
+export function BarActions({ children }: { children: ReactNode }) {
+  const { slot } = useContext(BarSlot);
+  return slot && createPortal(children, slot);
+}
 
 export function Project() {
   const { project: id } = useParams({ from: "/projects/$project" });
   const projects = useProjects();
   const name = projectName(projects.data, id);
   const section = sectionOf(useLocation({ select: (l) => l.pathname }));
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   // The window says which project it is; any other page is just Foreman.
   useEffect(() => {
     document.title = windowTitle(name);
@@ -34,23 +48,25 @@ export function Project() {
   // The side panel (Wiki, Repos and Inbox) sits left of both; a review's files show in both.
   return (
     <ReviewTreeProvider>
-      <div key={id} className="flex h-full min-h-0">
-        {section && <SidePanel section={section.path} />}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {section && section.path !== "session" && <ProjectBar section={section.path} />}
-          <div className="min-h-0 flex-1 overflow-auto">
-            <Outlet />
+      <BarSlot.Provider value={{ slot, setSlot }}>
+        <div key={id} className="flex h-full min-h-0">
+          {section && <SidePanel section={section.path} />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            {section && section.path !== "session" && <ProjectBar section={section.path} />}
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Outlet />
+            </div>
           </div>
         </div>
-      </div>
+      </BarSlot.Provider>
     </ReviewTreeProvider>
   );
 }
 
 /** The bar heading a project's section: "<project> · <section>", and on a repo's page
  * "· <repo>" after the section, a link back to the repos, on a review's "· <title>", a
- * link back to the Inbox; on Wiki, Repos and Inbox, under 760px, the button opening the
- * side panel at its right end. */
+ * link back to the Inbox; at its right end the section's actions (BarActions) and, on
+ * Wiki, Repos and Inbox, under 760px, the button opening the side panel. */
 export function ProjectBar({ section }: { section: Section }) {
   const { project: id } = useParams({ from: "/projects/$project" });
   const { repo, review } = useParams({ strict: false });
@@ -58,6 +74,7 @@ export function ProjectBar({ section }: { section: Section }) {
   const name = projectName(projects.data, id);
   const project = projects.data?.find((p) => p.id === id);
   const label = sections.find((s) => s.path === section)?.label;
+  const { setSlot } = useContext(BarSlot);
   return (
     // Under 760px, room on the left for the menu button.
     <header className="flex h-(--barH) shrink-0 items-center gap-3 border-b border-line px-4 max-[760px]:pl-14">
@@ -94,6 +111,7 @@ export function ProjectBar({ section }: { section: Section }) {
           )}
         </span>
       </h1>
+      <span ref={setSlot} className="ml-auto flex shrink-0 items-center gap-2 empty:hidden" />
       {hasPanel(section) && <PanelToggle section={section} />}
     </header>
   );

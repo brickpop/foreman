@@ -28,8 +28,9 @@ const failed: Record<Verb, string> = {
   push: "Not pushed",
 };
 
-/** Fetch, Pull and Push for the branch shown on a repo's page: nothing without an origin;
- * Pull and Push only on the CEO's own branches, each with its count. */
+/** Fetch, Pull and Push for the branch shown on a repo's page (in the project's bar):
+ * nothing without an origin; Pull and Push only on the CEO's own branches, each with its
+ * count as last fetched. */
 export function SyncBar({
   project,
   repo,
@@ -88,21 +89,33 @@ export function SyncBar({
   if (!repo.origin) return null;
   const mine = !agentBranch(branch);
   const up = repo.branches.find((b) => b.name === branch)?.upstream;
-  const button = (verb: Verb, label: string, count = 0) => (
+  // A count shows as a pill with its direction (↓ in, ↑ out), heard in the button's name.
+  const button = (verb: Verb, label: string, count = 0, arrow = "") => (
     <Button
       variant="small"
       busy={doing === verb}
       disabled={sync.isPending}
       onClick={() => sync.mutate(verb)}
+      aria-label={count > 0 ? `${label}: ${plural(count, "commit")}` : undefined}
+      className="inline-flex items-center gap-1.5"
     >
-      {count > 0 ? `${label} ${count}` : label}
+      {label}
+      {count > 0 && (
+        <span
+          aria-hidden="true"
+          className="rounded-[9px] bg-accSoft px-1.5 font-mono text-[11px] leading-[16px] font-semibold text-accTx"
+        >
+          {arrow}
+          {count}
+        </span>
+      )}
     </Button>
   );
   return (
     <div className="flex shrink-0 items-center gap-2">
       {button("fetch", "Fetch")}
-      {mine && button("pull", "Pull", up?.behind)}
-      {mine && button("push", "Push", up?.ahead)}
+      {mine && button("pull", "Pull", up?.behind, "↓")}
+      {mine && button("push", "Push", up?.ahead, "↑")}
     </div>
   );
 }
@@ -139,7 +152,7 @@ export function FetchAll({ project, repos }: { project: Project; repos: Repo[] }
   });
   if (withOrigin.length === 0) return null;
   return (
-    <Button busy={fetchAll.isPending} onClick={() => fetchAll.mutate()}>
+    <Button variant="small" busy={fetchAll.isPending} onClick={() => fetchAll.mutate()}>
       Fetch all
     </Button>
   );

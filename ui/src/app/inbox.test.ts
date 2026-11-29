@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Request, Review } from "../api/client";
-import { entryId, inboxPicked, needsYou, nextEntry, openRequests, pickLine } from "./inbox";
+import { entryId, inboxPicked, needsYou, nextEntry, openRequests, pickState } from "./inbox";
 
 const Z = "2026-11-28T10:00:00Z";
 const request = (id: string, more: Partial<Request> = {}) =>
@@ -49,10 +49,22 @@ describe("what needs the CEO in a project", () => {
   });
 
   it("says how many wait while nothing is picked", () => {
-    expect(pickLine(0, 0)).toBe("Nothing needs you.");
-    expect(pickLine(0, 2)).toBe("Nothing needs you. Pick one on the left.");
-    expect(pickLine(1, 1)).toBe("1 thing needs you. Pick it on the left.");
-    expect(pickLine(3, 5)).toBe("3 things need you. Pick one on the left.");
+    expect(pickState(0, 0)).toEqual({
+      clear: true,
+      title: "All clear",
+      line: "Nothing waits on you.",
+    });
+    expect(pickState(0, 2).line).toBe("Nothing waits on you. Earlier ones are on the left.");
+    expect(pickState(1, 1)).toEqual({
+      clear: false,
+      title: "1 thing needs you",
+      line: "Pick it on the left.",
+    });
+    expect(pickState(3, 5)).toEqual({
+      clear: false,
+      title: "3 things need you",
+      line: "Pick one on the left.",
+    });
   });
 });
 

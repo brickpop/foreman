@@ -32,9 +32,11 @@ The names: **Inbox** (was Reviews, which also took the project's other requests 
 
 Every section starts with one bar naming the project, then the section: `<project> · Inbox` (the project's shown name 600 15px, `· <Section>` `--tx3`; `--barH` (42px) tall, border included, padding `0 16px`, a bottom border), the same look as the [Session](./sessions.md)'s header, which starts with the project's name too (the design the CEO accepted on 2026-11-28: every project page header starts with the project name). Session with a team on it has only its own header; without one it has the bar. A review keeps its own title under the bar, which goes on with `· <its short id>`, `REV150` for `rev-150` (the CEO, 2026-11-28; its title in the tooltip), its `Inbox` a link back to the Inbox (Dessy's spec, 2026-11-28); a repo's page has none: the bar goes on with `· <Repo>`, its `Repos` a link back to the list (the CEO, 2026-11-28). Nothing else goes in the bar.
 
+**A section's actions** sit at the bar's right end, 8px apart, as small buttons so the bar keeps its height and margins (the CEO, 2026-11-29: "the very top right of the top header, not the body"), before the side panel's button where there is one: Repos' **Fetch all** and **Clean up branches**, a repo page's **Fetch**, **Pull** and **Push** ([Repos](./repos.md)). A section puts them there itself (`BarActions`), so the bar knows none of them.
+
 ## Layout
 
-Every section has the same slim sides, **24px**, and starts 24px under the project's bar (20px for a review's header), so moving between them nothing jumps. Text meant to be read keeps a comfortable measure: the wiki entry and the project's description at most 780px; boards, repos, diffs and timelines use the width. Session fills the height, scrolling inside its terminal ([App shell → Layout](./app-shell.md#layout)).
+Every section has the same slim sides, **24px**, and starts 24px under the project's bar (20px for a review's header), so moving between them nothing jumps. Text meant to be read keeps a comfortable measure: the wiki entry and the project's description at most 780px; boards, diffs and timelines use the width; Repos and Team at most 920px (the CEO, 2026-11-29: Team was the full width). Session fills the height, scrolling inside its terminal ([App shell → Layout](./app-shell.md#layout)).
 
 ## Links into it
 

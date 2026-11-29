@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useOpenChiefOfStaff } from "../app/chiefOfStaff";
 import { readable, type TeamCard, teamCards } from "../app/model";
 import { useInstances, useProjects, useTeams } from "../app/queries";
 import { DeployDialog } from "./DeployDialog";
-import { Button, Card, cover, Loading, StatusPill } from "./ui";
+import { AddCard, Button, Card, cover, Loading, StatusPill } from "./ui";
 
 // The teams as cards, each opening its page, then a card to create one: on the
 // Dashboard and in Settings → Teams, the same (wiki/product/features/dashboard.md).
@@ -77,18 +77,5 @@ function TeamCardView({ team: t, onDeploy }: { team: TeamCard; onDeploy?: () => 
         )}
       </span>
     </Card>
-  );
-}
-
-/** A dashed card that adds one more (a project, a team). */
-export function AddCard({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-h-[132px] flex-col items-start justify-center gap-1 rounded-xl border border-dashed border-line2 px-4 py-3.5 text-left text-[13px] text-tx4 hover:border-line3 hover:text-tx3"
-    >
-      {children}
-    </button>
   );
 }

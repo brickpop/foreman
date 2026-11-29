@@ -36,6 +36,9 @@
   --attnInk: light-dark(#1f2328, #22272e);
   --attnSoft: color-mix(in srgb, var(--attnTx) 14%, transparent);
   --attnLine: color-mix(in srgb, var(--attnTx) 40%, transparent);
+  /* Information set apart from what it sits in (an entry's properties): a faint tint. */
+  --infoSoft: color-mix(in srgb, var(--info) 7%, transparent);
+  --infoLine: color-mix(in srgb, var(--info) 28%, transparent);
   --accSoft: color-mix(in srgb, var(--accTx) 14%, transparent);
   --accLine: color-mix(in srgb, var(--accTx) 40%, transparent);
   --shadow: 0 12px 32px light-dark(rgb(140 149 159 / 0.3), rgb(0 0 0 / 0.45));
@@ -126,6 +129,8 @@
   --color-accLine: var(--accLine);
   --color-ok: var(--ok);
   --color-info: var(--info);
+  --color-infoSoft: var(--infoSoft);
+  --color-infoLine: var(--infoLine);
   --color-team: var(--team);
   --color-err: var(--err);
   --color-attn: var(--attn);

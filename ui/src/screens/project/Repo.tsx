@@ -28,13 +28,14 @@ import { BackIcon, Chevron } from "../../components/icons";
 import { Markdown, type ResolvedLink } from "../../components/Markdown";
 import { SyncBar } from "../../components/RepoSync";
 import { Button, Empty, Loading, Panel, Segmented } from "../../components/ui";
+import { BarActions } from "../Project";
 import { useProject } from "./useProject";
 
 // A repo's page in the project's Repos section (wiki/product/features/repos.md),
 // laid out as GitHub does (the CEO, 2026-11-02): read-only and as committed,
 // the branch in a dropdown, its latest commit above the file open (its README
 // until one is picked; the file tree is in the side panel, RepoFiles), and the
-// history taking the page when asked for; Fetch, Pull and Push beside it (SyncBar). Branch, file and history are in the URL, so
+// history taking the page when asked for; Fetch, Pull and Push in the project's bar (SyncBar). Branch, file and history are in the URL, so
 // a link (an agent's worktree, on Deployment) opens them.
 
 type At = { repo: string; branch: string };
@@ -78,8 +79,11 @@ export function Repo() {
               history={search.history === true}
               onHistory={(on) => go({ history: on ? true : undefined })}
             />
-            <SyncBar project={project} repo={repo} branch={at.branch} />
           </div>
+          {/* In the project's bar, at its right end (the CEO, 2026-11-29). */}
+          <BarActions>
+            <SyncBar project={project} repo={repo} branch={at.branch} />
+          </BarActions>
           {search.history ? (
             <div className="min-h-0 flex-1 overflow-auto">
               <History project={project.id} at={at} />

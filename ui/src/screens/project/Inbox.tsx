@@ -1,10 +1,11 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { entryId, needsYou as needing, nextEntry, pickLine } from "../../app/inbox";
+import { entryId, needsYou as needing, nextEntry, pickState } from "../../app/inbox";
 import { reviewOf } from "../../app/project";
 import { useRequests, useReviews, useTeams } from "../../app/queries";
 import { reviewGroups } from "../../app/reviews";
-import { Loading } from "../../components/ui";
+import { CheckIcon, InboxIcon } from "../../components/icons";
+import { Empty, Loading } from "../../components/ui";
 import { ProjectRequest } from "./Pipeline";
 import { useProject } from "./useProject";
 
@@ -53,10 +54,23 @@ export function Inbox() {
           <ProjectRequest request={request} project={project} teams={teams.data ?? []} />
         </div>
       ) : (
-        <p className="m-0 text-[14px] text-tx3">
-          {id ? "This item is gone: it was answered or removed." : pickLine(entries.length, listed)}
-        </p>
+        <div className="w-full max-w-[440px]">
+          {id ? (
+            <Empty>This item is gone: it was answered or removed.</Empty>
+          ) : (
+            <Picking {...pickState(entries.length, listed)} />
+          )}
+        </div>
       )}
     </div>
+  );
+}
+
+/** Nothing picked: all clear, or how many things wait, as an empty state. */
+function Picking({ clear, title, line }: ReturnType<typeof pickState>) {
+  return (
+    <Empty icon={clear ? <CheckIcon size="size-5" /> : <InboxIcon />} title={title}>
+      {line}
+    </Empty>
   );
 }

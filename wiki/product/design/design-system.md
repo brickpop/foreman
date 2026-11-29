@@ -39,6 +39,7 @@ One set for both themes in `ui/src/styles.css`: each token is `light-dark(<light
 | `--attnTx` | `#DAAA3F` | `#9A6700` | Attention as text: approval kind, `needs you`, waiting and queued messages, uncommitted changes, medium priority, warnings |
 | `--attnInk` | `#22272E` | `#1F2328` | Text on an `--attn` fill |
 | `--attnSoft` / `--attnLine` | `--attnTx` at 14% / 40% | same | Warning boxes (a stale team file, a team replaced, a draft waiting) |
+| `--infoSoft` / `--infoLine` | `--info` at 7% / 28% | same | Information set apart from the content around it: an entry's properties |
 | `--ok` | `#57AB5A` | `#1A7F37` | Running, success, "token set" |
 | `--info` | `#6CB6FF` | `#0550AE` | Done, question kind, info callout |
 | `--team` | `#B083F0` | `#8250DF` | team-message markers, starting status, finding kind, `→` in Messages |
@@ -140,7 +141,8 @@ Fonts: **Geist** (400/500/600/700) for UI and **Geist Mono** (variable) for code
 - **Card** (`Card`; Dashboard projects and teams, Repos, Project settings; the CEO, 2026-11-02: cards were dull): a panel in two parts. A **header band** (`--head`, `--line` bottom border, padding `8px 16px`, at least 44px) holds the name (600 15px, cut with an ellipsis) and, on the right, its **status pill** or its menu; the **body** (padding `14px 16px`, gap 12) holds the rest. A card that opens something gets a `--line3` border on hover, and its name's link covers all of it. A collapsed card (Project settings → How it works) is its band alone. A **danger** card (irreversible actions) has an `--err` border at 50%.
 - **Status pill** (`StatusPill`): the status's 7px dot and word (12px `--tx2`) on a 16% tint of its color, fully rounded, padding `2px 8px`.
 - **Loading** (`Loading`): where data is still on its way, faint bars (12px, `--hover`, pulsing unless the CEO's system asks for reduced motion) in a panel, in place of the content and never its empty state, which would read as "there's none". Every list, page and file view that waits on the server shows it (the CEO, 2026-10-21).
-- **Empty state**: `1px dashed var(--line2)`, radius 12, `--tx3` text, centered copy.
+- **Empty state** (`Empty`; the CEO, 2026-11-29: the dashed box read as depressing, and dashed is for adding): a card a shade raised, `--line` border, radius 12, a gradient from `--raised` to `--panel`, everything centered: an optional icon in a 40px `--accSoft` circle (`--accTx`), an optional title (600 15px `--tx`), its line (13.5px `--tx3`), an optional action under it.
+- **Add card** (`AddCard`): the card that adds one more at the end of a grid (`+ New project`, `+ New team`, `+ Add a repo`): `1px dashed var(--line2)`, radius 12, at least 132px high, its title (600, `--tx2`) and a line under it (13px `--tx4`), both centered (the CEO, 2026-11-29).
 - **Overlays** (drawers, side sheet, modals, toasts) use `--panel` and `--shadow`. Layering: side sheet 44, modals 50, toasts 60. See [App shell](../features/app-shell.md).
 
 ## Status colors

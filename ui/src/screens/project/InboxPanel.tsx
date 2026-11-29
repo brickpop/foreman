@@ -7,7 +7,7 @@ import { reviewOf } from "../../app/project";
 import { useRepoName, useRequests, useReviews, useTeams } from "../../app/queries";
 import { reviewGroups, statusLabel } from "../../app/reviews";
 import { firstLine } from "../../components/AgentText";
-import { BackIcon, Chevron } from "../../components/icons";
+import { BackIcon, CheckIcon, Chevron } from "../../components/icons";
 import { Loading } from "../../components/ui";
 import { FilesPane, useReviewTree } from "./ReviewTree";
 import { useProject } from "./useProject";
@@ -85,7 +85,12 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
     <div ref={list} className="flex flex-col">
       <Heading count={needs.length}>Needs you</Heading>
       {needs.length === 0 ? (
-        <p className="m-0 px-2 text-[12.5px] text-tx4">Nothing needs you.</p>
+        <p className="m-0 flex items-center gap-1.5 px-2 text-[12.5px] text-tx3">
+          <span className="text-ok">
+            <CheckIcon />
+          </span>
+          All clear
+        </p>
       ) : (
         needs.map((e) => entry(e, true))
       )}

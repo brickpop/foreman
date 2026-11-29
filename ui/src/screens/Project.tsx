@@ -1,5 +1,5 @@
 import { Link, Navigate, Outlet, useLocation, useParams } from "@tanstack/react-router";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { projectName, repoName, repoTitle } from "../app/model";
 import { projectHome, type Section, sectionOf, sections, windowTitle } from "../app/project";
@@ -14,11 +14,12 @@ import { PanelToggle, SidePanel } from "./project/SidePanel";
 // project and the section, with the section's actions at its right end
 // (BarActions), the rail showing its sections; each section is a route under it.
 
-/** Where a section's actions go: the project's bar's right end. */
+/** Where a section's actions go: the project's bar's right end. A bar takes it with
+ * `claim` (a ref callback). */
 const BarSlot = createContext<{
   slot: HTMLElement | null;
-  setSlot: (el: HTMLElement | null) => void;
-}>({ slot: null, setSlot: () => {} });
+  claim: (el: HTMLElement | null) => (() => void) | undefined;
+}>({ slot: null, claim: () => undefined });
 
 /** A section's actions, shown at the right end of the project's bar. */
 export function BarActions({ children }: { children: ReactNode }) {
@@ -32,6 +33,14 @@ export function Project() {
   const name = projectName(projects.data, id);
   const section = sectionOf(useLocation({ select: (l) => l.pathname }));
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // Two bars can be up at once while the router moves between sections (Session without a
+  // team draws its own, and may leave after the project's bar came): one leaving gives the
+  // slot up only if it is still its own, never the bar that stays.
+  const claim = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    setSlot(el);
+    return () => setSlot((now) => (now === el ? null : now));
+  }, []);
   // The window says which project it is; any other page is just Foreman.
   useEffect(() => {
     document.title = windowTitle(name);
@@ -48,7 +57,7 @@ export function Project() {
   // The side panel (Wiki, Repos and Inbox) sits left of both; a review's files show in both.
   return (
     <ReviewTreeProvider>
-      <BarSlot.Provider value={{ slot, setSlot }}>
+      <BarSlot.Provider value={{ slot, claim }}>
         <div key={id} className="flex h-full min-h-0">
           {section && <SidePanel section={section.path} />}
           <div className="flex min-w-0 flex-1 flex-col">
@@ -74,7 +83,7 @@ export function ProjectBar({ section }: { section: Section }) {
   const name = projectName(projects.data, id);
   const project = projects.data?.find((p) => p.id === id);
   const label = sections.find((s) => s.path === section)?.label;
-  const { setSlot } = useContext(BarSlot);
+  const { claim } = useContext(BarSlot);
   return (
     // Under 760px, room on the left for the menu button.
     <header className="flex h-(--barH) shrink-0 items-center gap-3 border-b border-line px-4 max-[760px]:pl-14">
@@ -111,7 +120,7 @@ export function ProjectBar({ section }: { section: Section }) {
           )}
         </span>
       </h1>
-      <span ref={setSlot} className="ml-auto flex shrink-0 items-center gap-2 empty:hidden" />
+      <span ref={claim} className="ml-auto flex shrink-0 items-center gap-2 empty:hidden" />
       {hasPanel(section) && <PanelToggle section={section} />}
     </header>
   );

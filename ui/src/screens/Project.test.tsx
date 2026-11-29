@@ -1,0 +1,102 @@
+// @vitest-environment happy-dom
+import type { ReactNode } from "react";
+import { expect, it, vi } from "vitest";
+import { render } from "../test/dom";
+
+// The project's bar shows the section's actions (BarActions) at its right end, from the
+// first render on and after moving between sections, without a reload.
+
+let outlet: ReactNode = null;
+let pathname = "/projects/ledger/repos";
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Navigate: () => null,
+  Outlet: () => outlet,
+  useLocation: ({ select }: { select: (l: { pathname: string }) => string }) =>
+    select({ pathname }),
+  useParams: () => ({ project: "ledger" }),
+}));
+vi.mock("../app/queries", () => ({
+  useProjects: () => ({ isPending: false, data: [{ id: "ledger", name: "Ledger", repos: [] }] }),
+  useInstances: () => ({ data: [] }),
+  useReview: () => ({ data: undefined }),
+}));
+vi.mock("./project/SidePanel", () => ({ SidePanel: () => null, PanelToggle: () => null }));
+vi.mock("./project/ReviewTree", () => ({
+  ReviewTreeProvider: ({ children }: { children: ReactNode }) => children,
+}));
+
+const { BarActions, Project } = await import("./Project");
+
+const inBar = (name: string) =>
+  [...document.querySelectorAll("header button")].some((b) => b.textContent === name);
+
+it("shows a section's actions in the bar, also after moving to another section", async () => {
+  outlet = (
+    <BarActions>
+      <button type="button">Fetch all</button>
+    </BarActions>
+  );
+  const { rerender } = await render(<Project />);
+  expect(inBar("Fetch all")).toBe(true);
+
+  // To the Wiki (no actions), then a repo's page.
+  pathname = "/projects/ledger/wiki";
+  outlet = <p>wiki</p>;
+  await rerender(<Project />);
+  expect(document.querySelectorAll("header button")).toHaveLength(0);
+  pathname = "/projects/ledger/repos/api";
+  outlet = (
+    <BarActions>
+      <button type="button">Fetch</button>
+    </BarActions>
+  );
+  await rerender(<Project />);
+  expect(inBar("Fetch")).toBe(true);
+});
+
+it("survives StrictMode's double mount, and a bar Session drew itself before", async () => {
+  const { StrictMode } = await import("react");
+  const { ProjectBar } = await import("./Project");
+  // Session without a team draws the bar inside the section.
+  pathname = "/projects/ledger/session";
+  outlet = <ProjectBar section="session" />;
+  const { rerender } = await render(
+    <StrictMode>
+      <Project />
+    </StrictMode>,
+  );
+  pathname = "/projects/ledger/repos";
+  outlet = (
+    <BarActions>
+      <button type="button">Fetch all</button>
+    </BarActions>
+  );
+  await rerender(
+    <StrictMode>
+      <Project />
+    </StrictMode>,
+  );
+  expect(inBar("Fetch all")).toBe(true);
+});
+
+// The router may show the new section's bar a render before the old section goes: Session
+// without a team draws its own bar, which then leaves last. Its leaving mustn't take the
+// slot from the bar that stays.
+it("keeps the slot when the bar that leaves goes after the one that stays", async () => {
+  const { ProjectBar } = await import("./Project");
+  pathname = "/projects/ledger/session";
+  outlet = <ProjectBar section="session" />;
+  const { rerender } = await render(<Project />);
+  // The location moved first: the project's own bar shows, Session's still there.
+  pathname = "/projects/ledger/repos";
+  await rerender(<Project />);
+  // Then Session goes and Repos comes.
+  outlet = (
+    <BarActions>
+      <button type="button">Fetch all</button>
+    </BarActions>
+  );
+  await rerender(<Project />);
+  expect(inBar("Fetch all")).toBe(true);
+});

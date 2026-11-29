@@ -1,0 +1,48 @@
+# A tag like v1.4.2 becomes a GitHub Release: the quality gates first (a broken
+# commit never ships), then `just release`, the same build as on any machine:
+# foreman for macOS and Linux, both CPU types, and their SHA256SUMS.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+# One release per tag at a time.
+concurrency: release-${{ github.ref }}
+
+env:
+  BUN_VERSION: "1.4.4"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: extractions/setup-just@v2
+
+      - name: Install the UI's dependencies
+        working-directory: ui
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: just lint
+      - name: Test
+        run: just test
+
+      - name: Build
+        run: just release "$TAG"
+        env:
+          TAG: ${{ github.ref_name }}
+      - name: Publish
+        run: gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS --title "$TAG" --generate-notes --verify-tag
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}

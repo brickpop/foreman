@@ -112,6 +112,26 @@ build: agent
     go test -tags release ./agentbin ./ui
     go build -tags release -o bin/foreman ./cmd/foreman
 
+# Build a release (version: its tag, e.g. v1.4.2) for macOS and Linux, both CPU types, into dist/: an archive each, and SHA256SUMS
+[group('build')]
+release version: agent
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ "{{version}}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "just release: expected a version like v1.4.2, got {{version}}" >&2; exit 1; }
+    (cd ui && bun run build)
+    go test -tags release ./agentbin ./ui
+    rm -rf dist && mkdir dist
+    for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
+        name="foreman-{{version}}-${target%/*}-${target#*/}"
+        mkdir "dist/$name"
+        CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -tags release -trimpath \
+            -ldflags "-s -w -X main.version={{version}}" -o "dist/$name/foreman" ./cmd/foreman
+        tar -czf "dist/$name.tar.gz" -C "dist/$name" foreman
+        rm -r "dist/$name"
+    done
+    # sha256sum on Linux, shasum on macOS: the same output.
+    (cd dist && { sha256sum *.tar.gz 2>/dev/null || shasum -a 256 *.tar.gz; } > SHA256SUMS)
+
 # Build foreman-agent for the agent containers (Linux, both CPU types), to embed in foreman
 [group('build')]
 agent:

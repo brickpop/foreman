@@ -52,6 +52,10 @@ import (
 	"github.com/brickpop/foreman/ui"
 )
 
+// version is the release's tag (v1.4.2), stamped by `just release` with
+// -ldflags "-X main.version=…"; any other build is dev.
+var version = "dev"
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "foreman:", err)
@@ -67,12 +71,17 @@ func run(args []string, stdout io.Writer) error {
 	uiDir := flags.String("ui-dir", "", "development: serve the web UI from this folder instead of the embedded build")
 	fakeHarness := flags.String("fake-harness", "", "development: run agents and logins on this program (cmd/fakeharness) instead of Claude Code")
 	homeFlag := flags.String("home", "", "Foreman's home on this machine (teams, settings, projects, logins, state), instead of ~/.foreman: for tests and development")
+	showVersion := flags.Bool("version", false, "print Foreman's version and exit")
 	flags.Usage = func() {
 		fmt.Fprintln(flags.Output(), "Usage: foreman [flags]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *showVersion {
+		fmt.Fprintln(stdout, "foreman", version)
+		return nil
 	}
 	if flags.NArg() > 0 {
 		return fmt.Errorf("foreman takes no folder (%s): it runs from its home, ~/.foreman, and projects are added in its UI", flags.Arg(0))
@@ -172,7 +181,7 @@ func run(args []string, stdout io.Writer) error {
 	if err := lock.Announce(url); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Foreman is running from %s\nOpen: %s\n", h.Root(), url)
+	fmt.Fprintf(stdout, "Foreman %s is running from %s\nOpen: %s\n", version, h.Root(), url)
 	if !*noOpen {
 		openBrowser(url, stdout)
 	}

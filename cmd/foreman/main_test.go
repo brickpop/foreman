@@ -143,3 +143,15 @@ func TestASecondForemanPointsAtTheFirst(t *testing.T) {
 		t.Error("the second one made Foreman's folder")
 	}
 }
+
+// --version answers before anything else runs: no git check, no home, no lock.
+func TestVersionFlag(t *testing.T) {
+	t.Setenv("PATH", "") // no git: it must not be needed
+	var out strings.Builder
+	if err := run([]string{"--version"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "foreman dev\n" {
+		t.Errorf("printed %q", out.String())
+	}
+}

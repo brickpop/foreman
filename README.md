@@ -12,7 +12,30 @@ Foreman is one binary with everything it needs inside: the web UI, the agent ima
 - [Git](https://git-scm.com/downloads) 2.44 or later: Foreman refuses to start on an older one, which would let an agent's submodule run a command on your machine. macOS ships an older git: `brew install git`, then open a new terminal. On Linux, your package manager's git is usually recent enough (`git --version`).
 - A Claude Code login, made once from Foreman (Settings → Agents → Profiles, or the setup checklist on the Dashboard) and shared by all your projects. Foreman keeps its machinery in its home, `~/.foreman/`, on macOS too: this machine's `settings.toml`, the agents' harness folders (their config and conversations), the profiles and their logins, and its state. What is yours is in its folder, `~/foreman/` (below). Claude Code itself runs in the agents' image: nothing to install on your machine.
 
-There are no published binaries yet: build one from source as below.
+Download `foreman` from the [latest release](https://github.com/brickpop/foreman/releases/latest): `darwin-arm64` for Apple silicon Macs, `darwin-amd64` for Intel Macs, `linux-amd64` or `linux-arm64` for Linux. Unpack it and put it on your `PATH`; `foreman --version` says which one you run. `SHA256SUMS` in the release checks the download (`shasum -a 256 -c SHA256SUMS --ignore-missing`). Or build it from source, as below.
+
+### On macOS: opening an unsigned build
+
+The macOS builds aren't signed by Apple yet. A copy downloaded with a browser is marked as from the internet, and macOS refuses to run it: "foreman cannot be opened because the developer cannot be verified" (or "Apple could not verify…"). Do one of these, once per download:
+
+- **In a terminal** (simplest): remove the mark, then run it.
+
+  ```sh
+  xattr -d com.apple.quarantine ./foreman
+  ./foreman --version
+  ```
+
+- **In System Settings:** run `./foreman` once and dismiss the warning, then open System Settings → Privacy & Security, scroll to "foreman was blocked…", click **Open Anyway**, and run it again, confirming with **Open**.
+
+A copy downloaded with `curl` gets no mark and runs as is:
+
+```sh
+curl -fsSLO https://github.com/brickpop/foreman/releases/latest/download/foreman-vX.Y.Z-darwin-arm64.tar.gz
+tar -xzf foreman-vX.Y.Z-darwin-arm64.tar.gz
+./foreman --version
+```
+
+(`vX.Y.Z` is the release's version; `darwin-amd64` on an Intel Mac.)
 
 ## Build from source
 
@@ -59,5 +82,9 @@ just lint      # gofmt, go vet, staticcheck, Biome
 just check     # wiki health check
 just help      # everything else
 ```
+
+### Release
+
+Push a tag like `v1.4.2` (`git tag v1.4.2 && git push origin v1.4.2`): GitHub Actions ([release.yml](./.github/workflows/release.yml)) runs `just lint` and `just test`, then `just release v1.4.2`, and publishes a GitHub Release with an archive per platform and their `SHA256SUMS`, its notes generated from the commits since the last one. `just release v1.4.2` builds the same into `dist/` on any machine. Only `vX.Y.Z` tags release: nothing else is matched.
 
 How the work is organised (specs, backlog, conventions) is in [AGENTS.md](./AGENTS.md) and [WORKFLOW.md](./WORKFLOW.md).

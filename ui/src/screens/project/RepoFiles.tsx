@@ -170,7 +170,7 @@ function Folder({
     const to = path ? `${path}/${e.name}` : e.name;
     if (e.kind === "module")
       return (
-        <TreeRow key={e.name} mono after={<span className="font-sans text-[11px]">submodule</span>}>
+        <TreeRow key={e.name} after={<span className="text-[11px]">submodule</span>}>
           {e.name}
         </TreeRow>
       );
@@ -178,7 +178,7 @@ function Folder({
       const isOpen = open.has(to);
       return (
         <div key={e.name} className="flex flex-col">
-          <TreeRow folder mono open={isOpen} onClick={() => onToggle(to)}>
+          <TreeRow folder open={isOpen} onClick={() => onToggle(to)}>
             {e.name}
           </TreeRow>
           {isOpen && (
@@ -201,10 +201,9 @@ function Folder({
     return (
       <TreeRow
         key={e.name}
-        mono
         current={to === selected}
         onClick={() => onPick(to)}
-        after={e.kind === "link" && <span className="font-sans text-[11px] text-tx4">link</span>}
+        after={e.kind === "link" && <span className="text-[11px] text-tx4">link</span>}
       >
         {e.name}
       </TreeRow>

@@ -11,7 +11,6 @@ export function TreeRow({
   folder,
   open = false,
   current = false,
-  mono = false,
   onClick,
   children,
   after,
@@ -21,8 +20,6 @@ export function TreeRow({
   folder?: boolean;
   open?: boolean;
   current?: boolean;
-  /** File names, as in a repo; a wiki shows its entries' titles. */
-  mono?: boolean;
   onClick?: () => void;
   children: ReactNode;
   /** Beside the name: a changed dot, a "link" note. */
@@ -32,9 +29,7 @@ export function TreeRow({
   /** In place of the folder or file icon: a repo's, in the Repos panel. */
   icon?: ReactNode;
 }) {
-  const look = `flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-[3px] text-left ${
-    mono ? "font-mono text-[12.5px]" : "text-[13.5px]"
-  } ${current ? "bg-accSoft text-accTx" : onClick ? "text-tx2 hover:bg-hover" : "text-tx4"}`;
+  const look = `flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-[3px] text-left text-[13.5px] ${current ? "bg-accSoft text-accTx" : onClick ? "text-tx2 hover:bg-hover" : "text-tx4"}`;
   const inside = (
     <>
       {folder ? <Chevron open={open} /> : <span className="w-3 shrink-0" />}

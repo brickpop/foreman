@@ -177,18 +177,21 @@ describe("a project's box", () => {
     expect(projectInitials("acme-web_app.v2", "x")).toBe("AW");
   });
 
-  it("takes one letter from a single word", () => {
-    expect(projectInitials("productivity", "productivity")).toBe("P");
+  it("takes the first two letters of a single word, or one when that's all it has", () => {
+    expect(projectInitials("productivity", "productivity")).toBe("PR");
+    expect(projectInitials("Go2", "x")).toBe("GO");
+    expect(projectInitials("X", "x")).toBe("X");
   });
 
-  it("skips symbols, and falls back to the id's first letter when nothing is left", () => {
+  it("skips symbols, and falls back to the id's first letters when nothing is left", () => {
     expect(projectInitials("(Acme) & Web!", "x")).toBe("AW");
     expect(projectInitials("Ünïcode 2go", "x")).toBe("Ü2");
-    expect(projectInitials("*** !!", "ledger")).toBe("L");
+    expect(projectInitials("*** !!", "ledger")).toBe("LE");
+    expect(projectInitials("", "my-app")).toBe("MY");
   });
 
   it("gives one letter per word, even one that uppercases to two", () => {
-    expect(projectInitials("ßeta", "x")).toBe("S");
+    expect(projectInitials("ßeta", "x")).toBe("SE");
     expect(projectInitials("ßeta ßeta", "x")).toBe("SS");
   });
 

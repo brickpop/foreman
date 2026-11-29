@@ -75,17 +75,23 @@ export function groupMark(projects: RailProject[]): Mark {
   return first?.busy ? { status: first.busy } : undefined;
 }
 
-/** A project's box in the rail: 1–2 initials of how it shows, the first letters of its first
- * two words (split on spaces, "-", "_", "."), or of its only word. Letters and digits only;
- * with none, the id's first letter. */
+/** A project's box in the rail: 2 initials of how it shows, the first letters of its first
+ * two words (split on spaces, "-", "_", "."), or the first two letters of its only word.
+ * Letters and digits only; with none, the id's first two. */
 export function projectInitials(name: string, id: string): string {
   const words = name
     .split(/[\s\-_.]+/)
     .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
     .filter(Boolean);
-  // Uppercased first, so a letter that uppercases to two ("ß" → "SS") still gives one.
-  const first = (w: string) => Array.from(w.toUpperCase())[0] ?? "";
-  return words.length > 0 ? words.slice(0, 2).map(first).join("") : first(id);
+  // Each letter uppercased on its own, keeping one ("ß" uppercases to "SS").
+  const letters = (w: string, n: number) =>
+    Array.from(w)
+      .slice(0, n)
+      .map((c) => Array.from(c.toUpperCase())[0])
+      .join("");
+  if (words.length > 1) return letters(words[0], 1) + letters(words[1], 1);
+  // One word gives its first two letters (the CEO, 2026-11-29).
+  return letters(words[0] ?? id.replace(/[^\p{L}\p{N}]/gu, ""), 2);
 }
 
 /** The boxes' hues, fixed: never amber, which marks what needs the CEO. */

@@ -8,7 +8,6 @@ import { useInstances, useProjects, useRequests } from "../app/queries";
 import {
   cycle,
   cycleStep,
-  elsewhere,
   groupMark,
   type Mark,
   markLabel,
@@ -63,7 +62,7 @@ const homeIconSize = "size-[18px]";
 const iconPad = "px-[10px]";
 const boxPad = "px-[5px]";
 
-/** A box's mark (and Home's): over the 30px square's top right corner, 4px past it. */
+/** A box's mark: over the 30px square's top right corner, 4px past it. */
 const boxCorner = "top-[1px] right-[1px]";
 
 /** How far inside the rail's right edge its items end, centered in it: what puts a tooltip
@@ -88,6 +87,8 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
   const open = useParams({ strict: false }).project;
   const current = [...model.projects, ...model.hidden].find((p) => p.id === open);
   const others = model.projects.filter((p) => p.id !== open);
+  // An open hidden project sits under Home, so More projects leaves it out, as the boxes do.
+  const hidden = model.hidden.filter((p) => p.id !== open);
   return (
     // The tooltips show at once, and close as the pointer leaves the item.
     <Tooltip.Provider delayDuration={0} disableHoverableContent>
@@ -101,19 +102,19 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
             <Sections project={current} />
           </nav>
         )}
-        {current && (others.length > 0 || model.hidden.length > 0) && (
+        {current && (others.length > 0 || hidden.length > 0) && (
           <hr className="mx-2 my-1 h-px shrink-0 border-0 bg-line" />
         )}
-        {(others.length > 0 || model.hidden.length > 0) && (
+        {(others.length > 0 || hidden.length > 0) && (
           <nav aria-label="Projects" className="flex flex-col gap-1">
             {others.map((p) => (
               <ProjectItem key={p.id} project={p} />
             ))}
             {/* After the last box, scrolling with them (the CEO, 2026-11-28). */}
-            {model.hidden.length > 0 && <HiddenMenu projects={model.hidden} />}
+            {hidden.length > 0 && <HiddenMenu projects={hidden} />}
           </nav>
         )}
-        {model.hidden.length > 0 && <HiddenList projects={model.hidden} />}
+        {hidden.length > 0 && <HiddenList projects={hidden} />}
       </Scroller>
       <div className="flex shrink-0 flex-col gap-1 border-t border-line px-1 pt-1 pb-3">
         <Tip text="New project">
@@ -235,7 +236,7 @@ function Sections({ project }: { project: RailProject }) {
 }
 
 /** A mark over an item's top right corner (a box's own corner, clear of its initials),
- * reaching 4px past it, as Home's does, well inside the rail; at the row's right end where
+ * reaching 4px past it, well inside the rail; at the row's right end where
  * the names show (the narrow screens' overlay). */
 function MarkOn({ mark, corner = "top-0.5 -right-1" }: { mark: Mark; corner?: string }) {
   if (!mark) return null;
@@ -254,9 +255,6 @@ function MarkOn({ mark, corner = "top-0.5 -right-1" }: { mark: Mark; corner?: st
 function Tile({ model, open }: { model: RailModel; open?: string }) {
   const navigate = useNavigate();
   const pathname = useLocation({ select: (l) => l.pathname });
-  const count = elsewhere(model, open);
-  const mark = count > 0 ? { count } : undefined;
-  const where = open ? " in other projects" : "";
 
   // The window's capture phase runs before the terminal, so the agent never gets the keys.
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
@@ -281,10 +279,10 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
   }, []);
 
   return (
-    <Tip text={railTip("Dashboard", mark, where)}>
+    <Tip text="Dashboard">
       <Link
         to="/"
-        aria-label={`Foreman, Dashboard${markLabel(mark, where)}`}
+        aria-label="Foreman, Dashboard"
         activeOptions={{ exact: true }}
         // The Dashboard shows raised, as an open section does; the ring is the keyboard's.
         className="group relative mt-2 mb-2 flex h-(--rail-item) items-center justify-center gap-[9px] rounded-md px-[5px] outline-none max-[760px]:justify-start hover:bg-hover data-[status=active]:bg-raised"
@@ -293,13 +291,6 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
           <HomeIcon size={homeIconSize} />
         </span>
         <span className={`${narrowOnly} text-[15px] font-semibold !text-tx`}>Foreman</span>
-        {/* Over the tile's top right corner, at the row's end when names show. */}
-        <span
-          aria-hidden="true"
-          className={`absolute ${boxCorner} flex max-[760px]:static max-[760px]:ml-auto`}
-        >
-          <MarkView mark={mark} />
-        </span>
       </Link>
     </Tip>
   );

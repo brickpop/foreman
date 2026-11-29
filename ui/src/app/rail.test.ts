@@ -4,7 +4,6 @@ import {
   badgeText,
   cycle,
   cycleStep,
-  elsewhere,
   groupMark,
   isSwitcherShortcut,
   markLabel,
@@ -106,9 +105,7 @@ describe("an item's one mark", () => {
 
   it("is heard in the item's name", () => {
     expect(markLabel({ count: 1 })).toBe(". 1 request needs you");
-    expect(markLabel({ count: 3 }, " in other projects")).toBe(
-      ". 3 requests need you in other projects",
-    );
+    expect(markLabel({ count: 3 })).toBe(". 3 requests need you");
     expect(markLabel({ status: "running" })).toBe(". running");
     expect(markLabel(undefined)).toBe("");
   });
@@ -117,22 +114,6 @@ describe("an item's one mark", () => {
     expect(railTip("Wiki", undefined)).toBe("Wiki");
     expect(railTip("Acme Web", { count: 3 })).toBe("Acme Web · 3 requests need you");
     expect(railTip("Session", { status: "running" })).toBe("Session · running");
-    expect(railTip("Dashboard", { count: 1 }, " in other projects")).toBe(
-      "Dashboard · 1 request needs you in other projects",
-    );
-  });
-});
-
-describe("Home's badge", () => {
-  const model = { projects: [row("a", 2), row("b", 1)], hidden: [row("c", 4)] };
-
-  it("counts every project but the open one, hidden ones included", () => {
-    expect(elsewhere(model, "a")).toBe(5);
-    expect(elsewhere(model, "c")).toBe(3);
-  });
-
-  it("counts them all on the Dashboard", () => {
-    expect(elsewhere(model, undefined)).toBe(7);
   });
 });
 

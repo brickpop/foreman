@@ -75,14 +75,6 @@ export function groupMark(projects: RailProject[]): Mark {
   return first?.busy ? { status: first.busy } : undefined;
 }
 
-/** Home's badge: what needs the CEO in every project but the open one
- * (on the Dashboard, none is open: all of them). */
-export function elsewhere(model: RailModel, open?: string): number {
-  return [...model.projects, ...model.hidden]
-    .filter((p) => p.id !== open)
-    .reduce((n, p) => n + p.inbox, 0);
-}
-
 /** A project's box in the rail: 1–2 initials of how it shows, the first letters of its first
  * two words (split on spaces, "-", "_", "."), or of its only word. Letters and digits only;
  * with none, the id's first letter. */
@@ -117,18 +109,18 @@ function needsYou(count: number): string {
 }
 
 /** A mark in words, e.g. "3 requests need you", "running". */
-export function markWords(mark: NonNullable<Mark>, where = ""): string {
-  return "status" in mark ? mark.status : `${needsYou(mark.count)}${where}`;
+export function markWords(mark: NonNullable<Mark>): string {
+  return "status" in mark ? mark.status : needsYou(mark.count);
 }
 
 /** What a screen reader hears after an item's name, e.g. ". 3 requests need you". */
-export function markLabel(mark: Mark, where = ""): string {
-  return mark ? `. ${markWords(mark, where)}` : "";
+export function markLabel(mark: Mark): string {
+  return mark ? `. ${markWords(mark)}` : "";
 }
 
 /** A rail item's tooltip: its name, then its mark, e.g. "Acme Web · 3 requests need you". */
-export function railTip(name: string, mark: Mark, where = ""): string {
-  return mark ? `${name} · ${markWords(mark, where)}` : name;
+export function railTip(name: string, mark: Mark): string {
+  return mark ? `${name} · ${markWords(mark)}` : name;
 }
 
 /** The project `step` (1 next, -1 previous) moves to from `open`, by name among the

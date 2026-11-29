@@ -217,9 +217,11 @@ function Sections({ project }: { project: RailProject }) {
     const mark: Mark =
       s.path === "inbox" && project.inbox > 0
         ? { count: project.inbox }
-        : s.path === "session" && project.busy
-          ? { status: project.busy }
-          : undefined;
+        : s.path === "repos" && project.unavailable > 0
+          ? { count: project.unavailable, repos: true as const }
+          : s.path === "session" && project.busy
+            ? { status: project.busy }
+            : undefined;
     return (
       <Tip key={s.path} text={railTip(name, mark)}>
         <Link

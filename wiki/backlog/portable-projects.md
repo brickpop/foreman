@@ -52,7 +52,7 @@ Blocked by [Remove the forge](./archive/remove-forge.md), [One Foreman folder](.
 ## Built in part 1 (`projects.toml`), 2026-11-16
 
 - `internal/home/records.go`: the model, `ParseRecords` (its checks), `changeRecords` (refused while the file has problems; version-guarded write; one commit `Projects: …`). The snapshot holds the records; projects are the records joined with this machine's rows (`store.Projects`: profile, repo paths; rows made on demand). Migration 027 drops the moved columns.
-- A repo with no path here is `repos.<name>: not on this machine yet: Locate it`. Locating and the profile write only the database.
+- A repo with no path here is `repos.<name>: not on this machine yet`. Locating and the profile write only the database.
 - `git.Origin` strips an https URL's user and password (a token there would be committed and pushed). `git -C ""` now fails (`ErrNoFolder`) instead of acting on the server's folder: a repo with no path must never run git where Foreman runs.
 - A row with no entry (taken out of `projects.toml` by hand) is cleared, history included, when a new project takes that id.
 - `GET /api/home` has `projectsProblems`; the Dashboard shows them.
@@ -77,7 +77,7 @@ Blocked by [Remove the forge](./archive/remove-forge.md), [One Foreman folder](.
 - The checklist's first row, **Foreman's HQ**: todo while pristine, with a URL field and **Restore**. `POST /api/home/restore`, `POST /api/projects/:id/bring`.
 - Taken as defaults (say if not):
   - **No Start fresh button**: going on (a team, a project) is starting fresh; the row turns done by itself.
-  - **Bring here clones the HQ only**, then opens Repos, where each repo is located or cloned one by one (**Clone it**). No "clone every repo" in one go.
+  - **Bring here clones the HQ only**, then opens Repos, where each repo is located or cloned. Since 2026-11-29 (the CEO) the card itself offers Clone it and Locate it, and **Clone all** clones every repo with a remote in turn ([Repos](../product/features/repos.md#the-list)).
   - **A project whose HQ was deleted here** reads as not on this machine too: off the sidebar, on the Dashboard with Bring here (it was a broken sidebar row).
   - **Hidden projects not here** are listed with the rest under Not on this machine.
 

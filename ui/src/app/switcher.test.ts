@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RailProject } from "./rail";
 import { firstPick, switcherRows } from "./switcher";
 
-const p = (id: string, name: string): RailProject => ({ id, name, inbox: 0 });
+const p = (id: string, name: string): RailProject => ({ id, name, inbox: 0, unavailable: 0 });
 const model = {
   projects: [p("acme", "Acme Web"), p("ledger", "Ledger"), p("web-app", "Old Web")],
   hidden: [p("cafe", "Café Notes"), p("wiki", "Webby")],

@@ -21,6 +21,9 @@ export type RailProject = {
   name: string;
   /** What waits on the CEO there: its open requests, reviews included (its Inbox's count). */
   inbox: number;
+  /** Its code repos agents can't use here (not on this machine yet, moved…): its Repos
+   * icon's badge. */
+  unavailable: number;
   /** Its team's status while it is busy (its liveliest agent's: awaiting, running,
    * starting, queued); none at rest. */
   busy?: string;
@@ -48,6 +51,7 @@ export function railModel(
       id: p.id,
       name: projectName([p], p.id),
       inbox: openRequests(requests, p.id).length,
+      unavailable: p.repos.filter((r) => r.problem).length,
       ...(on.length > 0 && busy.includes(status) && { busy: status }),
     };
   };
@@ -58,7 +62,9 @@ export function railModel(
 }
 
 /** One mark per item: the needs-you badge wins over the busy dot. */
-export type Mark = { count: number } | { status: string } | undefined;
+/** A badge counts what needs the CEO: open requests, or with `repos` the repos agents
+ * can't use. */
+export type Mark = { count: number; repos?: true } | { status: string } | undefined;
 
 export function markOf(p: RailProject): Mark {
   if (p.inbox > 0) return { count: p.inbox };
@@ -114,9 +120,15 @@ function needsYou(count: number): string {
   return `${count} ${count === 1 ? "request needs" : "requests need"} you`;
 }
 
-/** A mark in words, e.g. "3 requests need you", "running". */
+/** A mark in words, e.g. "3 requests need you", "2 repos aren't available", "running". */
 export function markWords(mark: NonNullable<Mark>): string {
-  return "status" in mark ? mark.status : needsYou(mark.count);
+  if ("status" in mark) return mark.status;
+  return mark.repos ? unavailable(mark.count) : needsYou(mark.count);
+}
+
+/** Repos agents can't use, in words: "1 repo isn't available". */
+export function unavailable(count: number): string {
+  return `${count} ${count === 1 ? "repo isn't" : "repos aren't"} available`;
 }
 
 /** What a screen reader hears after an item's name, e.g. ". 3 requests need you". */

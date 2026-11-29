@@ -16,11 +16,18 @@ import {
   railTip,
 } from "./rail";
 
-const project = (id: string, name = "") => ({ id, name }) as Project;
+const project = (id: string, name = "", repos: Project["repos"] = []) =>
+  ({ id, name, repos }) as Project;
 const instance = (deploymentId: string, status: string) => ({ deploymentId, status }) as Instance;
 const request = (projectId: string, status = "open", kind = "question") =>
   ({ projectId, status, kind }) as Request;
-const row = (id: string, inbox = 0, busy?: string): RailProject => ({ id, name: id, inbox, busy });
+const row = (id: string, inbox = 0, busy?: string): RailProject => ({
+  id,
+  name: id,
+  inbox,
+  unavailable: 0,
+  busy,
+});
 
 describe("railModel", () => {
   it("counts each project's Inbox: its open requests, reviews included", () => {
@@ -35,10 +42,26 @@ describe("railModel", () => {
       ],
     );
     expect(m.projects).toEqual([
-      { id: "ledger", name: "Ledger", inbox: 2 },
-      { id: "relay", name: "Relay", inbox: 0 },
-      { id: "harbor", name: "Harbor", inbox: 0 },
+      { id: "ledger", name: "Ledger", inbox: 2, unavailable: 0 },
+      { id: "relay", name: "Relay", inbox: 0, unavailable: 0 },
+      { id: "harbor", name: "Harbor", inbox: 0, unavailable: 0 },
     ]);
+  });
+
+  it("counts each project's repos agents can't use: its Repos badge", () => {
+    const repo = (id: string, problem = "") => ({ id, problem }) as Project["repos"][number];
+    const m = railModel(
+      [
+        project("ledger", "", [
+          repo("api", "not on this machine yet"),
+          repo("web", "x is missing"),
+          repo("ok"),
+        ]),
+      ],
+      [],
+      [],
+    );
+    expect(m.projects[0].unavailable).toBe(2);
   });
 
   it("puts the hidden projects in their own group, still marked when they need the CEO", () => {
@@ -51,10 +74,10 @@ describe("railModel", () => {
       [],
       [request("harbor")],
     );
-    expect(m.projects).toEqual([{ id: "ledger", name: "Ledger", inbox: 0 }]);
+    expect(m.projects).toEqual([{ id: "ledger", name: "Ledger", inbox: 0, unavailable: 0 }]);
     expect(m.hidden).toEqual([
-      { id: "relay", name: "Relay", inbox: 0 },
-      { id: "harbor", name: "Harbor", inbox: 1 },
+      { id: "relay", name: "Relay", inbox: 0, unavailable: 0 },
+      { id: "harbor", name: "Harbor", inbox: 1, unavailable: 0 },
     ]);
   });
 
@@ -106,6 +129,8 @@ describe("an item's one mark", () => {
   it("is heard in the item's name", () => {
     expect(markLabel({ count: 1 })).toBe(". 1 request needs you");
     expect(markLabel({ count: 3 })).toBe(". 3 requests need you");
+    expect(markLabel({ count: 1, repos: true })).toBe(". 1 repo isn't available");
+    expect(markLabel({ count: 2, repos: true })).toBe(". 2 repos aren't available");
     expect(markLabel({ status: "running" })).toBe(". running");
     expect(markLabel(undefined)).toBe("");
   });

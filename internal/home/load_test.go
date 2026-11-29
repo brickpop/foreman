@@ -667,7 +667,7 @@ func TestFollowRefusesWhatItCantTell(t *testing.T) {
 		delete(repos, "api-copy")
 	})
 	p, _ := h.Project("ledger")
-	if r := p.Repos[0]; r.ID != "ledger-api" || r.Problem != "not on this machine yet: Locate it" {
+	if r := p.Repos[0]; r.ID != "ledger-api" || r.Problem != "not on this machine yet" {
 		t.Errorf("two clones: %+v", p.Repos)
 	}
 

@@ -45,6 +45,7 @@ One mark per item: a **needs-you badge** (`--attn`, `--attnInk`, Mono 600 10px, 
 | Each project in the switcher, and each box | Its badge, else its busy dot, else nothing |
 | **More projects** | One mark for the hidden projects: their badge total, else the first busy one's dot |
 | Inbox icon | The open project's badge |
+| Repos icon | The count of the open project's code repos agents can't use (a [problem](./repos.md#the-list): not on this machine yet, moved, another repo), same badge (the CEO, 2026-11-29): `Repos · 2 repos aren't available` |
 | Session icon | The open project's busy dot |
 
 Every mark sits over its item's top right corner, reaching 4px past it (a box's: past its 30px square's corner, 4px above and beyond it), so a `9+` stays well inside the rail. The item's tooltip says what it means, after its name. Screen readers hear the mark in the item's name: `Inbox. 2 requests need you`, `Session. running`.

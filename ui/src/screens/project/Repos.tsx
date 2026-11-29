@@ -7,6 +7,7 @@ import { renameHint } from "../../app/addProject";
 import {
   agentBranch,
   byName,
+  plural,
   projectName,
   repoName,
   repoNameRefusal,
@@ -14,6 +15,7 @@ import {
   slug,
 } from "../../app/model";
 import { keys, useDeployments, useRepos } from "../../app/queries";
+import { unavailable } from "../../app/rail";
 import { AddRepo } from "../../components/AddRepo";
 import { BranchCleanup } from "../../components/BranchCleanup";
 import { FolderBrowser, useFolderBrowser } from "../../components/FolderBrowser";
@@ -26,10 +28,12 @@ import { useProject } from "./useProject";
 
 // A project's Repos section (wiki/product/features/repos.md): a card per
 // code repo, wherever it is on disk, each opening its own page (Repo), with
-// what keeps agents from using it; then its HQ. Added, created,
-// located, renamed, removed and given their default branch here, from each
-// card's menu (three dots); renaming and removing wait until no team is deployed. Each
-// repo shows by its name (repoName); its id is made from that name.
+// what keeps agents from using it; then its HQ. Added, created, renamed,
+// removed and given their default branch here, from each card's menu (three
+// dots); renaming and removing wait until no team is deployed. A repo agents
+// can't use (not on this machine yet, after Bring here) is cloned or located
+// from its card, or all of them cloned at once. Each repo shows by its name
+// (repoName); its id is made from that name.
 
 type Changing = {
   what: "default" | "rename" | "locate" | "remove";
@@ -53,6 +57,10 @@ export function Repos() {
     onError: (e: Error) =>
       toast({ title: "Repos not changed", body: e.message, color: "var(--err)" }),
   });
+  const clone = useCloneMissing(project);
+  // The repos agents can't use; cloning fixes those whose record keeps a remote.
+  const missing = project.repos.filter((r) => r.problem);
+  const cloneable = byName(missing).filter((r) => r.remote);
   const readOf = (id: string) => read.data?.find((r) => r.id === id);
   const hq = read.data?.find((r) => r.hq);
   const open = (what: Changing["what"], repo: string) => setChanging({ what, repo });
@@ -74,6 +82,23 @@ export function Repos() {
           No code repo: agents work in the project's wiki only. Add one for them to write code.
         </p>
       )}
+      {missing.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="min-w-0 flex-1 text-[13.5px] text-tx2">
+            {unavailable(missing.length)} here: clone or locate{" "}
+            {missing.length === 1 ? "it" : "each"} for agents to use it.
+          </span>
+          {cloneable.length > 1 && (
+            <Button
+              variant="small"
+              busy={clone.running}
+              onClick={() => clone.run(cloneable.map((r) => r.id))}
+            >
+              Clone all {cloneable.length}
+            </Button>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
         {byName(project.repos).map((r) => (
           <RepoCard
@@ -82,6 +107,10 @@ export function Repos() {
             repo={r}
             read={readOf(r.id)}
             deployed={deployed}
+            cloning={clone.cloning === r.id}
+            failure={clone.failed[r.id]}
+            busy={clone.running}
+            onClone={() => clone.run([r.id])}
             onChange={open}
           />
         ))}
@@ -155,25 +184,6 @@ export function Repos() {
           <p className="m-0 text-[13.5px] text-tx2">
             Pick its folder now. It must be the same repo: Foreman checks they share a commit.
           </p>
-          {changing?.what === "locate" && target?.remote && (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="min-w-0 flex-1 text-[13px] break-words text-tx2">
-                Or clone it from <span className="font-mono text-[12.5px]">{target.remote}</span>{" "}
-                into Foreman's repos/, with your git.
-              </span>
-              <Button
-                variant="small"
-                disabled={change.isPending}
-                onClick={() =>
-                  change.mutate(() => client.home.cloneMissingRepo(project.id, changing.repo), {
-                    onSuccess: close,
-                  })
-                }
-              >
-                Clone it
-              </Button>
-            </div>
-          )}
           {changing?.what === "locate" && (
             <Locate
               project={project}
@@ -200,6 +210,39 @@ export function Repos() {
       />
     </div>
   );
+}
+
+/** Clones repos not on this machine from the remotes their records keep, one
+ * after the other (the server takes one clone at a time anyway): a failure
+ * stays on its card and the rest go on. One toast names those cloned. */
+function useCloneMissing(project: Project) {
+  const client = useClient();
+  const queries = useQueryClient();
+  const toast = useToast();
+  const [cloning, setCloning] = useState<string>();
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  const run = async (ids: string[]) => {
+    setFailed((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !ids.includes(id))));
+    const cloned: string[] = [];
+    for (const id of ids) {
+      setCloning(id);
+      try {
+        await client.home.cloneMissingRepo(project.id, id);
+        cloned.push(repoName(project, id));
+      } catch (e) {
+        setFailed((was) => ({ ...was, [id]: (e as Error).message }));
+      }
+    }
+    setCloning(undefined);
+    if (cloned.length === 0) return;
+    queries.invalidateQueries({ queryKey: keys.projects });
+    toast({
+      title: `${plural(cloned.length, "repo")} cloned`,
+      body: cloned.join(", "),
+      color: "var(--ok)",
+    });
+  };
+  return { run, cloning, running: cloning !== undefined, failed };
 }
 
 /** Locate's browser: its button takes the folder shown, once it is a git repo
@@ -244,21 +287,27 @@ const count = (r: Repo) =>
   `${r.branches.length} ${r.branches.length === 1 ? "branch" : "branches"}`;
 
 /** A code repo's card: its name, its folder, its default branch and branch
- * count, and what keeps agents from using it. A rename made on another
- * machine that Foreman can't follow yet (a team runs here) shows its problem
- * as a notice, with no menu: Remove…, the one thing it could offer, waits for
- * the stop too. */
+ * count, or what keeps agents from using it, with the ways out: Clone it
+ * (when its record keeps a remote) and Locate it. */
 function RepoCard({
   project,
   repo: r,
   read,
   deployed,
+  cloning,
+  failure,
+  busy,
+  onClone,
   onChange,
 }: {
   project: Project;
   repo: Project["repos"][number];
   read?: Repo;
   deployed: boolean;
+  cloning: boolean; // this one is being cloned
+  failure?: string; // why its last clone failed
+  busy: boolean; // a clone runs, this one's or another's
+  onClone: () => void;
   onChange: (what: Changing["what"], repo: string) => void;
 }) {
   const has = (branch: string) => !read || read.branches.some((b) => b.name === branch);
@@ -280,9 +329,27 @@ function RepoCard({
         />
       }
     >
-      <span className="font-mono text-[12px] break-all text-tx4">{r.path}</span>
+      {/* A repo not on this machine yet has no path here: where it clones from instead. */}
+      <span className="font-mono text-[12px] break-all text-tx4">{r.path || r.remote}</span>
       {r.problem ? (
-        <span className="text-[13px] text-err">{r.problem}</span>
+        <>
+          <span className="text-[13px] text-err">{r.problem}</span>
+          <span className="flex flex-wrap gap-2 pt-1">
+            {r.remote && (
+              <Button variant="small" busy={cloning} disabled={busy} onClick={onClone}>
+                Clone it
+              </Button>
+            )}
+            <Button variant="small" disabled={busy} onClick={() => onChange("locate", r.id)}>
+              Locate it
+            </Button>
+          </span>
+          {failure && (
+            <span role="alert" className="text-[13px] break-words text-err">
+              {failure}
+            </span>
+          )}
+        </>
       ) : (
         <span className="text-[12.5px] text-tx3">
           <span className="font-mono">{r.defaultBranch}</span> (default)
@@ -432,11 +499,7 @@ function RepoMenu({
           sideOffset={4}
           className="z-50 flex min-w-44 flex-col rounded-lg border border-line2 bg-panel p-1 shadow-overlay"
         >
-          {problem ? (
-            <Menu.Item className={item} onSelect={() => onChange("locate", repo)}>
-              Locate…
-            </Menu.Item>
-          ) : (
+          {!problem && (
             <Menu.Item className={item} onSelect={() => onChange("default", repo)}>
               Default branch…
             </Menu.Item>

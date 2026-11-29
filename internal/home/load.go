@@ -468,7 +468,7 @@ func waitingRename(old string) error {
 // now another repo, or left the home folder.
 func (h *Home) checkRepo(ctx context.Context, path, root string) string {
 	if path == "" {
-		return "not on this machine yet: Locate it"
+		return "not on this machine yet"
 	}
 	real, err := h.repoFolder(path)
 	if err != nil {

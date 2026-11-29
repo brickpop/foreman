@@ -42,6 +42,7 @@ import {
   submoduleBlocks,
 } from "../../app/reviews";
 import { TextBox } from "../../components/AgentText";
+import { HighlightedLine, useHighlighted } from "../../components/Highlighted";
 import { Chevron, FileChangeIcon, TickBox } from "../../components/icons";
 import { Confirm, Modal } from "../../components/Overlays";
 import { RepoName } from "../../components/RepoName";
@@ -329,6 +330,14 @@ const lineLook: Record<DiffLine["kind"], string> = {
   meta: "text-tx4",
 };
 
+/** A highlighted line keeps its background; its text takes the code's colours. */
+const codeLook: Record<DiffLine["kind"], string> = {
+  ...lineLook,
+  add: "bg-ok/10 text-tx2",
+  del: "bg-err/10 text-tx2",
+  ctx: "text-tx2",
+};
+
 /** One file's diff: its lines numbered on each side, the comments under the
  * line they're on, and a + on a line to comment on it. Its header folds it.
  * Memoized, and drawn by the browser only near the view (content-visibility),
@@ -356,6 +365,8 @@ const FileBox = memo(function FileBox({
   onFold: (file: string, folded: boolean) => void;
 }) {
   const id = fileId(repo, f.path);
+  // Highlighted once opened, and kept while folded.
+  const highlighted = useHighlighted(f.path, folded ? undefined : f.lines);
   const why = folded ? foldedAtFirst(f) : undefined;
   const box = useRef<HTMLElement>(null);
   const header = useRef<HTMLButtonElement>(null);
@@ -414,6 +425,7 @@ const FileBox = memo(function FileBox({
             </p>
           )}
           {f.lines.map((line, i) => {
+            const pieces = highlighted?.[i];
             const key = diffKey(repo, f.path, line);
             const start = comments.open ? commentAt(repo, f.path, line, head, since) : undefined;
             const here =
@@ -424,7 +436,7 @@ const FileBox = memo(function FileBox({
               // biome-ignore lint/suspicious/noArrayIndexKey: a diff line's place is its identity
               <div key={i}>
                 <div
-                  className={`group grid grid-cols-[40px_40px_minmax(0,1fr)] ${lineLook[line.kind]}`}
+                  className={`group grid grid-cols-[40px_40px_minmax(0,1fr)] ${(pieces?.length ? codeLook : lineLook)[line.kind]}`}
                 >
                   <span className="relative pr-1.5 text-right text-tx4 select-none">
                     {start && (
@@ -440,7 +452,9 @@ const FileBox = memo(function FileBox({
                     {line.old}
                   </span>
                   <span className="pr-1.5 text-right text-tx4 select-none">{line.new}</span>
-                  <span className="px-2 whitespace-pre-wrap select-text">{line.text || " "}</span>
+                  <span className="px-2 whitespace-pre-wrap select-text">
+                    {pieces?.length ? <HighlightedLine pieces={pieces} /> : line.text || " "}
+                  </span>
                 </div>
                 {key && (at.get(key)?.length || here) && (
                   <div className="flex flex-col gap-2 border-y border-line bg-panel px-3 py-2.5 font-sans text-[14px]">

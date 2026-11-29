@@ -101,6 +101,22 @@ describe("the palettes", () => {
       }
     });
 
+    // Highlighted code sits on --term, and in a diff on its added and removed lines' tints.
+    it(`keeps ${theme}'s code colours readable`, () => {
+      const syntax = Object.keys(root).filter((name) => name.startsWith("syn"));
+      expect(syntax).toHaveLength(8);
+      const surfaces = {
+        term: root.term[i],
+        added: mix(root.ok[i], root.term[i], 0.1),
+        removed: mix(root.err[i], root.term[i], 0.1),
+      };
+      for (const name of syntax)
+        for (const [surface, under] of Object.entries(surfaces))
+          expect(contrast(root[name][i], under), `${name} on ${surface}`).toBeGreaterThanOrEqual(
+            4.5,
+          );
+    });
+
     it(`keeps every accent readable in ${theme}`, () => {
       for (const accent of accents) {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };

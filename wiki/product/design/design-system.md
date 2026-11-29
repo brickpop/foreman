@@ -47,6 +47,21 @@ One set for both themes in `ui/src/styles.css`: each token is `light-dark(<light
 
 The fixed palettes that only tell things apart (a tag's dot, a git graph's lanes) use `--attn`, `--info`, `--ok`, `--team`: never the accent, so they don't change with it.
 
+### Syntax colours
+
+Code in diffs and the Repos file view ([Syntax highlighting](../features/syntax-highlighting.md)), from GitHub's code colours; `styles.test.ts` checks each keeps 4.5:1 on `--term` and on a diff's added and removed tints.
+
+| Token | Dark | Light | Used for (Prism's token types) |
+|---|---|---|---|
+| `--synComment` | `#8B97A4` | `#59636E` | Comments |
+| `--synKeyword` | `#F47067` | `#C4202B` | Keywords |
+| `--synString` | `#96D0FF` | `#0A3069` | Strings, characters, regexes |
+| `--synNumber` | `#6CB6FF` | `#0550AE` | Numbers, booleans |
+| `--synFunction` | `#DCBDFB` | `#6639BA` | Functions, a justfile's recipes |
+| `--synType` | `#F69D50` | `#953800` | Class names, built-in types |
+| `--synTag` | `#8DDB8C` | `#116329` | JSX tags, attribute names |
+| `--synConstant` | `#6CB6FF` | `#0550AE` | Constants, symbols, variables, annotations |
+
 ### Accents
 
 `html[data-accent]` picks one; the attribute works on any element, so a Settings swatch shows its own. Each is a fill, its text, and the accent as text (all white ink but amber's):

@@ -1,0 +1,16 @@
+---
+type: spec
+status: built
+tags: [feature, ui]
+---
+
+# Syntax highlighting
+
+Code in a [review's diffs](./reviews.md#a-reviews-page) (both sides) and in the [Repos file view](./repos.md) is highlighted when its language is one of the CEO's list (the CEO, 2026-11-28: only the most important languages, as minimal as possible). Every other file stays plain text.
+
+- **Languages, by file name** (`ui/src/app/syntax.ts`; adding one is one line there, plus its grammar): `.js .jsx .tsx .mjs .cjs` as TSX; `.ts .mts .cts` as TypeScript (TSX would read a type assertion such as `<number>value` as a tag); `.go`; `.sol`; `.swift`; `.kt .kts`; `.java`; `.sh .bash .zsh` as Bash; `Makefile`, `GNUmakefile`, `*.mk`; `justfile` (any case), `.justfile`, `*.just`.
+- **Library** (the CEO, 2026-11-29): [refractor](https://github.com/wooorm/refractor) (Prism's grammars, with no global and no auto-run), plus a small Justfile grammar of our own (`ui/src/app/justGrammar.ts`). It returns a tree, turned into text runs that React shows as text: code never becomes HTML.
+- **Loading**: the highlighter and its grammars are one chunk (about 16 KB gzip), loaded the first time a file needs it. Until then, the file shows plain. A grammar that is big or rarely needed can be a chunk of its own (`onDemand` in `ui/src/app/highlight.ts`).
+- **Diffs**: within each hunk, the old side (kept and removed lines) and the new side (kept and added lines) are each highlighted as one text, so a comment or string over several lines stays right. A hunk that starts inside a comment opened earlier in the file is read as code. A file is highlighted once, when it is first opened, and stays so while folded. The `+`, `-` and space markers stay plain.
+- **Large files**: past 5,000 lines, a file or a diff stays plain text (highlighting it would take more than about 150 ms).
+- **Colours**: the `--syn*` tokens of the [design system](../design/design-system.md#syntax-colours), mapped from refractor's `.token.<type>` classes in `ui/src/styles.css`. A highlighted diff line keeps its added or removed tint, its text in `--tx2` where no token colours it.

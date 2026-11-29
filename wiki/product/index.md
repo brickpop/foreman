@@ -50,6 +50,7 @@ Files Foreman reads or owns, and the runtime state it keeps.
 - [Requests](./features/requests.md): the five kinds of things that need the CEO
 - [Pipeline and merges](./features/pipeline-and-merges.md)
 - [Reviews](./features/reviews.md): a branch's change file by file, comments to the lead, the merge
+- [Syntax highlighting](./features/syntax-highlighting.md): code in diffs and the Repos file view, for the listed languages
 - [Notifications](./features/notifications.md)
 - [Settings screen](./features/settings.md)
 

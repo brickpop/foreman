@@ -23,6 +23,7 @@ import {
   shownAt,
 } from "../../app/repos";
 import { Frontmatter, FrontmatterError } from "../../components/Frontmatter";
+import { HighlightedLine, useHighlighted } from "../../components/Highlighted";
 import { BackIcon, Chevron } from "../../components/icons";
 import { Markdown, type ResolvedLink } from "../../components/Markdown";
 import { Button, Empty, Loading, Panel, Segmented } from "../../components/ui";
@@ -417,15 +418,17 @@ function FileView({
           </Panel>
         </div>
       ) : (
-        <Lines text={f.text} />
+        <Lines path={path} text={f.text} />
       )}
     </div>
   );
 }
 
-/** A file's text with its line numbers, which selecting the text leaves out. */
-function Lines({ text }: { text: string }) {
+/** A file's text with its line numbers, which selecting the text leaves out, highlighted when
+ * it is in a language we highlight. */
+function Lines({ path, text }: { path: string; text: string }) {
   const lines = text.replace(/\n$/, "").split("\n");
+  const highlighted = useHighlighted(path, text);
   const width = String(lines.length).length;
   return (
     <pre className="m-0 overflow-x-auto rounded-xl border border-line bg-term py-3 font-mono text-[12.5px] leading-[1.6] text-tx2 select-text">
@@ -438,7 +441,9 @@ function Lines({ text }: { text: string }) {
           >
             {i + 1}
           </span>
-          <span className="pr-4 whitespace-pre">{line}</span>
+          <span className="pr-4 whitespace-pre">
+            {highlighted?.[i] ? <HighlightedLine pieces={highlighted[i]} /> : line}
+          </span>
         </div>
       ))}
     </pre>

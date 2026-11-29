@@ -218,7 +218,8 @@ a {
   color: var(--synConstant);
 }
 /* Markdown, in the same colours: headings as GitHub shows them, list markers and quotes as
-   keywords, inline and fenced code as strings. */
+   keywords, inline and fenced code as strings. After the keywords: Prism also marks headings
+   "important" and code "keyword". */
 .syn-title {
   color: var(--synConstant);
   font-weight: 600;

@@ -142,9 +142,15 @@ describe("highlight", () => {
   });
 
   it("highlights Markdown", async () => {
-    const lines = await highlight("# Title\n\nSome **bold** and `code`.", "markdown");
+    const lines = await highlight(
+      "---\ntitle: x\n---\n# Title\n\nSome **bold** and `code`.",
+      "markdown",
+    );
     const classes = lines.flat().flatMap((p) => p.classes.flatMap((c) => c.split(" ")));
-    expect(classes).toEqual(expect.arrayContaining(["syn-title", "syn-bold", "syn-code-snippet"]));
+    // The front matter, as YAML (a wiki entry's header).
+    expect(classes).toEqual(
+      expect.arrayContaining(["syn-key", "syn-title", "syn-bold", "syn-code-snippet"]),
+    );
   });
 
   it("highlights JSON", async () => {

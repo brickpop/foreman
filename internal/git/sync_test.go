@@ -188,3 +188,118 @@ func TestPullAndPushEdges(t *testing.T) {
 		t.Error("push to nowhere: no error")
 	}
 }
+
+// Pull on the Repos page: a fast-forward only, in the checkout that has the
+// branch, its uncommitted changes left alone, or of the ref alone when no
+// checkout has it.
+func TestFastForward(t *testing.T) {
+	ctx := testCtx(t)
+	g, a, b, _ := machines(t)
+	if n, err := g.FastForward(ctx, b, "main"); n != 0 || err != nil {
+		t.Errorf("nothing new: %d, %v", n, err)
+	}
+	commitOn(t, a, "one.md", "1\n")
+	head := commitOn(t, a, "two.md", "2\n")
+	if err := g.Push(ctx, a, "main"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(b, "draft.md"), "mine\n")
+	if n, err := g.FastForward(ctx, b, "main"); n != 2 || err != nil {
+		t.Fatalf("checked out: %d, %v", n, err)
+	}
+	if got := mustRun(t, b, "rev-parse", "HEAD"); got != head {
+		t.Errorf("b at %s, want %s", got, head)
+	}
+	if data, _ := os.ReadFile(filepath.Join(b, "draft.md")); string(data) != "mine\n" {
+		t.Errorf("the uncommitted file: %q", data)
+	}
+
+	// A branch no checkout has: only its ref moves; the checkout stays.
+	mustRun(t, a, "switch", "--quiet", "-c", "release")
+	release := commitOn(t, a, "r.md", "r\n")
+	if err := g.Push(ctx, a, "release"); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, b, "fetch", "--quiet", "origin")
+	mustRun(t, b, "branch", "release", head)
+	if n, err := g.FastForward(ctx, b, "release"); n != 1 || err != nil {
+		t.Fatalf("not checked out: %d, %v", n, err)
+	}
+	if got := mustRun(t, b, "rev-parse", "release"); got != release {
+		t.Errorf("release at %s, want %s", got, release)
+	}
+	if got := mustRun(t, b, "symbolic-ref", "--short", "HEAD"); got != "main" {
+		t.Errorf("the checkout moved to %s", got)
+	}
+}
+
+// Each side with commits of its own: refused, nothing moved, no merge made.
+func TestFastForwardRefusesDiverged(t *testing.T) {
+	ctx := testCtx(t)
+	g, a, b, _ := machines(t)
+	commitOn(t, a, "a.md", "a\n")
+	if err := g.Push(ctx, a, "main"); err != nil {
+		t.Fatal(err)
+	}
+	ours := commitOn(t, b, "b.md", "b\n")
+	if _, err := g.FastForward(ctx, b, "main"); !errors.Is(err, ErrDiverged) {
+		t.Errorf("diverged: %v", err)
+	}
+	if got := mustRun(t, b, "rev-parse", "HEAD"); got != ours {
+		t.Errorf("b moved to %s", got)
+	}
+}
+
+// A change the fast-forward would overwrite: git refuses, nothing moved.
+func TestFastForwardKeepsAChangeInTheWay(t *testing.T) {
+	ctx := testCtx(t)
+	g, a, b, _ := machines(t)
+	commitOn(t, a, "README", "from a\n")
+	if err := g.Push(ctx, a, "main"); err != nil {
+		t.Fatal(err)
+	}
+	before := mustRun(t, b, "rev-parse", "HEAD")
+	write(t, filepath.Join(b, "README"), "mine\n")
+	if _, err := g.FastForward(ctx, b, "main"); err == nil {
+		t.Error("overwrote an uncommitted change")
+	}
+	if got := mustRun(t, b, "rev-parse", "HEAD"); got != before {
+		t.Errorf("b moved to %s", got)
+	}
+	if data, _ := os.ReadFile(filepath.Join(b, "README")); string(data) != "mine\n" {
+		t.Errorf("the change: %q", data)
+	}
+}
+
+func TestFastForwardWithoutOrigin(t *testing.T) {
+	g := New()
+	if _, err := g.FastForward(testCtx(t), codeRepo(t, "main"), "main"); !errors.Is(err, ErrNoRemote) {
+		t.Errorf("no origin: %v", err)
+	}
+}
+
+// Upstream reads origin's branch as last fetched: nothing is downloaded.
+func TestUpstream(t *testing.T) {
+	ctx := testCtx(t)
+	g, a, b, _ := machines(t)
+	if ahead, behind, ok, err := g.Upstream(ctx, b, "main"); !ok || ahead != 0 || behind != 0 || err != nil {
+		t.Errorf("in step: %d %d %v %v", ahead, behind, ok, err)
+	}
+	commitOn(t, a, "a.md", "a\n")
+	if err := g.Push(ctx, a, "main"); err != nil {
+		t.Fatal(err)
+	}
+	commitOn(t, b, "b1.md", "b\n")
+	commitOn(t, b, "b2.md", "b\n")
+	if _, behind, _, _ := g.Upstream(ctx, b, "main"); behind != 0 {
+		t.Errorf("not fetched yet, behind %d", behind)
+	}
+	mustRun(t, b, "fetch", "--quiet", "origin")
+	if ahead, behind, ok, err := g.Upstream(ctx, b, "main"); !ok || ahead != 2 || behind != 1 || err != nil {
+		t.Errorf("diverged: %d %d %v %v", ahead, behind, ok, err)
+	}
+	mustRun(t, b, "branch", "local")
+	if _, _, ok, err := g.Upstream(ctx, b, "local"); ok || err != nil {
+		t.Errorf("origin hasn't it: %v %v", ok, err)
+	}
+}

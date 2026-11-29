@@ -60,6 +60,62 @@ func (f fakePipeline) DeleteBranches(ctx context.Context, project string, picks 
 	return done, nil
 }
 
+// FetchRepo, PullBranch and PushBranch: ledger has repo api; tove is at
+// work on it while the branch is "busy", and origin moved on for "diverged".
+func (fakePipeline) FetchRepo(_ context.Context, project, repo string) (workflow.Synced, error) {
+	if project != "ledger" || repo != "api" {
+		return workflow.Synced{}, home.ErrNotFound
+	}
+	return workflow.Synced{}, nil
+}
+
+func (f fakePipeline) PullBranch(ctx context.Context, project, repo, branch string) (workflow.Synced, error) {
+	switch branch {
+	case "wt/ledger/tove/x":
+		return workflow.Synced{}, fmt.Errorf("%w: an agent's branch", workflow.ErrInvalid)
+	case "busy":
+		return workflow.Synced{}, fmt.Errorf("%w: tove is running", workflow.ErrBusy)
+	case "diverged":
+		return workflow.Synced{}, fmt.Errorf("%w: main and origin/main each have commits of their own", workflow.ErrNotSynced)
+	}
+	_, err := f.FetchRepo(ctx, project, repo)
+	return workflow.Synced{Pulled: 2}, err
+}
+
+func (f fakePipeline) PushBranch(ctx context.Context, project, repo, branch string) (workflow.Synced, error) {
+	_, err := f.FetchRepo(ctx, project, repo)
+	return workflow.Synced{}, err
+}
+
+func TestSyncWithOrigin(t *testing.T) {
+	h := New(Options{Guard: openGuard{}, Home: fakeHome("/home/ceo/.foreman"), Pipeline: fakePipeline{}, UI: builtUI})
+	var done workflow.Synced
+	decodeBody(t, send(h, "POST", "/api/projects/ledger/repos/api/pull", `{"branch":"main"}`), &done)
+	if done.Pulled != 2 {
+		t.Errorf("pulled %+v", done)
+	}
+	for _, c := range []struct {
+		method, path, body string
+		code               int
+		error              string
+	}{
+		{"POST", "/api/projects/ledger/repos/api/fetch", "", http.StatusOK, ""},
+		{"POST", "/api/projects/ledger/repos/api/push", `{"branch":"main"}`, http.StatusOK, ""},
+		{"POST", "/api/projects/ledger/repos/api/push", `{}`, http.StatusBadRequest, "expected {branch}"},
+		{"POST", "/api/projects/ledger/repos/api/pull", `{"branch":"wt/ledger/tove/x"}`, http.StatusBadRequest, "an agent's branch"},
+		{"POST", "/api/projects/ledger/repos/api/pull", `{"branch":"busy"}`, http.StatusConflict, "tove is running"},
+		{"POST", "/api/projects/ledger/repos/api/pull", `{"branch":"diverged"}`, http.StatusConflict, "main and origin/main each have commits of their own"},
+		{"POST", "/api/projects/ledger/repos/nope/fetch", "", http.StatusNotFound, "No such project or repo"},
+	} {
+		w := send(h, c.method, c.path, c.body)
+		var body struct{ Error string }
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		if w.Code != c.code || body.Error != c.error {
+			t.Errorf("%s %s: %d %q", c.path, c.body, w.Code, body.Error)
+		}
+	}
+}
+
 func TestCleanupBranches(t *testing.T) {
 	h := New(Options{Guard: openGuard{}, Home: fakeHome("/home/ceo/.foreman"), Pipeline: fakePipeline{}, UI: builtUI})
 	var list []workflow.CleanupBranch

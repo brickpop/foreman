@@ -50,6 +50,8 @@ it("offers Clone it only to a repo with a remote, Locate it to every one", async
   expect(buttons("Locate it")).toHaveLength(2);
   // Where it clones from shows in place of a path it hasn't here.
   expect(document.body.textContent).toContain("git@github.com:me/api.git");
+  // Adding is the grid's last card.
+  expect(buttons("Add a repo")).toHaveLength(1);
   // Both unavailable, one to clone: no Clone all.
   expect(document.body.textContent).toContain("2 repos aren't available here");
   expect(buttons("Clone all 1")).toHaveLength(0);

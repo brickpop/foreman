@@ -10,6 +10,7 @@ type Repo struct {
 	ID       string   `json:"id"`
 	HQ       bool     `json:"hq"` // the project's HQ, listed last
 	Default  string   `json:"defaultBranch"`
+	Origin   bool     `json:"origin"`   // it has an origin to fetch, pull and push
 	Branches []Branch `json:"branches"` // the default first, then newest commit first
 	Idle     []Idle   `json:"idle"`     // the agents' worktrees of it on no branch, by agent
 }
@@ -27,6 +28,15 @@ type Branch struct {
 	Ahead       int    `json:"ahead"`       // commits the default branch doesn't have
 	Uncommitted bool   `json:"uncommitted"` // its worktree has changes not committed yet
 	Agent       string `json:"agent"`       // whose worktree has it checked out (an agent id); "" for none
+	// Upstream compares a branch of the CEO's with origin's as last fetched;
+	// nil for an agent's branch, or one origin hasn't.
+	Upstream *Upstream `json:"upstream"`
+}
+
+// Upstream is how a branch and origin's stand, as last fetched.
+type Upstream struct {
+	Ahead  int `json:"ahead"`  // commits to push
+	Behind int `json:"behind"` // commits to pull
 }
 
 // File is a file at a ref: its text, or why there is none to show.

@@ -12,6 +12,7 @@ export interface Repo {
   id: string;
   hq: boolean; // the project's HQ, listed last
   defaultBranch: string;
+  origin: boolean; // it has an origin to fetch, pull and push
   branches: Branch[]; // the default first, then newest commit first
   idle: Idle[]; // the agents' worktrees of it on no branch, by agent
 }
@@ -31,6 +32,18 @@ export interface Branch {
   ahead: number /* int */; // commits the default branch doesn't have
   uncommitted: boolean; // its worktree has changes not committed yet
   agent: string; // whose worktree has it checked out (an agent id); "" for none
+  /**
+   * Upstream compares a branch of the CEO's with origin's as last fetched;
+   * nil for an agent's branch, or one origin hasn't.
+   */
+  upstream?: Upstream;
+}
+/**
+ * Upstream is how a branch and origin's stand, as last fetched.
+ */
+export interface Upstream {
+  ahead: number /* int */; // commits to push
+  behind: number /* int */; // commits to pull
 }
 /**
  * File is a file at a ref: its text, or why there is none to show.

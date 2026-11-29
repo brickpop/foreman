@@ -284,6 +284,19 @@ func (m *Manager) Active(ctx context.Context, deploymentID string) (bool, error)
 	return dep.Status == store.DeploymentActive, err
 }
 
+// Lead is the instance of the deployment's lead (agent@project).
+func (m *Manager) Lead(ctx context.Context, deploymentID string) (string, error) {
+	dep, err := m.Deployments.Get(ctx, deploymentID)
+	if err != nil {
+		return "", err
+	}
+	team, err := m.Config.Team(dep.TeamID)
+	if err != nil {
+		return "", err
+	}
+	return team.Config.Lead + "@" + dep.ProjectID, nil
+}
+
 // Prompt is the session prompt an instance runs with, exactly as composed for
 // its harness (the Agent page shows it).
 func (m *Manager) Prompt(ctx context.Context, id string) (string, error) {

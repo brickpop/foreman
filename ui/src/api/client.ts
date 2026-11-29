@@ -54,6 +54,7 @@ import type {
   RepoDiff,
   Review,
   Comment as ReviewComment,
+  Synced,
 } from "./types/workflow";
 
 // Everything the UI asks of the server goes through this interface, grouped
@@ -398,6 +399,12 @@ export interface ReposArea {
   /** A page of a ref's history, or with all every branch's, newest first;
    * skip is the previous page's next. */
   log(project: string, repo: string, ref: string, skip?: number, all?: boolean): Promise<LogPage>;
+  /** Fetches the repo's remotes (the HQ is "hq"); pull brings origin's branch in, a
+   * fast-forward only, once the team is idle; push sends the branch, never forcing.
+   * Only the CEO's branches. */
+  fetch(project: string, repo: string): Promise<Synced>;
+  pull(project: string, repo: string, branch: string): Promise<Synced>;
+  push(project: string, repo: string, branch: string): Promise<Synced>;
 }
 
 /** An agent's worktree of one of its project's code repos. The server works out
@@ -687,6 +694,16 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
         if (all) q.set("all", "1");
         return getJSON(`/api/projects/${id(project)}/repos/${id(repo)}/log?${q}`);
       },
+      fetch: async (project, repo) =>
+        (await request("POST", `/api/projects/${id(project)}/repos/${id(repo)}/fetch`)).json(),
+      pull: async (project, repo, branch) =>
+        (
+          await request("POST", `/api/projects/${id(project)}/repos/${id(repo)}/pull`, { branch })
+        ).json(),
+      push: async (project, repo, branch) =>
+        (
+          await request("POST", `/api/projects/${id(project)}/repos/${id(repo)}/push`, { branch })
+        ).json(),
     },
     messages: {
       list: (deployment) => getJSON(`/api/messages?deployment=${id(deployment)}`),

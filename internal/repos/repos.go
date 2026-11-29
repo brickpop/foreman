@@ -52,6 +52,8 @@ type Git interface {
 	File(ctx context.Context, dir, commit, path string, limit int64) ([]byte, int64, error)
 	Log(ctx context.Context, dir, commit string, skip, n int) ([]git.Commit, error)
 	Count(ctx context.Context, dir, commit string) (int, error)
+	Origin(ctx context.Context, dir string) string
+	Upstream(ctx context.Context, dir, branch string) (ahead, behind int, ok bool, err error)
 }
 
 // Browser reads a project's repos.
@@ -101,7 +103,7 @@ func (b Browser) Repos(ctx context.Context, project string) ([]Repo, error) {
 		if err != nil {
 			return nil, err
 		}
-		list = append(list, Repo{ID: name, HQ: name == hq, Default: def, Branches: branches, Idle: idle})
+		list = append(list, Repo{ID: name, HQ: name == hq, Default: def, Origin: b.Git.Origin(ctx, dir) != "", Branches: branches, Idle: idle})
 	}
 	return list, nil
 }
@@ -125,6 +127,15 @@ func (b Browser) branches(ctx context.Context, project, dir, def string) ([]Bran
 			var err error
 			if br.Ahead, err = b.Git.Ahead(ctx, dir, br.Name, def); err != nil {
 				return err
+			}
+		}
+		if !git.AgentBranch(br.Name) {
+			ahead, behind, ok, err := b.Git.Upstream(ctx, dir, br.Name)
+			if err != nil {
+				return err
+			}
+			if ok {
+				br.Upstream = &Upstream{Ahead: ahead, Behind: behind}
 			}
 		}
 		if tree, ok := trees[br.Name]; ok {

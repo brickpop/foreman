@@ -110,6 +110,10 @@ func (t *teams) Active(_ context.Context, deployment string) (bool, error) {
 
 func (t *teams) List(context.Context) ([]store.Instance, error) { return t.instances, nil }
 
+func (t *teams) Lead(_ context.Context, deployment string) (string, error) {
+	return "mara@" + strings.TrimPrefix(deployment, "atlas@"), nil
+}
+
 func (t *teams) Stop(_ context.Context, deployment string) error {
 	if t.fail != nil {
 		return t.fail

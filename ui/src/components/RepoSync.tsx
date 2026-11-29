@@ -1,0 +1,146 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { ApiError, type Project, type Repo, useClient } from "../api/client";
+import type { Upstream } from "../api/types/repos";
+import { agentBranch, plural, repoName } from "../app/model";
+import { keys } from "../app/queries";
+import { useToast } from "./Toasts";
+import { Button } from "./ui";
+
+// A repo in step with its origin (wiki/product/features/repos.md#syncing-with-origin):
+// Fetch, Pull and Push on a repo's page, for the branch shown when it is the
+// CEO's, and Fetch all on the Repos section. The counts are as last fetched.
+
+/** How a branch stands with origin's, in words: "3 to pull · 1 to push"; "" when in step
+ * or origin hasn't it. */
+export function upstreamWords(up?: Upstream | null): string {
+  if (!up) return "";
+  return [up.behind > 0 && `${up.behind} to pull`, up.ahead > 0 && `${up.ahead} to push`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+type Verb = "fetch" | "pull" | "push";
+
+const failed: Record<Verb, string> = {
+  fetch: "Not fetched",
+  pull: "Not pulled",
+  push: "Not pushed",
+};
+
+/** Fetch, Pull and Push for the branch shown on a repo's page: nothing without an origin;
+ * Pull and Push only on the CEO's own branches, each with its count. */
+export function SyncBar({
+  project,
+  repo,
+  branch,
+}: {
+  project: Project;
+  repo: Repo;
+  branch: string;
+}) {
+  const client = useClient();
+  const queries = useQueryClient();
+  const toast = useToast();
+  const [doing, setDoing] = useState<Verb>();
+  const name = repoName(project, repo.id);
+  const sync = useMutation({
+    mutationFn: async (verb: Verb) => {
+      setDoing(verb);
+      if (verb === "fetch") return client.repos.fetch(project.id, repo.id);
+      return client.repos[verb](project.id, repo.id, branch);
+    },
+    onSuccess: (done, verb) =>
+      toast(
+        verb === "fetch"
+          ? {
+              title: `${name} fetched`,
+              body: "Origin's branches as they are now.",
+              color: "var(--ok)",
+            }
+          : verb === "push"
+            ? { title: `${branch} pushed`, body: `${name}: origin has it now.`, color: "var(--ok)" }
+            : done.pulled > 0
+              ? {
+                  title: `${plural(done.pulled, "commit")} pulled into ${branch}`,
+                  body: name,
+                  color: "var(--ok)",
+                }
+              : {
+                  title: `${branch} is up to date`,
+                  body: `${name}: origin has nothing new.`,
+                  color: "var(--ok)",
+                },
+      ),
+    onError: (e: Error, verb) =>
+      toast({
+        title: failed[verb],
+        body: e.message,
+        // The team at work: wait, nothing is wrong.
+        color: e instanceof ApiError && e.code === "BUSY" ? "var(--attn)" : "var(--err)",
+      }),
+    // A failed fetch may still have moved some of origin's branches.
+    onSettled: () => {
+      setDoing(undefined);
+      queries.invalidateQueries({ queryKey: [...keys.repos, project.id] });
+    },
+  });
+  if (!repo.origin) return null;
+  const mine = !agentBranch(branch);
+  const up = repo.branches.find((b) => b.name === branch)?.upstream;
+  const button = (verb: Verb, label: string, count = 0) => (
+    <Button
+      variant="small"
+      busy={doing === verb}
+      disabled={sync.isPending}
+      onClick={() => sync.mutate(verb)}
+    >
+      {count > 0 ? `${label} ${count}` : label}
+    </Button>
+  );
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {button("fetch", "Fetch")}
+      {mine && button("pull", "Pull", up?.behind)}
+      {mine && button("push", "Push", up?.ahead)}
+    </div>
+  );
+}
+
+/** Fetches every repo of the project that has an origin, at once; one toast says how it went. */
+export function FetchAll({ project, repos }: { project: Project; repos: Repo[] }) {
+  const client = useClient();
+  const queries = useQueryClient();
+  const toast = useToast();
+  const withOrigin = repos.filter((r) => r.origin);
+  const fetchAll = useMutation({
+    mutationFn: () =>
+      Promise.allSettled(withOrigin.map((r) => client.repos.fetch(project.id, r.id))),
+    onSuccess: (results) => {
+      const names = withOrigin.map((r) => repoName(project, r.id));
+      const lost = results.flatMap((r, i) =>
+        r.status === "rejected" ? [`${names[i]}: ${(r.reason as Error).message}`] : [],
+      );
+      toast(
+        lost.length === 0
+          ? {
+              title: `${plural(names.length, "repo")} fetched`,
+              body: names.join(", "),
+              color: "var(--ok)",
+            }
+          : {
+              title: `${names.length - lost.length} of ${plural(names.length, "repo")} fetched`,
+              body: `Not fetched: ${lost.join("\n")}`,
+              color: "var(--attn)",
+            },
+      );
+    },
+    onSettled: () => queries.invalidateQueries({ queryKey: [...keys.repos, project.id] }),
+  });
+  if (withOrigin.length === 0) return null;
+  return (
+    <Button busy={fetchAll.isPending} onClick={() => fetchAll.mutate()}>
+      Fetch all
+    </Button>
+  );
+}

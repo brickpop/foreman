@@ -1,0 +1,100 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { expect, it, vi } from "vitest";
+import {
+  ApiError,
+  ClientContext,
+  type ForemanClient,
+  type Project,
+  type Repo,
+} from "../api/client";
+import { button, buttons, click, render } from "../test/dom";
+import { FetchAll, SyncBar, upstreamWords } from "./RepoSync";
+import { Toasts } from "./Toasts";
+
+const project = { id: "ledger", name: "Ledger", repos: [] } as unknown as Project;
+
+const repo = (id: string, origin: boolean, branches: Repo["branches"] = []): Repo => ({
+  id,
+  hq: id === "hq",
+  defaultBranch: "main",
+  origin,
+  branches,
+  idle: [],
+});
+
+const api = repo("api", true, [
+  { name: "main", ahead: 0, uncommitted: false, agent: "", upstream: { ahead: 1, behind: 3 } },
+  { name: "wt/ledger/tove/x", ahead: 2, uncommitted: false, agent: "tove" },
+]);
+
+async function show(client: Partial<ForemanClient["repos"]>, ui: ReactNode) {
+  await render(
+    <ClientContext.Provider value={{ repos: client } as unknown as ForemanClient}>
+      <QueryClientProvider client={new QueryClient()}>
+        <Toasts>{ui}</Toasts>
+      </QueryClientProvider>
+    </ClientContext.Provider>,
+  );
+}
+
+const text = () => document.body.textContent ?? "";
+
+it("words how a branch stands with origin's", () => {
+  expect(upstreamWords({ ahead: 1, behind: 3 })).toBe("3 to pull · 1 to push");
+  expect(upstreamWords({ ahead: 0, behind: 2 })).toBe("2 to pull");
+  expect(upstreamWords({ ahead: 0, behind: 0 })).toBe("");
+  expect(upstreamWords(undefined)).toBe("");
+});
+
+it("offers Pull and Push, with their counts, only on the CEO's own branch", async () => {
+  await show({}, <SyncBar project={project} repo={api} branch="main" />);
+  expect(buttons("Fetch")).toHaveLength(1);
+  expect(buttons("Pull 3")).toHaveLength(1);
+  expect(buttons("Push 1")).toHaveLength(1);
+});
+
+it("offers only Fetch on an agent's branch", async () => {
+  await show({}, <SyncBar project={project} repo={api} branch="wt/ledger/tove/x" />);
+  expect(buttons("Fetch")).toHaveLength(1);
+  expect(buttons("Pull")).toHaveLength(0);
+  expect(buttons("Push")).toHaveLength(0);
+});
+
+it("offers nothing for a repo without an origin", async () => {
+  await show({}, <SyncBar project={project} repo={repo("api", false)} branch="main" />);
+  expect(document.querySelectorAll("button")).toHaveLength(0);
+});
+
+it("pulls the branch shown and says what came in; the team at work says why it waits", async () => {
+  const pull = vi
+    .fn()
+    .mockResolvedValueOnce({ pulled: 3 })
+    .mockRejectedValueOnce(new ApiError("tove is running. Pull once the team is idle", "BUSY"));
+  await show({ pull }, <SyncBar project={project} repo={api} branch="main" />);
+  await click(button("Pull 3"));
+  expect(pull).toHaveBeenLastCalledWith("ledger", "api", "main");
+  expect(text()).toContain("3 commits pulled into main");
+  await click(button("Pull 3"));
+  expect(text()).toContain("Not pulled");
+  expect(text()).toContain("tove is running. Pull once the team is idle");
+});
+
+it("fetches every repo with an origin; one that fails is named, the others fetched", async () => {
+  const fetch = vi.fn(async (_: string, id: string) => {
+    if (id === "web") throw new Error("could not read from remote repository");
+    return { pulled: 0 };
+  });
+  const repos = [api, repo("docs", false), repo("web", true), repo("hq", true)];
+  await show({ fetch }, <FetchAll project={project} repos={repos} />);
+  await click(button("Fetch all"));
+  expect(fetch.mock.calls.map((c) => c[1])).toEqual(["api", "web", "hq"]);
+  expect(text()).toContain("2 of 3 repos fetched");
+  expect(text()).toContain("Not fetched: Web: could not read from remote repository");
+});
+
+it("isn't there when no repo has an origin", async () => {
+  await show({}, <FetchAll project={project} repos={[repo("api", false)]} />);
+  expect(buttons("Fetch all")).toHaveLength(0);
+});

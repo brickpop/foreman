@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/brickpop/foreman/internal/home"
 	"github.com/brickpop/foreman/internal/workflow"
@@ -22,6 +23,12 @@ type Pipeline interface {
 	// the pick (home.ErrNotFound: no such project).
 	CleanupBranches(ctx context.Context, project string) ([]workflow.CleanupBranch, error)
 	DeleteBranches(ctx context.Context, project string, branches []workflow.BranchPick) (workflow.Cleanup, error)
+	// FetchRepo, PullBranch and PushBranch sync one of the project's repos
+	// (its HQ is "hq") with origin, the CEO's branches only (the Repos
+	// page's Fetch, Pull and Push).
+	FetchRepo(ctx context.Context, project, repo string) (workflow.Synced, error)
+	PullBranch(ctx context.Context, project, repo, branch string) (workflow.Synced, error)
+	PushBranch(ctx context.Context, project, repo, branch string) (workflow.Synced, error)
 }
 
 func pipelineRoutes(mux *http.ServeMux, p Pipeline) {
@@ -62,6 +69,47 @@ func pipelineRoutes(mux *http.ServeMux, p Pipeline) {
 		done, err := p.DeleteBranches(r.Context(), r.PathValue("id"), req.Branches)
 		writeCleanup(w, r, done, err)
 	})
+	mux.HandleFunc("POST /api/projects/{id}/repos/{repo}/fetch", func(w http.ResponseWriter, r *http.Request) {
+		done, err := p.FetchRepo(r.Context(), r.PathValue("id"), r.PathValue("repo"))
+		writeSynced(w, done, err)
+	})
+	mux.HandleFunc("POST /api/projects/{id}/repos/{repo}/pull", func(w http.ResponseWriter, r *http.Request) {
+		syncBranch(w, r, p.PullBranch)
+	})
+	mux.HandleFunc("POST /api/projects/{id}/repos/{repo}/push", func(w http.ResponseWriter, r *http.Request) {
+		syncBranch(w, r, p.PushBranch)
+	})
+}
+
+// syncBranch pulls or pushes the request's {branch}.
+func syncBranch(w http.ResponseWriter, r *http.Request, sync func(ctx context.Context, project, repo, branch string) (workflow.Synced, error)) {
+	var req struct {
+		Branch string `json:"branch"`
+	}
+	if !decode(w, r, &req, "expected {branch}") {
+		return
+	}
+	if req.Branch == "" {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "expected {branch}")
+		return
+	}
+	done, err := sync(r.Context(), r.PathValue("id"), r.PathValue("repo"), req.Branch)
+	writeSynced(w, done, err)
+}
+
+// writeSynced answers a fetch, pull or push: what git refused, or the team
+// at work, is the CEO's to read.
+func writeSynced(w http.ResponseWriter, done workflow.Synced, err error) {
+	switch {
+	case errors.Is(err, workflow.ErrInvalid):
+		writeError(w, http.StatusBadRequest, "INVALID", strings.TrimPrefix(err.Error(), workflow.ErrInvalid.Error()+": "))
+	case errors.Is(err, workflow.ErrBusy):
+		writeError(w, http.StatusConflict, "BUSY", strings.TrimPrefix(err.Error(), workflow.ErrBusy.Error()+": "))
+	case errors.Is(err, workflow.ErrNotSynced):
+		writeError(w, http.StatusConflict, "NOT_SYNCED", strings.TrimPrefix(err.Error(), workflow.ErrNotSynced.Error()+": "))
+	default:
+		writeFound(w, done, err, "project or repo")
+	}
 }
 
 // writeCleanup answers a cleanup with what it did, a repo it couldn't read

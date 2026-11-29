@@ -36,6 +36,9 @@ type Git interface {
 	HasBranch(ctx context.Context, dir, branch string) bool
 	HasRemoteBranch(ctx context.Context, dir, branch string) bool
 	FetchRemotes(ctx context.Context, dir string) ([]git.RemoteChange, error)
+	FastForward(ctx context.Context, dir, branch string) (int, error)
+	Push(ctx context.Context, dir, branch string) error
+	Origin(ctx context.Context, dir string) string
 	Switch(ctx context.Context, dir, branch, base string) (bool, error)
 	Name(ctx context.Context, dir, branch string) error
 	Prepare(ctx context.Context, repo, worktree, branch, base string) error
@@ -92,7 +95,7 @@ type Messages interface {
 }
 
 // Teams are the deployments a dismissed review's team runs in (the instance
-// manager): the CEO may stop it with the close.
+// manager): the CEO may stop it with the close; a pull tells their lead.
 type Teams interface {
 	// Active reports whether the deployment still runs.
 	Active(ctx context.Context, deployment string) (bool, error)
@@ -100,6 +103,8 @@ type Teams interface {
 	// harness last reported (team()).
 	List(ctx context.Context) ([]store.Instance, error)
 	Stop(ctx context.Context, deployment string) error
+	// Lead is the instance of the deployment's lead (agent@project).
+	Lead(ctx context.Context, deployment string) (string, error)
 }
 
 // Deps are the blocks Workflow is assembled from.

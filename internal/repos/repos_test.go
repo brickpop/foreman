@@ -121,6 +121,37 @@ func TestReposListCodeReposThenTheProjectRepo(t *testing.T) {
 	}
 }
 
+// With an origin, the CEO's branches say how they stand with origin's, as
+// last fetched; an agent's never does, even when origin has it.
+func TestReposStandWithOrigin(t *testing.T) {
+	b := fixture(t)
+	root := b.Config.(config).root
+	api := filepath.Join(root, "ledger", "api")
+	origin := filepath.Join(t.TempDir(), "api.git")
+	gitIn(t, api, "clone", "--quiet", "--bare", api, origin)
+	gitIn(t, api, "remote", "add", "origin", origin)
+	gitIn(t, api, "fetch", "--quiet", "origin")
+	write(t, filepath.Join(api, "new.txt"), "new\n")
+	gitIn(t, api, "add", "new.txt")
+	gitIn(t, api, "commit", "--quiet", "-m", "new")
+	list, err := b.Repos(ctx, "ledger")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !list[0].Origin || list[1].Origin {
+		t.Errorf("origins: api %v, hq %v", list[0].Origin, list[1].Origin)
+	}
+	if up := list[0].Branches[0].Upstream; up == nil || up.Ahead != 1 || up.Behind != 0 {
+		t.Errorf("trunk %+v", up)
+	}
+	if up := list[0].Branches[1].Upstream; up != nil {
+		t.Errorf("tove's branch %+v", up)
+	}
+	if up := list[1].Branches[0].Upstream; up != nil {
+		t.Errorf("the HQ without origin %+v", up)
+	}
+}
+
 func TestFilesAsCommitted(t *testing.T) {
 	b := fixture(t)
 	f, err := b.File(ctx, "ledger", "api", "wt/tove/x", "x.go")

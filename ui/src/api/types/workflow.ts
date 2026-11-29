@@ -237,3 +237,13 @@ export interface SubmoduleChange {
    */
   twice: boolean;
 }
+
+//////////
+// source: upstream.go
+
+/**
+ * Synced is what a fetch, a pull or a push did, for the toast.
+ */
+export interface Synced {
+  pulled: number /* int */; // commits a pull brought in
+}

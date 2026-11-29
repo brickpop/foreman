@@ -21,6 +21,7 @@ import { BranchCleanup } from "../../components/BranchCleanup";
 import { FolderBrowser, useFolderBrowser } from "../../components/FolderBrowser";
 import { MoreIcon, RepoIcon } from "../../components/icons";
 import { Confirm, Modal } from "../../components/Overlays";
+import { FetchAll, upstreamWords } from "../../components/RepoSync";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toasts";
 import { Button, Card, cover, Field, Loading } from "../../components/ui";
@@ -71,11 +72,8 @@ export function Repos() {
       {/* The actions on the right, the main one last (the CEO, 2026-11-16); the
           project's bar names the section. */}
       <header className="flex flex-wrap items-center justify-end gap-2">
+        {read.data && <FetchAll project={project} repos={read.data} />}
         {project.repos.length > 0 && <BranchCleanup project={project.id} />}
-        <Button variant="outline" onClick={() => setAdding(true)}>
-          <RepoIcon />
-          Add a repo
-        </Button>
       </header>
       {project.repos.length === 0 && (
         <p className="m-0 text-[13.5px] text-tx3">
@@ -123,9 +121,21 @@ export function Repos() {
             tooltip={repoTitle(project, hq.id)}
           >
             <span className="text-[12.5px] text-tx4">project.toml and the wiki</span>
-            <span className="text-[12.5px] text-tx3">{count(hq)}</span>
+            <span className="text-[12.5px] text-tx3">
+              {count(hq)}
+              {standing(hq)}
+            </span>
           </Frame>
         )}
+        {/* Adding is the grid's last card (the CEO, 2026-11-29). */}
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="flex min-h-[96px] items-center justify-center gap-2 rounded-xl border border-dashed border-line2 text-[13.5px] font-medium text-tx3 hover:border-line3 hover:text-tx"
+        >
+          <RepoIcon />
+          Add a repo
+        </button>
       </div>
       {read.isError && <p className="m-0 text-[13px] text-err">{read.error.message}</p>}
       <Modal
@@ -286,6 +296,12 @@ function Locate({
 const count = (r: Repo) =>
   `${r.branches.length} ${r.branches.length === 1 ? "branch" : "branches"}`;
 
+/** How a repo's default branch stands with origin's, as last fetched: " · 3 to pull". */
+const standing = (r: Repo) => {
+  const words = upstreamWords(r.branches.find((b) => b.name === r.defaultBranch)?.upstream);
+  return words && ` · ${words}`;
+};
+
 /** A code repo's card: its name, its folder, its default branch and branch
  * count, or what keeps agents from using it, with the ways out: Clone it
  * (when its record keeps a remote) and Locate it. */
@@ -353,7 +369,7 @@ function RepoCard({
       ) : (
         <span className="text-[12.5px] text-tx3">
           <span className="font-mono">{r.defaultBranch}</span> (default)
-          {read && ` · ${count(read)}`}
+          {read && ` · ${count(read)}${standing(read)}`}
         </span>
       )}
       {!has(r.defaultBranch) && (

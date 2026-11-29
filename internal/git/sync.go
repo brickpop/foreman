@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -80,4 +81,77 @@ func (g *CLI) Push(ctx context.Context, dir, branch string) error {
 func ancestor(ctx context.Context, dir, a, b string) bool {
 	_, err := run(ctx, dir, "merge-base", "--is-ancestor", a, b)
 	return err == nil
+}
+
+// ErrDiverged means a branch and origin's each have commits the other
+// hasn't: a fast-forward can't bring them together.
+var ErrDiverged = errors.New("git: diverged from origin")
+
+// FastForward fetches origin's branch and moves dir's branch up to it, only
+// when that is a fast-forward (the CEO's Pull on the Repos page): it never
+// makes a merge commit. Where the branch is checked out (the CEO's checkout,
+// or another worktree of theirs), git moves it there, refusing, touching
+// nothing, when that would overwrite an uncommitted change; elsewhere only
+// the ref moves, from the commit it was read at. It returns how many commits
+// it brought in: 0 when origin hasn't the branch or dir has it all already.
+// ErrDiverged when dir's branch has commits origin's hasn't, ErrNoRemote when
+// dir has no origin.
+func (g *CLI) FastForward(ctx context.Context, dir, branch string) (int, error) {
+	if g.Origin(ctx, dir) == "" {
+		return 0, ErrNoRemote
+	}
+	defer g.lock(ctx, dir)()
+	fetchCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	if _, err := remote(fetchCtx, dir, "fetch", "--prune", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--quiet", "origin"); err != nil {
+		return 0, err
+	}
+	ref, upstream := "refs/heads/"+branch, "refs/remotes/origin/"+branch
+	from, err := run(ctx, dir, "rev-parse", "--verify", "--quiet", ref)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %s", ErrNoRef, branch)
+	}
+	to, err := run(ctx, dir, "rev-parse", "--verify", "--quiet", upstream)
+	if err != nil {
+		return 0, nil // origin hasn't it: nothing to bring
+	}
+	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
+	behind, err := g.Count(ctx, dir, from+".."+to)
+	if err != nil || behind == 0 {
+		return 0, err
+	}
+	if !ancestor(ctx, dir, from, to) {
+		return 0, fmt.Errorf("%w: %s and origin/%s each have commits of their own: merge them in your checkout", ErrDiverged, branch, branch)
+	}
+	trees, err := g.Worktrees(ctx, dir)
+	if err != nil {
+		return 0, err
+	}
+	if tree, ok := trees[branch]; ok {
+		_, err = run(ctx, tree, "merge", "--ff-only", "--quiet", to)
+	} else {
+		_, err = run(ctx, dir, "update-ref", "-m", "foreman: pull from origin", ref, to, from)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return behind, nil
+}
+
+// Upstream compares dir's branch with origin's as last fetched: the commits
+// only it has (ahead, to push) and only origin's has (behind, to pull). ok is
+// false when origin has no such branch.
+func (g *CLI) Upstream(ctx context.Context, dir, branch string) (ahead, behind int, ok bool, err error) {
+	upstream := "refs/remotes/origin/" + branch
+	if _, err := run(ctx, dir, "rev-parse", "--verify", "--quiet", upstream); err != nil {
+		return 0, 0, false, nil
+	}
+	out, err := run(ctx, dir, "rev-list", "--left-right", "--count", "refs/heads/"+branch+"..."+upstream)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	if _, err := fmt.Sscan(out, &ahead, &behind); err != nil {
+		return 0, 0, false, err
+	}
+	return ahead, behind, true, nil
 }

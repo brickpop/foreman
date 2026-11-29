@@ -61,7 +61,7 @@ Blocked by [Remove the forge](./archive/remove-forge.md), [One Foreman folder](.
 
 - `git.Pull` / `git.Push` (`internal/git/sync.go`): origin and `main` only, no prompt. Pull merges only when the HQ is clean; with uncommitted changes, a fast-forward or nothing (an aborted merge can lose them); a conflict is aborted. Push never forces.
 - `Home.Sync` on start, after Load and before any agent (each step bounded at 30 s), `Home.PushAll` on stop after the agents (10 s each). `Home.Backups` is the Dashboard's **Not backed up** (`GET /api/home`, `backups`).
-- Taken as defaults (say if not): the sync runs before the server serves, so a slow remote delays the start up to the bounds; no "Sync now" button (a remote added by hand shows at the next start).
+- Taken as defaults (say if not): the sync runs before the server serves, so a slow remote delays the start up to the bounds; no "Sync now" button (a remote added by hand shows at the next start). Since 2026-11-29 the HQ's page has Fetch, Pull and Push, as every repo's ([Repos → Syncing with origin](../product/features/repos.md#syncing-with-origin)).
 
 ## Built in part 3 (cloning), 2026-11-16
 

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Request, Review } from "../api/client";
-import { entryId, inboxPicked, needsYou, nextEntry, openRequests, pickState } from "./inbox";
+import {
+  allClearLine,
+  entryId,
+  inboxPicked,
+  needsYou,
+  nextEntry,
+  openRequests,
+  previewed,
+} from "./inbox";
 
 const Z = "2026-11-28T10:00:00Z";
 const request = (id: string, more: Partial<Request> = {}) =>
@@ -48,23 +56,34 @@ describe("what needs the CEO in a project", () => {
     expect(nextEntry([], 0)).toBeUndefined();
   });
 
-  it("says how many wait while nothing is picked", () => {
-    expect(pickState(0, 0)).toEqual({
-      clear: true,
-      title: "All clear",
-      line: "Nothing waits on you.",
-    });
-    expect(pickState(0, 2).line).toBe("Nothing waits on you. Earlier ones are on the left.");
-    expect(pickState(1, 1)).toEqual({
-      clear: false,
-      title: "1 thing needs you",
-      line: "Pick it on the left.",
-    });
-    expect(pickState(3, 5)).toEqual({
-      clear: false,
-      title: "3 things need you",
-      line: "Pick one on the left.",
-    });
+  it("says all clear, pointing to earlier entries when there are some", () => {
+    expect(allClearLine(0)).toBe("Nothing waits on you.");
+    expect(allClearLine(2)).toBe("Nothing waits on you. Earlier ones are on the left.");
+  });
+});
+
+describe("previewed", () => {
+  it("previews Needs you's first on arrival; none when all is clear", () => {
+    expect(previewed(undefined, ["a", "b"], ["d"])).toEqual({ id: "a", index: 0 });
+    expect(previewed(undefined, [], ["d"])).toBeUndefined();
+  });
+
+  it("sticks to the entry held while it is listed, a new one above or not", () => {
+    expect(previewed({ id: "b", index: 1 }, ["new", "a", "b"], [])).toEqual({ id: "b", index: 2 });
+    expect(previewed({ id: "d", index: -1 }, ["a"], ["c", "d"])).toEqual({ id: "d", index: -1 });
+  });
+
+  it("moves on from a Needs you entry that left it: the one in its place, else the first", () => {
+    // b answered: c took its place, even though b is now listed in Done.
+    expect(previewed({ id: "b", index: 1 }, ["a", "c"], ["b"])).toEqual({ id: "c", index: 1 });
+    expect(previewed({ id: "c", index: 1 }, ["a"], [])).toEqual({ id: "a", index: 0 });
+    expect(previewed({ id: "a", index: 0 }, [], ["x"])).toBeUndefined();
+  });
+
+  it("places an entry known by its id alone, as when back from its review", () => {
+    expect(previewed({ id: "b" }, ["a", "b"], [])).toEqual({ id: "b", index: 1 });
+    expect(previewed({ id: "d" }, ["a"], ["d"])).toEqual({ id: "d", index: -1 });
+    expect(previewed({ id: "gone" }, ["a"], [])).toEqual({ id: "a", index: 0 });
   });
 });
 

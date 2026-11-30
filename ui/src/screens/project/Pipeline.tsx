@@ -110,10 +110,13 @@ export function ProjectRequest({
   request: r,
   project,
   teams,
+  autoFocus,
 }: {
   request: Request;
   project: Project;
   teams: Team[];
+  /** Its answer box takes the focus as it shows. */
+  autoFocus?: boolean;
 }) {
   const navigate = useNavigate();
   const answer = useAnswer();
@@ -135,6 +138,7 @@ export function ProjectRequest({
       onDismiss={() => dismiss.mutate(r)}
       answering={answer.isPending || dismiss.isPending}
       onOpenSession={openSession}
+      autoFocus={autoFocus}
     />
   );
 }

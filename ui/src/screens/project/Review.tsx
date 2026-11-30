@@ -1,7 +1,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import * as Popover from "@radix-ui/react-popover";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NewComment, RepoDiff, ReviewComment, Review as ReviewData } from "../../api/client";
 import { type DiffLine, type FileDiff, foldedAtFirst } from "../../app/diff";
@@ -81,12 +81,11 @@ type Comments = {
   adding: boolean;
 };
 
+/** A review's page: the one in the URL, or the one the Inbox previews (its body while nothing
+ * is picked, the URL staying /inbox; its own links then pick it). */
 export function Review() {
-  const { review: id } = useParams({
-    from: "/projects/$project/inbox/$review",
-  });
-  const navigate = useNavigate({ from: "/projects/$project/inbox/$review" });
-  const { review, diff, since, repos, folds, fold, shut, shutRepo, setReading, pane, pin } =
+  const navigate = useNavigate();
+  const { id, review, diff, since, repos, folds, fold, shut, shutRepo, setReading, pane, pin } =
     useReviewTree();
   const v = review.data;
   const projects = useProjects();
@@ -229,7 +228,12 @@ export function Review() {
           <Segmented
             label="Which change"
             value={since ? "since" : "target"}
-            onChange={(to) => navigate({ search: to === "since" ? { since: true } : {} })}
+            onChange={(to) =>
+              navigate({
+                ...reviewOf(v.projectId, id),
+                search: to === "since" ? { since: true } : {},
+              })
+            }
             options={[
               { value: "target", label: "Against its target" },
               { value: "since", label: "Since your last review" },

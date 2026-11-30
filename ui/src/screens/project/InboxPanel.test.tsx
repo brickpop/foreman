@@ -1,0 +1,132 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode, useState } from "react";
+import { expect, it, vi } from "vitest";
+import type { ForemanClient, Project, Request, Review } from "../../api/client";
+import { ClientContext } from "../../api/client";
+import type { Held } from "../../app/inbox";
+import { button, click, render } from "../../test/dom";
+import { InboxPanel } from "./InboxPanel";
+
+const shared = vi.hoisted(() => ({
+  tree: {} as { held?: unknown; hold: (h?: unknown) => void },
+  navigate: (() => {}) as (to: unknown) => void,
+}));
+vi.mock("./useProject", () => ({
+  useProject: () => ({ id: "p", repos: [] }) as unknown as Project,
+}));
+vi.mock("./ReviewTree", () => ({ useReviewTree: () => shared.tree, FilesPane: () => null }));
+// Entries are router links: anchors taking their props are enough here.
+vi.mock("@tanstack/react-router", async () => {
+  const { forwardRef } = await import("react");
+  return {
+    useParams: () => ({}),
+    useSearch: () => ({}),
+    useNavigate: () => shared.navigate,
+    Link: forwardRef<HTMLAnchorElement, Record<string, unknown>>(
+      ({ to, params, search, activeOptions, ...props }, ref) => (
+        <a ref={ref} href="#e" {...props} />
+      ),
+    ),
+  };
+});
+
+const Z = "2026-11-30T10:00:00Z";
+const question = (id: string, summary: string) =>
+  ({
+    id,
+    kind: "question",
+    projectId: "p",
+    status: "open",
+    summary,
+    createdAt: Z,
+    reviewId: "",
+    deploymentId: "",
+    instanceId: "",
+  }) as Request;
+const done = (n: number) =>
+  ({
+    id: `v${n}`,
+    projectId: "p",
+    title: `Done ${n}`,
+    status: "merged",
+    lead: "tic",
+    deploymentId: "",
+    updatedAt: Z,
+    mergeRequests: [],
+  }) as unknown as Review;
+
+/** The panel, its preview held as ReviewTreeProvider holds it. */
+function Panel() {
+  const [held, hold] = useState<Held>();
+  shared.tree = { held, hold: (h) => hold(h as Held) };
+  return <InboxPanel onPicked={() => {}} />;
+}
+
+async function show(requests: Request[], reviews: Review[]) {
+  const client = {
+    requests: { list: async () => requests },
+    reviews: { list: async () => reviews },
+    home: { teams: async () => [], projects: async () => [] },
+  } as unknown as ForemanClient;
+  await render(
+    (
+      <ClientContext.Provider value={client}>
+        <QueryClientProvider client={new QueryClient()}>
+          <Panel />
+        </QueryClientProvider>
+      </ClientContext.Provider>
+    ) as ReactNode,
+  );
+}
+
+const entries = () => [...document.querySelectorAll<HTMLElement>("[data-entry]")];
+const previewedTitle = () => document.querySelector('[aria-current="true"]')?.getAttribute("title");
+
+async function press(key: string) {
+  await act(async () => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+}
+
+it("previews Needs you's first on arrival; ↓ moves the focus, and the preview with it", async () => {
+  await show([question("q1", "Which separator?"), question("q2", "Ship it?")], [done(1)]);
+  expect(previewedTitle()).toBe("Which separator?");
+  // One Tab stop: the entry previewed.
+  expect(entries().map((e) => e.tabIndex)).toEqual([0, -1, -1]);
+  await act(async () => entries()[0].focus());
+  await press("ArrowDown");
+  expect(document.activeElement?.getAttribute("title")).toBe("Ship it?");
+  expect(previewedTitle()).toBe("Ship it?");
+  await press("ArrowDown");
+  expect(previewedTitle()).toBe("Done 1");
+  await press("ArrowDown"); // the last: stays
+  expect(previewedTitle()).toBe("Done 1");
+});
+
+it("shows Done open, its first 10, then Show more, which brings the rest and its first focused", async () => {
+  await show(
+    [question("q1", "Ship it?")],
+    Array.from({ length: 14 }, (_, i) => done(i + 1)),
+  );
+  expect(entries()).toHaveLength(11);
+  expect(previewedTitle()).toBe("Ship it?");
+  await click(button("Show 4 more"));
+  await act(async () => new Promise<void>((r) => requestAnimationFrame(() => r())));
+  expect(entries()).toHaveLength(15);
+  expect(document.activeElement?.getAttribute("title")).toBe("Done 11");
+  // The focus moved, the preview didn't: only the arrows and picking move it.
+  expect(previewedTitle()).toBe("Ship it?");
+  expect(document.body.textContent).not.toContain("Show 4 more");
+});
+
+it("picks a question with Enter, saying so to the page, so its answer box takes the focus", async () => {
+  const navigate = vi.fn();
+  shared.navigate = navigate;
+  await show([question("q1", "Ship it?")], []);
+  await act(async () => entries()[0].focus());
+  await press("Enter");
+  expect(navigate).toHaveBeenCalledWith(
+    expect.objectContaining({ search: { request: "q1" }, state: { answer: true } }),
+  );
+});

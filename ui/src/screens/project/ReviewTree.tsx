@@ -13,6 +13,7 @@ import {
 import type { RepoDiff } from "../../api/client";
 import { diffFiles, type FileDiff } from "../../app/diff";
 import { fileTree, type TreeNode, treeOrder } from "../../app/fileTree";
+import type { Held } from "../../app/inbox";
 import { useRepoName, useReview, useReviewDiff } from "../../app/queries";
 import { decidedAs, hasSince } from "../../app/reviews";
 import { TreeChildren, TreeRow } from "../../components/FileTree";
@@ -29,6 +30,10 @@ export const fileId = (repo: string, path: string) => `file:${repo}/${path}`;
 export type ReviewRepo = RepoDiff & { files: FileDiff[] };
 
 type Tree = {
+  /** The review shown: the URL's, else the one previewed. */
+  id: string;
+  /** Shows a review on the Inbox while nothing is picked (none: stop). */
+  preview: (review?: string) => void;
   review: ReturnType<typeof useReview>;
   diff: ReturnType<typeof useReviewDiff>;
   /** The change since the CEO's last review, instead of against its target. */
@@ -53,15 +58,21 @@ type Tree = {
   pin: RefObject<{ id: string; scroll: number } | undefined>;
   /** Goes to a file from the tree: unfolds it and its repo, and scrolls the diffs to it. */
   open: (repo: string, path: string) => void;
-  /** The last review opened, lit in the Inbox's list once back from it. */
-  lastReview?: string;
+  /** The Inbox entry previewed while nothing is picked (app/inbox.ts previewed): kept here,
+   * around the sections, as the panel's list and the page both show it; a review opened
+   * becomes it, so back from its page the Inbox previews it. */
+  held?: Held;
+  hold: (held?: Held) => void;
 };
 
 const TreeContext = createContext<Tree | undefined>(undefined);
 
 /** The open review's tree, for the panel and the page; around a project's sections. */
 export function ReviewTreeProvider({ children }: { children: ReactNode }) {
-  const id = useParams({ strict: false }).review ?? "";
+  // The review in the URL, else the one the Inbox previews while nothing is picked.
+  const routed = useParams({ strict: false }).review ?? "";
+  const [previewing, preview] = useState<string>();
+  const id = routed || previewing || "";
   const search: { since?: true } = useSearch({ strict: false });
   const review = useReview(id);
   const v = review.data;
@@ -78,10 +89,10 @@ export function ReviewTreeProvider({ children }: { children: ReactNode }) {
   const [reading, setReading] = useState<string>();
   // Another review starts as it first shows.
   const [shown, setShown] = useState(id);
-  const [lastReview, setLastReview] = useState(id || undefined);
+  const [held, hold] = useState<Held | undefined>(routed ? { id: routed } : undefined);
   if (shown !== id) {
     setShown(id);
-    if (id) setLastReview(id);
+    if (routed) hold({ id: routed });
     setFolds(new Map());
     setShut(new Set());
     setFolded(new Set());
@@ -128,6 +139,8 @@ export function ReviewTreeProvider({ children }: { children: ReactNode }) {
   );
   const tree = useMemo(
     () => ({
+      id,
+      preview,
       review,
       diff,
       since,
@@ -143,9 +156,11 @@ export function ReviewTreeProvider({ children }: { children: ReactNode }) {
       pane,
       pin,
       open,
-      lastReview,
+      held,
+      hold,
     }),
     [
+      id,
       review,
       diff,
       since,
@@ -158,7 +173,7 @@ export function ReviewTreeProvider({ children }: { children: ReactNode }) {
       toggleFolder,
       reading,
       open,
-      lastReview,
+      held,
     ],
   );
   return <TreeContext value={tree}>{children}</TreeContext>;

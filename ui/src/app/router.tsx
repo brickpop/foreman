@@ -235,4 +235,9 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
   }
+  /** What a navigation carries besides the URL. */
+  interface HistoryState {
+    /** A question picked by the keyboard in the Inbox: its answer box takes the focus. */
+    answer?: boolean;
+  }
 }

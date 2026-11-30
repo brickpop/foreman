@@ -66,6 +66,14 @@ export function railModel(
  * can't use. */
 export type Mark = { count: number; repos?: true } | { status: string } | undefined;
 
+/** Where a project's box (or its row in More projects) opens: its Inbox while its badge counts
+ * something needing the CEO (the CEO, 2026-11-30), else its Session. */
+export function landingOf(
+  p: RailProject,
+): "/projects/$project/inbox" | "/projects/$project/session" {
+  return p.inbox > 0 ? "/projects/$project/inbox" : "/projects/$project/session";
+}
+
 export function markOf(p: RailProject): Mark {
   if (p.inbox > 0) return { count: p.inbox };
   if (p.busy) return { status: p.busy };

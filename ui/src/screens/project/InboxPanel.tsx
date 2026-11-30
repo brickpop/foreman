@@ -1,15 +1,16 @@
-import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Request, Review, Team } from "../../api/client";
-import { entryId, type InboxEntry, needsYou } from "../../app/inbox";
+import { entryId, type InboxEntry } from "../../app/inbox";
 import { agentOf } from "../../app/model";
 import { reviewOf } from "../../app/project";
-import { useRepoName, useRequests, useReviews, useTeams } from "../../app/queries";
-import { reviewGroups, statusLabel } from "../../app/reviews";
+import { useRepoName, useReviews, useTeams } from "../../app/queries";
+import { statusLabel } from "../../app/reviews";
 import { firstLine } from "../../components/AgentText";
-import { BackIcon, CheckIcon, Chevron } from "../../components/icons";
+import { BackIcon, CheckIcon } from "../../components/icons";
 import { Loading } from "../../components/ui";
 import { FilesPane, useReviewTree } from "./ReviewTree";
+import { useInboxPreview } from "./useInboxPreview";
 import { useProject } from "./useProject";
 
 // The Inbox's side panel (wiki/product/features/reviews.md#the-inbox): its entries by
@@ -50,17 +51,20 @@ function ReviewFiles() {
   );
 }
 
+/** Done's entries shown before Show more (the CEO, 2026-11-30). */
+const doneFirst = 10;
+
 /** The entries: Needs you (always), Waiting on the lead and Done (when they hold some; Done
- * folded at first). A review opens its page, a question opens in the body. */
+ * open, its first 10, then Show more). A review opens its page, a question opens in the body;
+ * while nothing is picked, one is previewed there. One Tab stop: ↑/↓ move between the
+ * entries, the preview following, and Enter picks. */
 function InboxList({ onPicked }: { onPicked: () => void }) {
-  const project = useProject();
-  const reviews = useReviews(project.id);
+  const reviews = useReviews(useProject().id);
   const teams = useTeams().data ?? [];
-  const requests = useRequests().data ?? [];
   const search: { request?: string } = useSearch({ strict: false });
-  const { lastReview } = useReviewTree();
-  const selected = search.request ?? lastReview;
-  const [doneOpen, setDoneOpen] = useState(false);
+  const { needs, groups, previewed, hold } = useInboxPreview();
+  const shown = previewed && entryId(previewed);
+  const [allDone, setAllDone] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   // Back from a review, it comes into sight.
   useEffect(() => {
@@ -69,20 +73,53 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
   if (reviews.error)
     return <p className="m-0 px-1.5 text-[12.5px] text-err">{reviews.error.message}</p>;
   if (reviews.isPending) return <Loading rows={4} />;
-  const groups = reviewGroups(reviews.data);
-  const needs = needsYou(requests, reviews.data, project.id);
-  const entry = (e: InboxEntry, strong: boolean) => (
-    <Entry
-      key={entryId(e)}
-      entry={e}
-      teams={teams}
-      strong={strong}
-      selected={entryId(e) === selected}
-      onPicked={onPicked}
-    />
-  );
+  const done = allDone ? groups.done : groups.done.slice(0, doneFirst);
+  const more = groups.done.length - done.length;
+  // The Tab stop: the entry picked or previewed, else the first.
+  const all = [
+    ...needs,
+    ...groups.waiting.map((review) => ({ review })),
+    ...done.map((review) => ({ review })),
+  ];
+  const stop = search.request ?? shown ?? (all[0] && entryId(all[0]));
+  const entry = (e: InboxEntry, strong: boolean) => {
+    const id = entryId(e);
+    return (
+      <Entry
+        key={id}
+        entry={e}
+        teams={teams}
+        strong={strong}
+        current={
+          search.request
+            ? id === search.request
+              ? "page"
+              : undefined
+            : id === shown
+              ? "true"
+              : undefined
+        }
+        stop={id === stop}
+        onPicked={onPicked}
+      />
+    );
+  };
+  // ↑/↓ between the entries, skipping the titles, round neither end; the preview follows
+  // (only the arrows and picking move it: Show more's focus doesn't, Dessy 2026-11-30).
+  const move = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...(list.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next = items[at + (e.key === "ArrowDown" ? 1 : -1)];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    const id = next.dataset.entry ?? "";
+    if (!search.request) hold({ id, index: needs.findIndex((n) => entryId(n) === id) });
+  };
   return (
-    <div ref={list} className="flex flex-col">
+    // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys of the entries inside
+    <div ref={list} className="flex flex-col" onKeyDown={move}>
       <Heading count={needs.length}>Needs you</Heading>
       {needs.length === 0 ? (
         <p className="m-0 flex items-center gap-1.5 px-2 text-[12.5px] text-tx3">
@@ -102,51 +139,34 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
       )}
       {groups.done.length > 0 && (
         <>
-          <Heading
-            count={groups.done.length}
-            open={doneOpen}
-            onToggle={() => setDoneOpen(!doneOpen)}
-          >
-            Done
-          </Heading>
-          {doneOpen && groups.done.map((review) => entry({ review }, false))}
+          <Heading count={groups.done.length}>Done</Heading>
+          {done.map((review) => entry({ review }, false))}
+          {more > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setAllDone(true);
+                // The first entry it brought takes the focus.
+                requestAnimationFrame(() =>
+                  list.current?.querySelectorAll<HTMLElement>("[data-entry]")[all.length]?.focus(),
+                );
+              }}
+              className="flex h-7 items-center rounded-md px-2 text-left text-[12.5px] text-tx3 outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-acc"
+            >
+              Show {more} more
+            </button>
+          )}
         </>
       )}
     </div>
   );
 }
 
-/** A section's title and count; a button folding it when it folds. */
-function Heading({
-  count,
-  open,
-  onToggle,
-  children,
-}: {
-  count: number;
-  open?: boolean;
-  onToggle?: () => void;
-  children: ReactNode;
-}) {
-  const look =
-    "flex items-center gap-1.5 px-2 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-accTx";
-  const inside = (
-    <>
-      {children} <span className="text-tx3">{count}</span>
-    </>
-  );
-  if (!onToggle) return <h2 className={`m-0 ${look}`}>{inside}</h2>;
+/** A section's title and its count. */
+function Heading({ count, children }: { count: number; children: ReactNode }) {
   return (
-    <h2 className="m-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className={`${look} w-full rounded-md text-left hover:bg-hover`}
-      >
-        <Chevron open={open ?? false} />
-        {inside}
-      </button>
+    <h2 className="m-0 flex items-center gap-1.5 px-2 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-accTx">
+      {children} <span className="text-tx3">{count}</span>
     </h2>
   );
 }
@@ -156,21 +176,35 @@ function Entry({
   entry: e,
   teams,
   strong,
-  selected,
+  current,
+  stop,
   onPicked,
 }: {
   entry: InboxEntry;
   teams: Team[];
   /** In Needs you: its title stands out. */
   strong: boolean;
-  selected: boolean;
+  /** Shown in the body: picked ("page", in the URL) or previewed ("true"). */
+  current?: "page" | "true";
+  /** The list's one Tab stop. */
+  stop: boolean;
   onPicked: () => void;
 }) {
+  const selected = current !== undefined;
   const project = useProject();
   const repoName = useRepoName(project.id);
+  const navigate = useNavigate();
   const look = `flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-acc ${
     selected ? "bg-raised" : "hover:bg-hover"
   }`;
+  const at = (title: string) => ({
+    "aria-current": current,
+    "data-entry": entryId(e),
+    tabIndex: stop ? 0 : -1,
+    title,
+    onClick: onPicked,
+    className: look,
+  });
   const lines = (title: string, about: string) => (
     <>
       <span
@@ -187,13 +221,7 @@ function Entry({
     // A review's request the reviews list hasn't caught up with yet.
     const title = firstLine(e.request.summary);
     return (
-      <Link
-        {...reviewOf(project.id, e.request.reviewId)}
-        aria-current={selected ? "page" : undefined}
-        title={title}
-        onClick={onPicked}
-        className={look}
-      >
+      <Link {...reviewOf(project.id, e.request.reviewId)} {...at(title)}>
         {lines(title, "Merge request")}
       </Link>
     );
@@ -205,13 +233,7 @@ function Entry({
     const title = v.title || v.branch;
     const what = strong ? "Merge request" : statusLabel(v.status);
     return (
-      <Link
-        {...reviewOf(v.projectId, v.id)}
-        aria-current={selected ? "page" : undefined}
-        title={title}
-        onClick={onPicked}
-        className={look}
-      >
+      <Link {...reviewOf(v.projectId, v.id)} {...at(title)}>
         {lines(title, `${what} · ${lead} · ${repos}`)}
       </Link>
     );
@@ -224,10 +246,20 @@ function Entry({
       to="/projects/$project/inbox"
       params={{ project: project.id }}
       search={{ request: r.id }}
-      aria-current={selected ? "page" : undefined}
-      title={title}
-      onClick={onPicked}
-      className={look}
+      {...at(title)}
+      // Enter picks it and goes on to answering it: the navigation says so, and the page's
+      // request panel takes the focus as it shows (a click carries nothing).
+      onKeyDown={(k) => {
+        if (k.key !== "Enter") return;
+        k.preventDefault();
+        onPicked();
+        navigate({
+          to: "/projects/$project/inbox",
+          params: { project: project.id },
+          search: { request: r.id },
+          state: { answer: true },
+        });
+      }}
     >
       {lines(title, who ? `Question · ${who}` : "Question")}
     </Link>

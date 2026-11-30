@@ -1,12 +1,6 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import {
-  type ButtonHTMLAttributes,
-  type ReactElement,
-  type ReactNode,
-  useId,
-  useState,
-} from "react";
+import { type ComponentProps, type ReactElement, type ReactNode, useId, useState } from "react";
 import { saysLead } from "../app/model";
 import { CheckIcon, Chevron, CopyIcon } from "./icons";
 
@@ -34,7 +28,7 @@ const buttonSizes: Partial<Record<keyof typeof buttonVariants, string>> = {
   tiny: "rounded-[5px] px-2 py-0.5 text-xs",
 };
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type ButtonProps = ComponentProps<"button"> & {
   variant?: keyof typeof buttonVariants;
   /** Its action is under way: a spinner before the label, and disabled meanwhile. */
   busy?: boolean;

@@ -43,25 +43,38 @@ export function nextEntry(left: InboxEntry[], index: number): InboxEntry | undef
   return left[index] ?? left[0];
 }
 
-/** The body while nothing is picked: all clear, or how many things need the CEO, and to
- * pick one on the left when the panel lists any (`listed`: every entry, waiting and done
- * included). */
-export function pickState(
-  count: number,
-  listed: number,
-): { clear: boolean; title: string; line: string } {
-  if (count === 0)
-    return {
-      clear: true,
-      title: "All clear",
-      line:
-        listed > 0
-          ? "Nothing waits on you. Earlier ones are on the left."
-          : "Nothing waits on you.",
-    };
-  return count === 1
-    ? { clear: false, title: "1 thing needs you", line: "Pick it on the left." }
-    : { clear: false, title: `${count} things need you`, line: "Pick one on the left." };
+/** The entry the body previews while nothing is picked, as the panel and the page hold it: its
+ * id and, while it is in Needs you, its place there (-1 in Waiting or Done; none yet when
+ * only its id is known, as when back from its review's page). */
+export type Held = { id: string; index?: number };
+
+/** What the Inbox previews (wiki/product/features/reviews.md#the-inbox), given what it held and
+ * the entries' ids now: Needs you's, and Waiting on the lead's and Done's (`others`). It sticks
+ * to the entry held while that is listed, wherever it moved, except one held in Needs you that
+ * left it (answered, decided): then the one that took its place, else Needs you's first. With
+ * nothing held, Needs you's first; none with Needs you empty (all clear). */
+export function previewed(
+  held: Held | undefined,
+  needs: string[],
+  others: string[],
+): Held | undefined {
+  const first = (at = 0): Held | undefined => {
+    const id = needs[at] ?? needs[0];
+    return id === undefined ? undefined : { id, index: needs.indexOf(id) };
+  };
+  if (!held) return first();
+  const at = needs.indexOf(held.id);
+  if (at >= 0) return { id: held.id, index: at };
+  if (held.index !== undefined && held.index >= 0) return first(held.index);
+  return others.includes(held.id) ? { id: held.id, index: -1 } : first();
+}
+
+/** The body's line with nothing needing the CEO, pointing to earlier entries when the panel
+ * lists some. */
+export function allClearLine(listed: number): string {
+  return listed > 0
+    ? "Nothing waits on you. Earlier ones are on the left."
+    : "Nothing waits on you.";
 }
 
 /** Whether an entry is picked on the Inbox: a review's page, or a question (?request). */

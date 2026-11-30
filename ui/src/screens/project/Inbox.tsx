@@ -1,12 +1,21 @@
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { entryId, needsYou as needing, nextEntry, pickState } from "../../app/inbox";
+import {
+  allClearLine,
+  entryId,
+  type InboxEntry,
+  needsYou as needing,
+  nextEntry,
+} from "../../app/inbox";
 import { reviewOf } from "../../app/project";
 import { useRequests, useReviews, useTeams } from "../../app/queries";
-import { reviewGroups } from "../../app/reviews";
-import { CheckIcon, InboxIcon } from "../../components/icons";
+import { firstLine } from "../../components/AgentText";
+import { CheckIcon } from "../../components/icons";
 import { Empty, Loading } from "../../components/ui";
 import { ProjectRequest } from "./Pipeline";
+import { Review } from "./Review";
+import { useReviewTree } from "./ReviewTree";
+import { useInboxPreview } from "./useInboxPreview";
 import { useProject } from "./useProject";
 
 // A project's Inbox (wiki/product/features/reviews.md#the-inbox): its side panel lists what
@@ -19,6 +28,8 @@ export function Inbox() {
   const project = useProject();
   const navigate = useNavigate({ from: "/projects/$project/inbox" });
   const { request: id } = useSearch({ from: "/projects/$project/inbox" });
+  // Picked by the keyboard: its answer box takes the focus (the list's Enter says so).
+  const answerNow = useRouterState({ select: (s) => s.location.state.answer === true });
   const reviews = useReviews(project.id);
   const teams = useTeams();
   const requests = useRequests();
@@ -41,36 +52,78 @@ export function Inbox() {
       navigate({ ...reviewOf(project.id, entryId(next)), replace: true });
     else navigate({ search: { request: next.request.id }, replace: true });
   }, [done, next, navigate, project.id]);
-  // What the panel lists: Needs you, then those waiting on the lead and done.
-  const groups = reviewGroups(reviews.data ?? []);
-  const listed = entries.length + groups.waiting.length + groups.done.length;
+  const preview = useInboxPreview();
+  const listed = entries.length + preview.groups.waiting.length + preview.groups.done.length;
   const center = "flex min-h-full flex-col items-center justify-center px-6 py-8";
   if (reviews.isPending || requests.isPending) return <Loading rows={4} className="m-6" />;
   if (done) return null;
+  if (request)
+    return (
+      <div className={center}>
+        <div className="w-full max-w-[640px]">
+          <ProjectRequest
+            // One per question: its typed answer and focus never carry over to the next.
+            key={request.id}
+            request={request}
+            project={project}
+            teams={teams.data ?? []}
+            autoFocus={answerNow}
+          />
+        </div>
+      </div>
+    );
+  if (id)
+    return (
+      <div className={center}>
+        <div className="w-full max-w-[440px]">
+          <Empty>This item is gone: it was answered or removed.</Empty>
+        </div>
+      </div>
+    );
+  const shown = preview.previewed;
+  if (shown && !shown.review && shown.request.kind !== "review")
+    // A question, as when picked: answering it here previews the next.
+    return (
+      <section aria-label={firstLine(shown.request.summary)} className={center}>
+        <div className="w-full max-w-[640px]">
+          <ProjectRequest
+            key={shown.request.id}
+            request={shown.request}
+            project={project}
+            teams={teams.data ?? []}
+          />
+        </div>
+      </section>
+    );
+  if (shown) return <ReviewPreview entry={shown} />;
   return (
     <div className={center}>
-      {request ? (
-        <div className="w-full max-w-[640px]">
-          <ProjectRequest request={request} project={project} teams={teams.data ?? []} />
-        </div>
-      ) : (
-        <div className="w-full max-w-[440px]">
-          {id ? (
-            <Empty>This item is gone: it was answered or removed.</Empty>
-          ) : (
-            <Picking {...pickState(entries.length, listed)} />
-          )}
-        </div>
-      )}
+      <div className="w-full max-w-[440px]">
+        <Empty icon={<CheckIcon size="size-5" />} title="All clear">
+          {allClearLine(listed)}
+        </Empty>
+      </div>
     </div>
   );
 }
 
-/** Nothing picked: all clear, or how many things wait, as an empty state. */
-function Picking({ clear, title, line }: ReturnType<typeof pickState>) {
+/** A review previewed beside the list (the CEO, 2026-11-30): its own page, while the list
+ * stays in the panel and the URL /inbox; picking it opens it for real, with its file tree. */
+function ReviewPreview({ entry }: { entry: InboxEntry }) {
+  const id = entryId(entry);
+  const tree = useReviewTree();
+  const { preview } = tree;
+  useEffect(() => {
+    preview(id);
+    return () => preview(undefined);
+  }, [id, preview]);
+  if (tree.id !== id) return <Loading rows={6} className="m-6" />;
   return (
-    <Empty icon={clear ? <CheckIcon size="size-5" /> : <InboxIcon />} title={title}>
-      {line}
-    </Empty>
+    <section
+      aria-label={entry.review?.title || firstLine(entry.request?.summary ?? "")}
+      className="h-full"
+    >
+      <Review />
+    </section>
   );
 }

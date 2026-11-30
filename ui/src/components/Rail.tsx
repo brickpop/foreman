@@ -8,6 +8,7 @@ import {
   cycle,
   cycleStep,
   groupMark,
+  landingOf,
   type Mark,
   markLabel,
   markOf,
@@ -300,7 +301,8 @@ function ProjectItem({ project: p, open = false }: { project: RailProject; open?
   return (
     <RailTip text={railTip(p.name, mark)}>
       <Link
-        to="/projects/$project/session"
+        // The open one, whose marks show on its icons, opens its Session.
+        to={open ? "/projects/$project/session" : landingOf(p)}
         params={{ project: p.id }}
         aria-label={`${p.name}${open ? ", open" : ""}${markLabel(mark)}`}
         // Not raised on its Session page: the Session icon is.
@@ -346,7 +348,7 @@ function HiddenMenu({ projects }: { projects: RailProject[] }) {
             return (
               <Menu.Item key={p.id} asChild>
                 <Link
-                  to="/projects/$project/session"
+                  to={landingOf(p)}
                   params={{ project: p.id }}
                   aria-label={`${p.name}${markLabel(m)}`}
                   className={menuItem}

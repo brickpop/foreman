@@ -6,6 +6,7 @@ import {
   cycleStep,
   groupMark,
   isSwitcherShortcut,
+  landingOf,
   markLabel,
   markOf,
   projectHue,
@@ -225,5 +226,13 @@ describe("a project's box", () => {
     const seen = new Set(Array.from({ length: 60 }, (_, i) => projectHue(`project-${i}`)));
     expect(projectHues).toEqual(["blue", "green", "purple", "teal", "orange", "pink"]);
     expect([...seen].sort()).toEqual([...projectHues].sort());
+  });
+});
+
+describe("landingOf", () => {
+  it("opens a project's Inbox while its badge counts, else its Session", () => {
+    expect(landingOf(row("a", 1))).toBe("/projects/$project/inbox");
+    expect(landingOf(row("a", 0, "running"))).toBe("/projects/$project/session");
+    expect(landingOf(row("a"))).toBe("/projects/$project/session");
   });
 });

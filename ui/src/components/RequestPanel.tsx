@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Request } from "../api/client";
 import { FoldedText } from "./AgentText";
 import { Button, KindChip } from "./ui";
@@ -27,6 +27,9 @@ type Props = {
   source?: string;
   /** Under the text: e.g. the link line. */
   children?: ReactNode;
+  /** As it shows, its text field takes the focus, else its first answer (picked by the
+   * keyboard in the Inbox). */
+  autoFocus?: boolean;
 };
 
 export function RequestPanel({
@@ -40,9 +43,16 @@ export function RequestPanel({
   variant = "dashboard",
   source,
   children,
+  autoFocus = false,
 }: Props) {
   const onProject = variant === "project";
   const [answer, setAnswer] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const firstAnswer = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as it shows only
+  useEffect(() => {
+    if (autoFocus) (field.current ?? firstAnswer.current)?.focus();
+  }, []);
   // An agent's escalation takes a typed answer; one waiting in its own session is answered there.
   const freeText =
     r.source === "agent" &&
@@ -58,6 +68,7 @@ export function RequestPanel({
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the name button is the keyboard path
     <article
+      data-request={r.id}
       onClick={openCard}
       className={`flex flex-col rounded-xl border border-line bg-panel ${onProject ? "gap-3 px-[18px] py-4" : "gap-3.5 px-5 py-[18px]"} ${opens ? "cursor-pointer hover:border-line3" : ""}`}
     >
@@ -103,6 +114,7 @@ export function RequestPanel({
         {r.options.map((option, i) => (
           <Button
             key={option}
+            ref={i === 0 ? firstAnswer : undefined}
             variant={i === 0 ? "primary" : "secondary"}
             disabled={answering}
             className={`${i === 1 ? "!text-tx" : ""} ${onProject ? "" : "!text-[13.5px]"}`}
@@ -133,6 +145,7 @@ export function RequestPanel({
           }}
         >
           <input
+            ref={field}
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
             placeholder="Or type an answer…"

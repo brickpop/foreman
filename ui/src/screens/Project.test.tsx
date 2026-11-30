@@ -8,6 +8,7 @@ import { render } from "../test/dom";
 
 let outlet: ReactNode = null;
 let pathname = "/projects/ledger/repos";
+let requests: unknown[] = [];
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
   Navigate: () => null,
@@ -20,6 +21,7 @@ vi.mock("../app/queries", () => ({
   useProjects: () => ({ isPending: false, data: [{ id: "ledger", name: "Ledger", repos: [] }] }),
   useInstances: () => ({ data: [] }),
   useReview: () => ({ data: undefined }),
+  useRequests: () => ({ data: requests }),
 }));
 vi.mock("./project/SidePanel", () => ({ SidePanel: () => null, PanelToggle: () => null }));
 vi.mock("./project/ReviewTree", () => ({
@@ -99,4 +101,22 @@ it("keeps the slot when the bar that leaves goes after the one that stays", asyn
   );
   await rerender(<Project />);
   expect(inBar("Fetch all")).toBe(true);
+});
+
+it("says in the tab how many things wait on the CEO in the project, as they come and go", async () => {
+  const open = (id: string) => ({
+    id,
+    kind: "question",
+    projectId: "ledger",
+    status: "open",
+    createdAt: "2026-11-30T10:00:00Z",
+  });
+  pathname = "/projects/ledger/wiki";
+  outlet = null;
+  requests = [open("q1"), open("q2")];
+  const { rerender } = await render(<Project />);
+  expect(document.title).toBe("● 2 Ledger · Foreman");
+  requests = [];
+  await rerender(<Project />);
+  expect(document.title).toBe("Ledger · Foreman");
 });

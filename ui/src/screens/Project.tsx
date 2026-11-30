@@ -1,9 +1,10 @@
 import { Link, Navigate, Outlet, useLocation, useParams } from "@tanstack/react-router";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { openRequests } from "../app/inbox";
 import { projectName, repoName, repoTitle } from "../app/model";
 import { projectHome, type Section, sectionOf, sections, windowTitle } from "../app/project";
-import { useInstances, useProjects, useReview } from "../app/queries";
+import { useInstances, useProjects, useRequests, useReview } from "../app/queries";
 import { reviewShortId } from "../app/reviews";
 import { hasPanel } from "../app/sidePanel";
 import { Loading } from "../components/ui";
@@ -41,13 +42,17 @@ export function Project() {
     setSlot(el);
     return () => setSlot((now) => (now === el ? null : now));
   }, []);
-  // The window says which project it is; any other page is just Foreman.
+  // The window says which project it is, and how many things wait on the CEO there (the rail's
+  // badge, live); any other page is just Foreman.
+  const waiting = openRequests(useRequests().data ?? [], id).length;
   useEffect(() => {
-    document.title = windowTitle(name);
+    document.title = windowTitle(name, waiting);
+  }, [name, waiting]);
+  useEffect(() => {
     return () => {
       document.title = windowTitle();
     };
-  }, [name]);
+  }, []);
   if (projects.isPending) return <Loading rows={5} className="m-6 max-[760px]:mt-14" />;
   if (!projects.data?.some((p) => p.id === id))
     return <p className="p-6 text-tx3 max-[760px]:pt-14">No project {id}.</p>;

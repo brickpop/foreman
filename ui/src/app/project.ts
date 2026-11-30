@@ -1,8 +1,14 @@
 import type { Deployment, Instance } from "../api/client";
 
-/** The window's title: the project shown first (its shown name), so a narrow tab still says it. */
-export function windowTitle(project?: string): string {
-  return project ? `${project} · Foreman` : "Foreman";
+/** The sign before a project's title in the tab while things wait on the CEO there: a dot and
+ * the count (the CEO, 2026-11-30). */
+const waitingSign = (count: number) => `● ${count} `;
+
+/** The window's title: the project shown first (its shown name), so a narrow tab still says it,
+ * after how many things wait on the CEO there (the rail's badge), when any do. */
+export function windowTitle(project?: string, waiting = 0): string {
+  if (!project) return "Foreman";
+  return `${waiting > 0 ? waitingSign(waiting) : ""}${project} · Foreman`;
 }
 
 // A project's page (wiki/product/features/project-page.md): its sections,

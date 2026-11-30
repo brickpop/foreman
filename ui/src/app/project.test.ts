@@ -22,6 +22,12 @@ describe("a project's page", () => {
     expect(windowTitle(undefined)).toBe("Foreman");
   });
 
+  it("starts with how many things wait on the CEO there, when any do", () => {
+    expect(windowTitle("Productivity", 2)).toBe("● 2 Productivity · Foreman");
+    expect(windowTitle("Productivity", 0)).toBe("Productivity · Foreman");
+    expect(windowTitle(undefined, 3)).toBe("Foreman");
+  });
+
   it("lists its sections in the CEO's order", () => {
     expect(sections.map((s) => s.label)).toEqual([
       "Session",

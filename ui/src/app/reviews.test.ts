@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Deployment, MergeRequest, Review, ReviewComment, Team } from "../api/client";
+import type { Deployment, MergeRequest, Repo, Review, ReviewComment, Team } from "../api/client";
 import { readable } from "./model";
 import {
   commentAt,
@@ -25,6 +25,7 @@ import {
   reviewTeam,
   statusLabel,
   submoduleBlocks,
+  toPush,
 } from "./reviews";
 
 const mr = (repo: string, more: Partial<MergeRequest> = {}) =>
@@ -462,5 +463,66 @@ describe("reviewShortId", () => {
   it("is the review's id in capitals, without its dash", () => {
     expect(reviewShortId("rev-150")).toBe("REV150");
     expect(reviewShortId("rev-3")).toBe("REV3");
+  });
+});
+
+describe("toPush", () => {
+  const repo = (id: string, origin: boolean, ahead: Record<string, number>) =>
+    ({
+      id,
+      origin,
+      branches: Object.entries(ahead).map(([name, n]) => ({
+        name,
+        upstream: { ahead: n, behind: 0 },
+      })),
+    }) as unknown as Repo;
+
+  it("lists each target or landing ahead of origin, once", () => {
+    const v = review([
+      mr("api", { state: "merged", target: "main" }),
+      mr("web", { state: "merged", target: "main", landing: "f/export" }),
+      mr("cli", { state: "merged", target: "main" }),
+    ]);
+    const repos = [
+      repo("api", true, { main: 2 }),
+      repo("web", true, { main: 0, "f/export": 3 }),
+      repo("cli", true, { main: 0 }),
+    ];
+    expect(toPush(v, repos)).toEqual([
+      { repo: "api", branch: "main", ahead: 2, fresh: false },
+      { repo: "web", branch: "f/export", ahead: 3, fresh: false },
+    ]);
+  });
+
+  it("lists a branch once, however often the review's repos name it", () => {
+    const v = review([
+      mr("api", { state: "merged", target: "main", landing: "main" }),
+      mr("api", { state: "merged", target: "main" }),
+    ]);
+    expect(toPush(v, [repo("api", true, { main: 2 })])).toEqual([
+      { repo: "api", branch: "main", ahead: 2, fresh: false },
+    ]);
+  });
+
+  it("lists a landing origin hasn't yet, to publish it; never a target origin hasn't", () => {
+    const v = review([
+      mr("api", { state: "merged", target: "main", landing: "f/export" }),
+      mr("web", { state: "merged", target: "trunk" }),
+    ]);
+    const unpublished = (id: string, name: string) =>
+      ({ id, origin: true, branches: [{ name }] }) as unknown as Repo;
+    expect(toPush(v, [unpublished("api", "f/export"), unpublished("web", "trunk")])).toEqual([
+      { repo: "api", branch: "f/export", ahead: 0, fresh: true },
+    ]);
+  });
+
+  it("lists none for a repo without an origin, or a landing not made yet", () => {
+    const v = review([
+      mr("api", { target: "main" }),
+      mr("web", { target: "main", landing: "f/x" }),
+    ]);
+    expect(toPush(v, [repo("api", false, { main: 4 }), repo("web", true, { main: 0 })])).toEqual(
+      [],
+    );
   });
 });

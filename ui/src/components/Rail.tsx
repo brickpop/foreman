@@ -1,5 +1,4 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import * as Tooltip from "@radix-ui/react-tooltip";
 import { Link, useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { byName } from "../app/model";
@@ -34,6 +33,7 @@ import {
 } from "./icons";
 import { MarkView, ProjectBox } from "./ProjectBox";
 import { ProjectSwitcher } from "./ProjectSwitcher";
+import { Tip } from "./ui";
 
 // The rail (wiki/product/features/app-shell.md#the-rail): one column (railWidth), each icon one meaning, named in a tooltip at once. Home, fixed at the
 // top, goes to the Dashboard; under it, scrolling, the open project's sections, then
@@ -92,8 +92,7 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
   // An open hidden project sits under Home, so More projects leaves it out, as the boxes do.
   const hidden = model.hidden.filter((p) => p.id !== open);
   return (
-    // The tooltips show at once, and close as the pointer leaves the item.
-    <Tooltip.Provider delayDuration={0} disableHoverableContent>
+    <>
       <Tile model={model} open={open} />
       <ProjectSwitcher model={model} open={open} />
       <Scroller open={current?.id}>
@@ -119,7 +118,7 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
         {hidden.length > 0 && <HiddenList projects={hidden} />}
       </Scroller>
       <div className="flex shrink-0 flex-col gap-1 border-t border-line px-1 pt-1 pb-3">
-        <Tip text="New project">
+        <RailTip text="New project">
           <button
             type="button"
             onClick={onNewProject}
@@ -129,15 +128,15 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
             <PlusIcon size={iconSize} />
             <span className={narrowOnly}>New project</span>
           </button>
-        </Tip>
-        <Tip text="Foreman settings">
+        </RailTip>
+        <RailTip text="Foreman settings">
           <Link to="/settings" aria-label="Foreman settings" className={`${railItem} ${iconPad}`}>
             <GearIcon size={iconSize} />
             <span className={narrowOnly}>Foreman settings</span>
           </Link>
-        </Tip>
+        </RailTip>
       </div>
-    </Tooltip.Provider>
+    </>
   );
 }
 
@@ -146,25 +145,19 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
  * mark. No tooltip in the overlay, where the names show. The tooltip's trigger is this
  * wrapper, which never takes the focus: screen readers hear the item's own name once,
  * not again as the tooltip's description. */
-function Tip({ text, children }: { text: string; children: ReactElement }) {
+function RailTip({ text, children }: { text: string; children: ReactElement }) {
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>
-        <span className="grid w-(--rail-item) self-center max-[760px]:w-auto max-[760px]:self-stretch">
-          {children}
-        </span>
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content
-          side="right"
-          // 4px past the rail's edge.
-          sideOffset={railInset + 4}
-          className="z-50 rounded-md border border-line2 bg-panel px-2 py-1 text-[12px] text-tx shadow-overlay max-[760px]:hidden"
-        >
-          {text}
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+    <Tip
+      text={text}
+      side="right"
+      // 4px past the rail's edge.
+      sideOffset={railInset + 4}
+      className="max-[760px]:hidden"
+    >
+      <span className="grid w-(--rail-item) self-center max-[760px]:w-auto max-[760px]:self-stretch">
+        {children}
+      </span>
+    </Tip>
   );
 }
 
@@ -223,7 +216,7 @@ function Sections({ project }: { project: RailProject }) {
             ? { status: project.busy }
             : undefined;
     return (
-      <Tip key={s.path} text={railTip(name, mark)}>
+      <RailTip key={s.path} text={railTip(name, mark)}>
         <Link
           to={`/projects/$project/${s.path}`}
           params={{ project: project.id }}
@@ -234,7 +227,7 @@ function Sections({ project }: { project: RailProject }) {
           <span className={narrowOnly}>{name}</span>
           <MarkOn mark={mark} />
         </Link>
-      </Tip>
+      </RailTip>
     );
   });
 }
@@ -283,7 +276,7 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
   }, []);
 
   return (
-    <Tip text="Dashboard">
+    <RailTip text="Dashboard">
       <Link
         to="/"
         aria-label="Foreman, Dashboard"
@@ -296,7 +289,7 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
         </span>
         <span className={`${narrowOnly} text-[15px] font-semibold !text-tx`}>Foreman</span>
       </Link>
-    </Tip>
+    </RailTip>
   );
 }
 
@@ -305,7 +298,7 @@ function ProjectItem({ project: p, open = false }: { project: RailProject; open?
   // The open project's marks show on its Inbox and Session icons, right under it.
   const mark = open ? undefined : markOf(p);
   return (
-    <Tip text={railTip(p.name, mark)}>
+    <RailTip text={railTip(p.name, mark)}>
       <Link
         to="/projects/$project/session"
         params={{ project: p.id }}
@@ -317,7 +310,7 @@ function ProjectItem({ project: p, open = false }: { project: RailProject; open?
         <span className={`${narrowOnly} min-w-0 truncate`}>{p.name}</span>
         <MarkOn mark={mark} corner={boxCorner} />
       </Link>
-    </Tip>
+    </RailTip>
   );
 }
 
@@ -331,7 +324,7 @@ function HiddenMenu({ projects }: { projects: RailProject[] }) {
   const name = "More projects";
   return (
     <Menu.Root modal={false}>
-      <Tip text={railTip(name, mark)}>
+      <RailTip text={railTip(name, mark)}>
         <Menu.Trigger
           aria-label={`${name}${markLabel(mark)}`}
           className={`${railItem} ${iconPad} max-[760px]:hidden`}
@@ -339,7 +332,7 @@ function HiddenMenu({ projects }: { projects: RailProject[] }) {
           <Chevron open size={iconSize} />
           <MarkOn mark={mark} />
         </Menu.Trigger>
-      </Tip>
+      </RailTip>
       <Menu.Portal>
         <Menu.Content
           side="right"

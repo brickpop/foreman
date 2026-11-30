@@ -52,7 +52,7 @@ Every mark sits over its item's top right corner, reaching 4px past it (a box's:
 
 ### Tooltips
 
-Every rail item shows its name in a tooltip (the CEO, 2026-11-28; Radix Tooltip): at once when the pointer rests on it or the keyboard focuses it, switching to the next item with no delay, closing as the pointer leaves. It sits 4px past the rail's edge, centered on the item (`--panel`, `--line2` border, the overlay shadow, radius 6, 12px `--tx`, no arrow). It reads the name, then the mark: `Wiki`, `Acme Web · 3 requests need you`, `Session · running`, `More projects`. None in the narrow overlay, where the names show. Screen readers hear only the item's name, once: the tooltip is for the eye.
+Every rail item shows its name in a tooltip (the CEO, 2026-11-28; Radix Tooltip): at once when the pointer rests on it (on hover only: its trigger is a wrapper that never takes the focus, so a screen reader hears the item's name once), switching to the next item with no delay, closing as the pointer leaves. It is the app's `Tip`. It sits 4px past the rail's edge, centered on the item (`--panel`, `--line2` border, the overlay shadow, radius 6, 12px `--tx`, no arrow). It reads the name, then the mark: `Wiki`, `Acme Web · 3 requests need you`, `Session · running`, `More projects`. None in the narrow overlay, where the names show. Screen readers hear only the item's name, once: the tooltip is for the eye.
 
 ### The project switcher
 

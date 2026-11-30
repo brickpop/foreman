@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { act, type ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import {
   ApiError,
@@ -10,7 +10,7 @@ import {
   type Repo,
 } from "../api/client";
 import { button, buttons, click, render } from "../test/dom";
-import { FetchAll, SyncBar, upstreamWords } from "./RepoSync";
+import { FetchAll, PushTargets, SyncBar, upstreamWords } from "./RepoSync";
 import { Toasts } from "./Toasts";
 
 const project = { id: "ledger", name: "Ledger", repos: [] } as unknown as Project;
@@ -97,4 +97,50 @@ it("fetches every repo with an origin; one that fails is named, the others fetch
 it("isn't there when no repo has an origin", async () => {
   await show({}, <FetchAll project={project} repos={[repo("api", false)]} />);
   expect(buttons("Fetch all")).toHaveLength(0);
+});
+
+it("pushes each branch a review lands on, one after the other, each with Push's toast", async () => {
+  const push = vi
+    .fn()
+    .mockRejectedValueOnce(new ApiError("origin refused: not a fast-forward", "CONFLICT"))
+    .mockResolvedValueOnce({});
+  const targets = [
+    { repo: "api", branch: "main", ahead: 2, fresh: false },
+    { repo: "web", branch: "f/export", ahead: 1, fresh: false },
+  ];
+  await show({ push }, <PushTargets project={project} targets={targets} />);
+  expect(buttons("Push branches")).toHaveLength(1);
+  await click(buttons("Push branches")[0]);
+  expect(push.mock.calls).toEqual([
+    ["ledger", "api", "main"],
+    ["ledger", "web", "f/export"],
+  ]);
+  expect(text()).toContain("Not pushed");
+  expect(text()).toContain("Api: origin refused: not a fast-forward");
+  expect(text()).toContain("f/export pushed");
+});
+
+it("names what it pushes in a tooltip, on keyboard focus too", async () => {
+  const targets = [
+    { repo: "api", branch: "main", ahead: 1, fresh: false },
+    { repo: "web", branch: "f/export", ahead: 0, fresh: true },
+  ];
+  await show({}, <PushTargets project={project} targets={targets} />);
+  expect(text()).not.toContain("Push to origin");
+  await act(async () => buttons("Push branches")[0].focus());
+  expect(text()).toContain("Push to origin: main in Api, f/export in Web (new on origin)");
+});
+
+it("says Push branch for one, and shows nothing once all are in step", async () => {
+  await show(
+    {},
+    <PushTargets
+      project={project}
+      targets={[{ repo: "api", branch: "main", ahead: 1, fresh: false }]}
+    />,
+  );
+  expect(buttons("Push branch")).toHaveLength(1);
+  document.body.replaceChildren();
+  await show({}, <PushTargets project={project} targets={[]} />);
+  expect(document.querySelectorAll("button")).toHaveLength(0);
 });

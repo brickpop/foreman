@@ -1,5 +1,12 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
-import { type ButtonHTMLAttributes, type ReactNode, useId, useState } from "react";
+import * as Tooltip from "@radix-ui/react-tooltip";
+import {
+  type ButtonHTMLAttributes,
+  type ReactElement,
+  type ReactNode,
+  useId,
+  useState,
+} from "react";
 import { saysLead } from "../app/model";
 import { CheckIcon, Chevron, CopyIcon } from "./icons";
 
@@ -514,5 +521,40 @@ export function CopyButton({
       {children}
       {shown === "copied" ? <CheckIcon /> : icon}
     </button>
+  );
+}
+
+/** The app's tooltip: text by an element, shown at once on hover and on keyboard focus, gone as
+ * the pointer leaves (screen readers hear it as the element's description). Its child must
+ * take a ref and props (a button, a link, a span). */
+export function Tip({
+  text,
+  children,
+  side = "top",
+  sideOffset = 4,
+  className = "",
+}: {
+  text: string;
+  children: ReactElement;
+  side?: "top" | "right" | "bottom" | "left";
+  sideOffset?: number;
+  /** More classes for the tooltip itself, e.g. to hide it where a name already shows. */
+  className?: string;
+}) {
+  return (
+    <Tooltip.Provider delayDuration={0} disableHoverableContent>
+      <Tooltip.Root>
+        <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content
+            side={side}
+            sideOffset={sideOffset}
+            className={`z-50 max-w-80 rounded-md border border-line2 bg-panel px-2 py-1 text-[12px] text-tx shadow-overlay ${className}`}
+          >
+            {text}
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    </Tooltip.Provider>
   );
 }

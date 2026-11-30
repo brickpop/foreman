@@ -4,8 +4,9 @@ import { ApiError, type Project, type Repo, useClient } from "../api/client";
 import type { Upstream } from "../api/types/repos";
 import { agentBranch, plural, repoName } from "../app/model";
 import { keys } from "../app/queries";
+import type { ToPush } from "../app/reviews";
 import { useToast } from "./Toasts";
-import { Button } from "./ui";
+import { Button, Tip } from "./ui";
 
 // A repo in step with its origin (wiki/product/features/repos.md#syncing-with-origin):
 // Fetch, Pull and Push on a repo's page, for the branch shown when it is the
@@ -27,6 +28,21 @@ const failed: Record<Verb, string> = {
   pull: "Not pulled",
   push: "Not pushed",
 };
+
+/** The toast for a branch pushed. */
+const pushed = (branch: string, name: string) => ({
+  title: `${branch} pushed`,
+  body: `${name}: origin has it now.`,
+  color: "var(--ok)",
+});
+
+/** The toast for a fetch, pull or push that failed: amber while the team is at work (wait,
+ * nothing is wrong), red otherwise. */
+const notSynced = (verb: Verb, e: Error, name?: string) => ({
+  title: failed[verb],
+  body: name ? `${name}: ${e.message}` : e.message,
+  color: e instanceof ApiError && e.code === "BUSY" ? "var(--attn)" : "var(--err)",
+});
 
 /** Fetch, Pull and Push for the branch shown on a repo's page (in the project's bar):
  * nothing without an origin; Pull and Push only on the CEO's own branches, each with its
@@ -60,7 +76,7 @@ export function SyncBar({
               color: "var(--ok)",
             }
           : verb === "push"
-            ? { title: `${branch} pushed`, body: `${name}: origin has it now.`, color: "var(--ok)" }
+            ? pushed(branch, name)
             : done.pulled > 0
               ? {
                   title: `${plural(done.pulled, "commit")} pulled into ${branch}`,
@@ -73,13 +89,7 @@ export function SyncBar({
                   color: "var(--ok)",
                 },
       ),
-    onError: (e: Error, verb) =>
-      toast({
-        title: failed[verb],
-        body: e.message,
-        // The team at work: wait, nothing is wrong.
-        color: e instanceof ApiError && e.code === "BUSY" ? "var(--attn)" : "var(--err)",
-      }),
+    onError: (e: Error, verb) => toast(notSynced(verb, e)),
     // A failed fetch may still have moved some of origin's branches.
     onSettled: () => {
       setDoing(undefined);
@@ -155,5 +165,46 @@ export function FetchAll({ project, repos }: { project: Project; repos: Repo[] }
     <Button variant="small" busy={fetchAll.isPending} onClick={() => fetchAll.mutate()}>
       Fetch all
     </Button>
+  );
+}
+
+/** [Push branch] or [Push branches] on a review's page (wiki/product/features/reviews.md):
+ * pushes each branch its repos merge into or land on that is ahead of origin, or a landing
+ * origin hasn't yet (toPush), one after the other, never forcing, each with Push's own toast;
+ * its tooltip names them. Shown only while there is one: the repos read again after, so it
+ * goes once they're in step. */
+export function PushTargets({ project, targets }: { project: Project; targets: ToPush[] }) {
+  const client = useClient();
+  const queries = useQueryClient();
+  const toast = useToast();
+  const push = useMutation({
+    mutationFn: async (all: ToPush[]) => {
+      for (const t of all) {
+        const name = repoName(project, t.repo);
+        try {
+          await client.repos.push(project.id, t.repo, t.branch);
+          toast(pushed(t.branch, name));
+        } catch (e) {
+          toast(notSynced("push", e as Error, name));
+        }
+      }
+    },
+    onSettled: () => queries.invalidateQueries({ queryKey: [...keys.repos, project.id] }),
+  });
+  if (targets.length === 0) return null;
+  const what = targets
+    .map((t) => `${t.branch} in ${repoName(project, t.repo)}${t.fresh ? " (new on origin)" : ""}`)
+    .join(", ");
+  return (
+    <Tip text={`Push to origin: ${what}`}>
+      <Button
+        variant="small"
+        busy={push.isPending}
+        onClick={() => push.mutate(targets)}
+        className="shrink-0"
+      >
+        {targets.length === 1 ? "Push branch" : "Push branches"}
+      </Button>
+    </Tip>
   );
 }

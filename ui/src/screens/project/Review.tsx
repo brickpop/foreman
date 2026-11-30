@@ -13,6 +13,7 @@ import {
   useDeployments,
   useProjects,
   useRepoName,
+  useRepos,
   useReviewChange,
   useTeams,
 } from "../../app/queries";
@@ -40,12 +41,14 @@ import {
   reviewTeam,
   statusLabel,
   submoduleBlocks,
+  toPush,
 } from "../../app/reviews";
 import { TextBox } from "../../components/AgentText";
 import { HighlightedLine, useHighlighted } from "../../components/Highlighted";
 import { Chevron, FileChangeIcon, TickBox } from "../../components/icons";
 import { Confirm, Modal } from "../../components/Overlays";
 import { RepoName } from "../../components/RepoName";
+import { PushTargets } from "../../components/RepoSync";
 import { useToast } from "../../components/Toasts";
 import {
   Button,
@@ -57,6 +60,7 @@ import {
   Segmented,
 } from "../../components/ui";
 import { fileId, RepoRow, useReviewTree } from "./ReviewTree";
+import { useProject } from "./useProject";
 
 // One review of a lead's branch (wiki/product/features/reviews.md): its files
 // by repo, each file's diff with the CEO's comments on its lines, the general
@@ -164,12 +168,15 @@ export function Review() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 flex-col gap-2 border-b border-line px-6 pt-5 pb-4">
-        <h1
-          className="min-w-0 truncate text-[22px] font-semibold tracking-[-0.02em]"
-          title={v.title || v.branch}
-        >
-          {v.title || v.branch}
-        </h1>
+        <div className="flex min-w-0 items-center gap-3">
+          <h1
+            className="min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.02em]"
+            title={v.title || v.branch}
+          >
+            {v.title || v.branch}
+          </h1>
+          <PushBranches review={v} />
+        </div>
         <p className="flex flex-wrap items-center gap-2 text-[14px] text-tx3">
           <span>
             {lead?.soul.name ?? v.lead} ·{" "}
@@ -316,6 +323,15 @@ export function Review() {
       )}
     </div>
   );
+}
+
+/** Push branch(es), right of the title: the branches the review's repos merge into or land on
+ * that are ahead of origin, as after a merge (the CEO, 2026-11-30). */
+function PushBranches({ review }: { review: ReviewData }) {
+  const project = useProject();
+  const repos = useRepos(project.id);
+  if (!repos.data) return null;
+  return <PushTargets project={project} targets={toPush(review, repos.data)} />;
 }
 
 function Page({ children }: { children?: ReactNode }) {

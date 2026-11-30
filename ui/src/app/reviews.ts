@@ -3,6 +3,7 @@ import type {
   Dismiss,
   Dismissed,
   NewComment,
+  Repo,
   RepoDiff,
   Review,
   ReviewComment,
@@ -345,4 +346,27 @@ export function submoduleBlocks(
 /** A review's short id, as the project's bar shows it (the CEO, 2026-11-28): rev-150 → REV150. */
 export function reviewShortId(id: string): string {
   return id.replaceAll("-", "").toUpperCase();
+}
+
+/** A branch to push: one a review's repos merge into or land on, ahead of origin's, or a
+ * landing origin hasn't yet (fresh: the push publishes it). */
+export type ToPush = { repo: string; branch: string; ahead: number; fresh: boolean };
+
+/** The branches a review's repos merge into or land on that are ahead of origin, as last
+ * fetched, and the landings origin hasn't yet (the CEO, 2026-11-30): after a merge, what the
+ * CEO pushes next. A repo with no origin has none. */
+export function toPush(v: Review, repos: Repo[]): ToPush[] {
+  const out: ToPush[] = [];
+  for (const m of v.mergeRequests) {
+    const repo = repos.find((r) => r.id === m.repo);
+    if (!repo?.origin) continue;
+    for (const branch of new Set([m.target, m.landing].filter(Boolean))) {
+      const b = repo.branches.find((x) => x.name === branch);
+      if (!b || out.some((t) => t.repo === m.repo && t.branch === branch)) continue;
+      const ahead = b.upstream?.ahead ?? 0;
+      const fresh = !b.upstream && branch === m.landing;
+      if (ahead > 0 || fresh) out.push({ repo: m.repo, branch, ahead, fresh });
+    }
+  }
+  return out;
 }

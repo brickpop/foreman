@@ -99,6 +99,7 @@ Fonts: **Geist** (400/500/600/700) for UI and **Geist Mono** (variable) for code
 | Dialog title | 20px / 600 |
 | Page subtitle | 15px / `--tx3` |
 | Section title ("Projects", "Needs you", "Waiting on the lead", …), a page's sections (the CEO, 2026-11-02: they read as titles) | 15px / 600 / `--tx`, its count after it when it helps (13px / 400 / `--tx4`) |
+| Divider title (the Inbox panel's sections; the CEO, 2026-11-30) | 11px / 600 / uppercase / `.025em`, `--tx3` (`--tx4` falls short of 4.5:1 on `--side` in light), its count in `--tx3`, then a 1px `--line` rule filling the row |
 | Group label (a repo inside a review's tree, a kind of outdated comment) | 13px / 500 / `--tx4` |
 | Brand | 15px / 600 / -0.01em |
 | Nav item | 14px / 500 |

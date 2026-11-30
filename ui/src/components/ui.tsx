@@ -552,3 +552,18 @@ export function Tip({
     </Tooltip.Provider>
   );
 }
+
+/** A count in a small chip: neutral, as a section's (Inbox; 4.5:1 or more in either theme,
+ * styles.test.ts), or in the accent, as Pull's and Push's commits. */
+export function CountChip({
+  accent = false,
+  className = "",
+  ...props
+}: ComponentProps<"span"> & { accent?: boolean }) {
+  return (
+    <span
+      className={`rounded-[9px] px-1.5 font-mono text-[11px] leading-[16px] font-semibold ${accent ? "bg-accSoft text-accTx" : "bg-raised text-tx2"} ${className}`}
+      {...props}
+    />
+  );
+}

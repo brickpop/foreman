@@ -26,7 +26,7 @@ Plain Mono 12px `--tx3` text with the copy icon on its right, one button: a clic
 
 Two bordered buttons (radius 6, 12px `--tx3`, a `▾`), opened by a click, Enter or Space:
 
-- **Worktrees ▾**: a menu, one item per code repo where the shown agent has a branch checked out, in the repos' order: the repo's name and a `›` (the CEO, 2026-11-28: the branch, the header's, isn't repeated). Each opens a submenu of its actions (the CEO, 2026-11-30), by hovering it, a click, or → / Enter from the keyboard (← back):
+- **Worktrees ▾**: one flat menu, no submenus (the CEO, 2026-11-30), a group per code repo where the shown agent has a branch checked out, in the repos' order: the repo's name as a small grey label (11.5px `--tx3`, not a menu item, no tooltip; the CEO, 2026-11-28: the branch, the header's, isn't repeated), then its actions, a `--line` rule between repos. ↑/↓ move through the actions, skipping the labels; screen readers hear each group by its repo's name:
   - **Open in terminal** opens a terminal at the worktree (`POST /api/desktop/terminal {instance, repo}`).
   - **Open folder** opens the worktree in the file manager (`POST /api/desktop/open {instance, repo}`).
   - **Show git branch** opens the repo's page on that branch.

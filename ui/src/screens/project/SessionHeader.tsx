@@ -16,7 +16,6 @@ import {
 import { branchesOf, worktreeRows } from "../../app/repos";
 import { activelyWorking, containerRuns, hasSession, shellRefusal } from "../../app/sessions";
 import { Chevron, CopyIcon } from "../../components/icons";
-import { RepoName } from "../../components/RepoName";
 import { useToast } from "../../components/Toasts";
 import { CopyButton } from "../../components/ui";
 import { useProject } from "./useProject";
@@ -85,9 +84,10 @@ function AgentActions({ shown, name }: { shown: Instance; name: string }) {
   );
 }
 
-/** Worktrees ▾: a menu item per repo where the shown agent has a branch checked out, its
- * branch being the header's (AgentBranch); each opens a submenu of what to do with it.
- * Radix's menu gives the keys: ↑/↓ between repos, → or Enter into one, ← back out. */
+/** Worktrees ▾: one flat menu (the CEO, 2026-11-30), a group per repo where the shown agent
+ * has a branch checked out, its branch being the header's (AgentBranch): the repo's name as a
+ * grey label, then what to do with it, a rule between repos. Radix's menu gives the keys:
+ * ↑/↓ through the actions, skipping the labels. */
 function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
   const project = useProject();
   const repos = useRepos(project.id);
@@ -111,49 +111,40 @@ function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
           {rows.length === 0 ? (
             <p className="m-0 px-2 py-1 text-[13px] text-tx3">No branch checked out yet</p>
           ) : (
-            rows.map((w) => {
+            rows.map((w, i) => {
               const repo = repoName(project, w.repo);
               return (
-                <Menu.Sub key={w.repo}>
-                  <Menu.SubTrigger className={`${item} gap-3 data-[state=open]:bg-hover`}>
-                    <RepoName project={project.id} id={w.repo} className="flex-1 text-tx" />
-                    <Chevron open={false} />
-                  </Menu.SubTrigger>
-                  <Menu.Portal>
-                    <Menu.SubContent
-                      sideOffset={6}
-                      aria-label={repo}
-                      className={`${panel} flex min-w-40 flex-col`}
+                <Menu.Group key={w.repo} aria-label={repo} className="flex flex-col">
+                  {i > 0 && <Menu.Separator className="my-1 h-px bg-line" />}
+                  <Menu.Label className="px-2 pt-0.5 pb-0.5 text-[11.5px] text-tx3">
+                    {repo}
+                  </Menu.Label>
+                  {canTerminal && (
+                    <Menu.Item
+                      onSelect={() => terminal.mutate({ instance: shown.id, repo: w.repo })}
+                      className={item}
                     >
-                      {canTerminal && (
-                        <Menu.Item
-                          onSelect={() => terminal.mutate({ instance: shown.id, repo: w.repo })}
-                          className={item}
-                        >
-                          Open in terminal
-                        </Menu.Item>
-                      )}
-                      {canOpen && (
-                        <Menu.Item
-                          onSelect={() => folder.mutate({ instance: shown.id, repo: w.repo })}
-                          className={item}
-                        >
-                          Open folder
-                        </Menu.Item>
-                      )}
-                      <Menu.Item asChild className={`${item} !text-tx2`}>
-                        <Link
-                          to="/projects/$project/repos/$repo"
-                          params={{ project: project.id, repo: w.repo }}
-                          search={{ branch: w.branch }}
-                          title={`${repo} on ${w.branch}`}
-                        >
-                          Show git branch
-                        </Link>
-                      </Menu.Item>
-                    </Menu.SubContent>
-                  </Menu.Portal>
-                </Menu.Sub>
+                      Open in terminal
+                    </Menu.Item>
+                  )}
+                  {canOpen && (
+                    <Menu.Item
+                      onSelect={() => folder.mutate({ instance: shown.id, repo: w.repo })}
+                      className={item}
+                    >
+                      Open folder
+                    </Menu.Item>
+                  )}
+                  <Menu.Item asChild className={`${item} !text-tx2`}>
+                    <Link
+                      to="/projects/$project/repos/$repo"
+                      params={{ project: project.id, repo: w.repo }}
+                      search={{ branch: w.branch }}
+                    >
+                      Show git branch
+                    </Link>
+                  </Menu.Item>
+                </Menu.Group>
               );
             })
           )}

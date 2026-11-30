@@ -60,21 +60,18 @@ async function press(el: Element, key: string) {
 
 const items = () => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent);
 
-it("opens a worktree's actions in a submenu, by the keyboard", async () => {
+it("lists each worktree's actions under its repo's name, in one flat menu", async () => {
+  const repo = (id: string) => ({
+    id,
+    hq: false,
+    defaultBranch: "main",
+    idle: [],
+    branches: [{ name: "wt/x", agent: "tic", ahead: 1, uncommitted: false }],
+  });
   const client = {
     home: { settings: async () => ({ settings: { engine: "direct" }, version: "" }) },
     desktop: { can: async () => ({ canOpen: true, canTerminal: true }) },
-    repos: {
-      list: async () => [
-        {
-          id: "api",
-          hq: false,
-          defaultBranch: "main",
-          idle: [],
-          branches: [{ name: "wt/x", agent: "tic", ahead: 1, uncommitted: false }],
-        },
-      ],
-    },
+    repos: { list: async () => [repo("api"), repo("web")] },
   } as unknown as ForemanClient;
   await render(
     <ClientContext.Provider value={client}>
@@ -84,9 +81,17 @@ it("opens a worktree's actions in a submenu, by the keyboard", async () => {
     </ClientContext.Provider>,
   );
   await press(buttons("Worktrees")[0], "Enter");
-  expect(items()).toEqual(["Api"]);
-  await press(document.querySelector('[role="menuitem"]') as Element, "ArrowRight");
-  expect(items()).toEqual(["Api", "Open in terminal", "Open folder", "Show git branch"]);
+  // No submenus: each repo a group, named by its label, its actions in it.
+  const groups = [...document.querySelectorAll('[role="group"]')];
+  expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Api", "Web"]);
+  expect(
+    groups.map((g) => [...g.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent)),
+  ).toEqual([
+    ["Open in terminal", "Open folder", "Show git branch"],
+    ["Open in terminal", "Open folder", "Show git branch"],
+  ]);
+  expect(document.querySelectorAll('[role="separator"]')).toHaveLength(1);
+  expect(document.querySelector('[role="menu"] [title]')).toBeNull();
 });
 
 it("lists the project's folders, File inbox first", async () => {

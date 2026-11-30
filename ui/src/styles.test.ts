@@ -130,6 +130,11 @@ describe("the palettes", () => {
           );
     });
 
+    // A neutral CountChip (the Inbox's counts): --tx2 on --raised.
+    it(`keeps ${theme}'s count chips readable`, () => {
+      expect(contrast(root.tx2[i], root.raised[i])).toBeGreaterThanOrEqual(4.5);
+    });
+
     it(`keeps every accent readable in ${theme}`, () => {
       for (const accent of accents) {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };

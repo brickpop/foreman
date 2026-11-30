@@ -8,7 +8,7 @@ import { useRepoName, useReviews, useTeams } from "../../app/queries";
 import { statusLabel } from "../../app/reviews";
 import { firstLine } from "../../components/AgentText";
 import { BackIcon, CheckIcon } from "../../components/icons";
-import { Loading } from "../../components/ui";
+import { CountChip, Loading } from "../../components/ui";
 import { FilesPane, useReviewTree } from "./ReviewTree";
 import { useInboxPreview } from "./useInboxPreview";
 import { useProject } from "./useProject";
@@ -167,7 +167,7 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
 function Heading({ count, children }: { count: number; children: ReactNode }) {
   return (
     <h2 className="m-0 flex items-center gap-1.5 px-2 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-tx3">
-      {children} <span>{count}</span>
+      {children} <CountChip>{count}</CountChip>
       <span aria-hidden="true" className="ml-1 h-px flex-1 bg-line" />
     </h2>
   );

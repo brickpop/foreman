@@ -6,7 +6,7 @@ import { agentBranch, plural, repoName } from "../app/model";
 import { keys } from "../app/queries";
 import type { ToPush } from "../app/reviews";
 import { useToast } from "./Toasts";
-import { Button, Tip } from "./ui";
+import { Button, CountChip, Tip } from "./ui";
 
 // A repo in step with its origin (wiki/product/features/repos.md#syncing-with-origin):
 // Fetch, Pull and Push on a repo's page, for the branch shown when it is the
@@ -111,13 +111,10 @@ export function SyncBar({
     >
       {label}
       {count > 0 && (
-        <span
-          aria-hidden="true"
-          className="rounded-[9px] bg-accSoft px-1.5 font-mono text-[11px] leading-[16px] font-semibold text-accTx"
-        >
+        <CountChip accent aria-hidden="true">
           {arrow}
           {count}
-        </span>
+        </CountChip>
       )}
     </Button>
   );

@@ -41,7 +41,7 @@ Foreman binds `127.0.0.1` only, so the URL works on this machine alone (the CEO,
 
 ### Opening folders
 
-The Session header opens an agent's worktrees and the project's files in the desktop's file manager, and a worktree in a terminal ([Sessions → Enter shell, Worktrees and Files](../features/sessions.md#enter-shell-worktrees-and-files)). The server runs a program on the CEO's machine for it, so:
+The Session header opens an agent's worktrees and the project's files in the desktop's file manager, and a worktree in a terminal ([Sessions → Agent shell, Worktrees and Project folders](../features/sessions.md#agent-shell-worktrees-and-project-folders)). The server runs a program on the CEO's machine for it, so:
 
 - **The browser never names a path.** `POST /api/desktop/open` takes an instance, an instance and a repo, or a project and `inbox` or `shared`; `POST /api/desktop/terminal` takes an instance and a repo. The server works out the folder (the instance's sandbox, `<folder>/projects/<project>/files/<inbox or shared>`, `<sandbox>/<repo>` for a code repo of the instance's project). Nothing else can be opened.
 - **Only a real folder.** An absolute path to a directory, not a symlink (an agent could point one anywhere). A worktree must also resolve to exactly `<sandbox>/<repo>`, so no link on the way leads out of the sandbox.
@@ -61,7 +61,7 @@ The Session header opens an agent's worktrees and the project's files in the des
 
 ### Container shell
 
-The Session header's Enter shell button copies a command for a shell inside an agent's container, in its sandbox (the folder holding its repos), for the CEO to paste into their own terminal ([Sessions → Enter shell, Worktrees and Files](../features/sessions.md#enter-shell-worktrees-and-files)). Copy only, one per session, no tmux: Foreman never runs it (the CEO, 2026-11-28). It sees what the agent sees and runs nothing on the host but the CEO's own `podman`, so it avoids a host shell in the agent's folder ([Opening folders](#opening-folders)).
+The Session header's Agent shell button copies a command for a shell inside an agent's container, in its sandbox (the folder holding its repos), for the CEO to paste into their own terminal ([Sessions → Agent shell, Worktrees and Project folders](../features/sessions.md#agent-shell-worktrees-and-project-folders)). Copy only, one per session, no tmux: Foreman never runs it (the CEO, 2026-11-28). It sees what the agent sees and runs nothing on the host but the CEO's own `podman`, so it avoids a host shell in the agent's folder ([Opening folders](#opening-folders)).
 
 - **Built from Foreman's data alone** (`GET /api/instances/:id/shell`): the instance's container name, made from its process name by the same function that names the container at start (`containerName`, `foreman-<hash>-<agent>-<project>`), and its sandbox. Only on Podman, and while the instance is live (its container exists only then).
 - **The command**, the shell part in one place (`internal/runner/podman/shell.go`): `podman exec -it --user 1000:1000 -w '<sandbox>' <container> /usr/bin/env -u FOREMAN_AGENT_TOKEN -u FOREMAN_AGENT_URL HOME=/nonexistent /bin/bash --norc --noprofile`. With `FOREMAN_PODMAN_SOCKET` set, `--url unix://<socket>` reaches the same service. No `--privileged`, no `--env-host`. Each part keeps something the agent wrote out of the CEO's shell:

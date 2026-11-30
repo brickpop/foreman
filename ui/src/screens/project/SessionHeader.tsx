@@ -1,7 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import * as Popover from "@radix-ui/react-popover";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { ApiError, type Instance } from "../../api/client";
 import { FilesInbox, FilesShared } from "../../api/types/home";
 import { repoName } from "../../app/model";
@@ -19,12 +18,13 @@ import { activelyWorking, containerRuns, hasSession, shellRefusal } from "../../
 import { Chevron, CopyIcon } from "../../components/icons";
 import { RepoName } from "../../components/RepoName";
 import { useToast } from "../../components/Toasts";
-import { Button, CopyButton } from "../../components/ui";
+import { CopyButton } from "../../components/ui";
 import { useProject } from "./useProject";
 
 // The Session header's agent parts (wiki/product/features/sessions.md#header): the
-// shown agent's branch, which a click copies; its worktrees, each a menu row to open
-// in the file manager or view; and the project's file folders.
+// shown agent's branch, which a click copies; Agent shell; its worktrees, each a menu item
+// with a submenu to open it in a terminal or the file manager or show its branch; and the
+// project's folders.
 
 /** The shown agent's branch, as mono text with the copy icon on its right: a click
  * copies it. One per branch, should its repos ever be on different ones. */
@@ -60,8 +60,10 @@ export function AgentBranch({ shown }: { shown: Instance }) {
 const trigger =
   "inline-flex shrink-0 items-center gap-1 rounded-md border border-line2 px-2 py-0.5 text-[12px] text-tx3 outline-none hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-acc data-[state=open]:bg-hover data-[state=open]:text-tx";
 const panel = "z-50 rounded-lg border border-line2 bg-panel p-1.5 shadow-overlay";
+const item =
+  "flex cursor-pointer items-center rounded px-2 py-1 text-[13px] text-tx2 outline-none data-[highlighted]:bg-hover data-[highlighted]:text-tx";
 
-/** The header's controls at its right end: the shown agent's, then Files ▾. */
+/** The header's controls at its right end: the shown agent's, then Project folders ▾. */
 export function HeaderActions({ shown, name }: { shown?: Instance; name: string }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -71,117 +73,109 @@ export function HeaderActions({ shown, name }: { shown?: Instance; name: string 
   );
 }
 
-/** The shown agent's controls: Enter shell and Worktrees ▾. One element keyed by the agent,
- * so a switch starts both afresh; two siblings sharing that key left a stale copy behind at
- * each switch (one more Enter shell every time). */
+/** The shown agent's controls: Agent shell and Worktrees ▾, as one element keyed by the
+ * agent, so a switch starts both afresh. Siblings never share a key: React keeps a stale copy
+ * of each at every switch. */
 function AgentActions({ shown, name }: { shown: Instance; name: string }) {
   return (
     <>
-      <EnterShell shown={shown} name={name} />
+      <AgentShell shown={shown} name={name} />
       <WorktreesMenu shown={shown} name={name} />
     </>
   );
 }
 
-/** Worktrees ▾: a row per repo where the shown agent has a branch checked out, its
- * branch being the header's (AgentBranch). */
+/** Worktrees ▾: a menu item per repo where the shown agent has a branch checked out, its
+ * branch being the header's (AgentBranch); each opens a submenu of what to do with it.
+ * Radix's menu gives the keys: ↑/↓ between repos, → or Enter into one, ← back out. */
 function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
   const project = useProject();
-  // Opened by the pointer, the focus stays on the trigger: no ring on a button
-  // the CEO didn't move to. Opened by the keyboard, it goes to the first button.
-  const byPointer = useRef(false);
   const repos = useRepos(project.id);
   const rows = worktreeRows(repos.data ?? [], shown.agentId);
   const { canOpen, canTerminal } = useDesktop();
   const folder = useOpenFolder();
   const terminal = useOpenTerminal();
   return (
-    <Popover.Root>
-      <Popover.Trigger
-        className={trigger}
-        // A click from Enter or Space has no detail (0); the pointer's counts clicks.
-        onClick={(e) => {
-          byPointer.current = e.detail > 0;
-        }}
-      >
+    <Menu.Root modal={false}>
+      <Menu.Trigger className={trigger}>
         Worktrees
         <Chevron open />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
           align="end"
           sideOffset={4}
           aria-label={`${name}'s worktrees`}
-          onOpenAutoFocus={(e) => byPointer.current && e.preventDefault()}
-          className={`${panel} max-w-[calc(100vw-32px)]`}
+          className={`${panel} flex min-w-44 max-w-[calc(100vw-32px)] flex-col`}
         >
           {rows.length === 0 ? (
             <p className="m-0 px-2 py-1 text-[13px] text-tx3">No branch checked out yet</p>
           ) : (
-            <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 p-0">
-              {rows.map((w) => {
-                const repo = repoName(project, w.repo);
-                return (
-                  <li
-                    key={w.repo}
-                    className="col-span-2 grid grid-cols-subgrid items-center px-2 py-1"
-                  >
-                    <RepoName project={project.id} id={w.repo} className="text-[13px] text-tx" />
-                    <span className="flex items-center gap-1">
+            rows.map((w) => {
+              const repo = repoName(project, w.repo);
+              return (
+                <Menu.Sub key={w.repo}>
+                  <Menu.SubTrigger className={`${item} gap-3 data-[state=open]:bg-hover`}>
+                    <RepoName project={project.id} id={w.repo} className="flex-1 text-tx" />
+                    <Chevron open={false} />
+                  </Menu.SubTrigger>
+                  <Menu.Portal>
+                    <Menu.SubContent
+                      sideOffset={6}
+                      aria-label={repo}
+                      className={`${panel} flex min-w-40 flex-col`}
+                    >
                       {canTerminal && (
-                        <Button
-                          variant="tiny"
-                          aria-label={`Open ${repo} in a terminal`}
-                          onClick={() => terminal.mutate({ instance: shown.id, repo: w.repo })}
+                        <Menu.Item
+                          onSelect={() => terminal.mutate({ instance: shown.id, repo: w.repo })}
+                          className={item}
                         >
                           Open in terminal
-                        </Button>
+                        </Menu.Item>
                       )}
                       {canOpen && (
-                        <Button
-                          variant="tiny"
-                          aria-label={`Open ${repo}'s folder`}
-                          onClick={() => folder.mutate({ instance: shown.id, repo: w.repo })}
+                        <Menu.Item
+                          onSelect={() => folder.mutate({ instance: shown.id, repo: w.repo })}
+                          className={item}
                         >
                           Open folder
-                        </Button>
+                        </Menu.Item>
                       )}
-                      <Popover.Close asChild>
+                      <Menu.Item asChild className={`${item} !text-tx2`}>
                         <Link
                           to="/projects/$project/repos/$repo"
                           params={{ project: project.id, repo: w.repo }}
                           search={{ branch: w.branch }}
-                          aria-label={`View ${repo} on ${w.branch}`}
-                          className="rounded-[5px] border border-line2 px-2 py-0.5 text-xs !text-tx3 hover:border-line3"
+                          title={`${repo} on ${w.branch}`}
                         >
-                          View repo
+                          Show git branch
                         </Link>
-                      </Popover.Close>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+                      </Menu.Item>
+                    </Menu.SubContent>
+                  </Menu.Portal>
+                </Menu.Sub>
+              );
+            })
           )}
           {(canTerminal || canOpen) && rows.length > 0 && activelyWorking(shown.status) && (
-            // Either button opens the agent's live worktree, where a shell can run what the
+            // Either action opens the agent's live worktree, where a shell can run what the
             // agent planted (the CEO, 2026-11-28): said, in short, not blocked (Dessy); only
-            // while the agent works there. As wide as the rows (w-0 min-w-full): it wraps,
+            // while the agent works there. As wide as the items (w-0 min-w-full): it wraps,
             // never widens the menu.
             <p className="m-0 mt-1.5 w-0 min-w-full border-t border-line px-2 pt-1.5 text-[12px] text-tx3">
               Live worktrees: the agent is actively working on them.
             </p>
           )}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
-/** [Enter shell], left of Worktrees ▾ (the CEO, 2026-11-28): copies the command for a
+/** [Agent shell], left of Worktrees ▾ (the CEO, 2026-11-28; named so 2026-11-30): copies the command for a
  * shell inside the agent's container, in its sandbox, for the CEO to paste in their own
  * terminal. Only on Podman, while the container runs. */
-function EnterShell({ shown, name }: { shown: Instance; name: string }) {
+function AgentShell({ shown, name }: { shown: Instance; name: string }) {
   const podman = useSettings().data?.settings.engine === "podman";
   if (!podman || !containerRuns(shown.status)) return null;
   return <CopyShell instance={shown.id} name={name} />;
@@ -215,20 +209,17 @@ function CopyShell({ instance, name }: { instance: string; name: string }) {
     <button
       type="button"
       onClick={copy}
-      aria-label={`Enter shell: copy the command for a shell in ${name}'s container`}
+      aria-label={`Agent shell: copy the command for a shell in ${name}'s container`}
       className={trigger}
     >
-      Enter shell
+      Agent shell
       <CopyIcon />
     </button>
   );
 }
 
-const item =
-  "flex cursor-pointer items-center rounded px-2 py-1 text-[13px] text-tx2 outline-none data-[highlighted]:bg-hover data-[highlighted]:text-tx";
-
-/** Files ▾: the project's file folders, opened on the desktop. Only where Foreman's
- * machine can open folders. */
+/** Project folders ▾: the project's file folders, the CEO's File inbox first, opened on the
+ * desktop. Only where Foreman's machine can open folders. */
 function FilesMenu() {
   const project = useProject();
   const { canOpen } = useDesktop();
@@ -237,15 +228,15 @@ function FilesMenu() {
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger className={trigger}>
-        Files
+        Project folders
         <Chevron open />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content align="end" sideOffset={4} className={`${panel} flex min-w-44 flex-col`}>
           {(
             [
-              [FilesShared, "Shared files"],
               [FilesInbox, "File inbox"],
+              [FilesShared, "Shared files"],
             ] as const
           ).map(([folder, label]) => (
             <Menu.Item

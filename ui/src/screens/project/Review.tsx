@@ -59,6 +59,7 @@ import {
   SectionTitle,
   Segmented,
 } from "../../components/ui";
+import { BarActions } from "../Project";
 import { fileId, RepoRow, useReviewTree } from "./ReviewTree";
 import { useProject } from "./useProject";
 
@@ -85,6 +86,7 @@ type Comments = {
  * is picked, the URL staying /inbox; its own links then pick it). */
 export function Review() {
   const navigate = useNavigate();
+  const repoName = useRepoName(useProject().id);
   const { id, review, diff, since, repos, folds, fold, shut, shutRepo, setReading, pane, pin } =
     useReviewTree();
   const v = review.data;
@@ -162,20 +164,23 @@ export function Review() {
       </Page>
     );
   const lead = agentOf(teams.data ?? [], v.deploymentId, v.lead);
+  // With one repo, its name on every file is noise.
+  const manyRepos = new Set(v.mergeRequests.map((m) => m.repo)).size > 1;
   // Two panes under the header, each scrolling on its own: going to a file
   // moves the diffs, never the tree.
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 flex-col gap-2 border-b border-line px-6 pt-5 pb-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <h1
-            className="min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.02em]"
-            title={v.title || v.branch}
-          >
-            {v.title || v.branch}
-          </h1>
+        <h1
+          className="min-w-0 truncate text-[22px] font-semibold tracking-[-0.02em]"
+          title={v.title || v.branch}
+        >
+          {v.title || v.branch}
+        </h1>
+        {/* In the project's bar, at its right end (the CEO, 2026-11-30: the very top bar). */}
+        <BarActions>
           <PushBranches review={v} />
-        </div>
+        </BarActions>
         <p className="flex flex-wrap items-center gap-2 text-[14px] text-tx3">
           <span>
             {lead?.soul.name ?? v.lead} ·{" "}
@@ -286,6 +291,7 @@ export function Review() {
                     <FileBox
                       key={`${r.repo}/${f.path}`}
                       repo={r.repo}
+                      repoLabel={manyRepos ? repoName.name(r.repo) : undefined}
                       head={r.head}
                       file={f}
                       since={since}
@@ -329,7 +335,7 @@ export function Review() {
   );
 }
 
-/** Push branch(es), right of the title: the branches the review's repos merge into or land on
+/** Push branch(es), in the project's bar: the branches the review's repos merge into or land on
  * that are ahead of origin, as after a merge (the CEO, 2026-11-30). */
 function PushBranches({ review }: { review: ReviewData }) {
   const project = useProject();
@@ -364,6 +370,7 @@ const codeLook: Record<DiffLine["kind"], string> = {
  * so a review of hundreds of files stays quick: a click redraws its own file. */
 const FileBox = memo(function FileBox({
   repo,
+  repoLabel,
   head,
   file: f,
   since,
@@ -374,6 +381,8 @@ const FileBox = memo(function FileBox({
   onFold,
 }: {
   repo: string;
+  /** The repo's name, shown when the review spans several (the CEO, 2026-11-30). */
+  repoLabel?: string;
   head: string;
   file: FileDiff;
   since: boolean;
@@ -419,14 +428,13 @@ const FileBox = memo(function FileBox({
         <span className="text-tx3">
           <Chevron open={!folded} />
         </span>
-        <span className="text-tx4">{repo}</span>
-        {f.from && <span className="text-tx3">{f.from} →</span>}
-        <span className="font-medium text-tx">{f.path}</span>
         <FileChangeIcon change={f.change} />
-        {why && <span className="font-sans text-[12px] text-tx4">{why}</span>}
+        {repoLabel && <span className="shrink-0 font-sans text-tx4">{repoLabel}</span>}
+        <FilePath from={f.from} path={f.path} />
+        {why && <span className="shrink-0 font-sans text-[12px] text-tx4">{why}</span>}
         <span className="flex-1" />
-        <span className="text-[11.5px] text-ok">+{f.added}</span>
-        <span className="text-[11.5px] text-err">−{f.removed}</span>
+        <span className="shrink-0 text-[11.5px] text-ok">+{f.added}</span>
+        <span className="shrink-0 text-[11.5px] text-err">−{f.removed}</span>
       </button>
       {/* Folded, its lines aren't built at all; open, the browser draws them
           only near the view, holding their height (20px a line) meanwhile. */}
@@ -499,6 +507,25 @@ const FileBox = memo(function FileBox({
     </section>
   );
 });
+
+/** A file's path in its diff's header (the CEO, 2026-11-30): when it doesn't fit, its folders
+ * are cut with "…" and its name stays whole; the whole of it (a rename's old path too) in the
+ * tooltip. */
+export function FilePath({ from, path }: { from?: string; path: string }) {
+  const cut = path.lastIndexOf("/") + 1;
+  return (
+    <span className="flex min-w-0 font-medium text-tx" title={from ? `${from} → ${path}` : path}>
+      {from && (
+        <span className="min-w-0 shrink-[2] truncate font-normal text-tx3">{from} →&nbsp;</span>
+      )}
+      {cut > 0 && <span className="min-w-0 truncate">{path.slice(0, cut - 1)}</span>}
+      <span className="shrink-0 whitespace-pre">
+        {cut > 0 ? "/" : ""}
+        {path.slice(cut)}
+      </span>
+    </span>
+  );
+}
 
 /** One quiet notice above the diff: the submodules the branch adds or points
  * elsewhere, whose URLs the CEO's own git fetches once merged. None when there are

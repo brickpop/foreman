@@ -71,7 +71,7 @@ export function ProjectTeam() {
   const view = teamView(search.view, roster.length + left.length > 0);
   const reload = reloadOf(roster);
   return (
-    <div className="flex max-w-[920px] flex-col gap-8 px-6 pt-6 pb-12">
+    <div className="mx-auto flex w-full max-w-[920px] flex-col gap-8 px-6 pt-6 pb-12">
       <section className="flex flex-col gap-2.5">
         <div className="flex items-start gap-4">
           {d ? (

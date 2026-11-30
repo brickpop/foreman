@@ -69,7 +69,7 @@ export function Repos() {
   const target = project.repos.find((r) => r.id === changing?.repo);
   const shown = changing ? repoName(project, changing.repo) : "";
   return (
-    <div className="flex max-w-[920px] flex-col gap-4 px-6 pt-6 pb-12">
+    <div className="mx-auto flex w-full max-w-[920px] flex-col gap-4 px-6 pt-6 pb-12">
       {/* In the project's bar, at its right end (the CEO, 2026-11-29). */}
       <BarActions>
         {read.data && <FetchAll project={project} repos={read.data} />}

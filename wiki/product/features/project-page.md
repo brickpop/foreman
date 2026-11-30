@@ -36,7 +36,7 @@ Every section starts with one bar naming the project, then the section: `<projec
 
 ## Layout
 
-Every section has the same slim sides, **24px**, and starts 24px under the project's bar (20px for a review's header), so moving between them nothing jumps. Text meant to be read keeps a comfortable measure: the wiki entry and the project's description at most 780px; boards, diffs and timelines use the width; Repos and Team at most 920px (the CEO, 2026-11-29: Team was the full width). Session fills the height, scrolling inside its terminal ([App shell → Layout](./app-shell.md#layout)).
+Every section has the same slim sides, **24px**, and starts 24px under the project's bar (20px for a review's header), so moving between them nothing jumps. Text meant to be read keeps a comfortable measure: the wiki entry and the project's description at most 780px; boards, diffs and timelines use the width; Repos and Team at most 920px (the CEO, 2026-11-29: Team was the full width). A page capped in width (Repos, Team, Project settings) sits centered, so its column doesn't jump sideways between sections (the CEO, 2026-11-30). Session fills the height, scrolling inside its terminal ([App shell → Layout](./app-shell.md#layout)).
 
 ## Links into it
 

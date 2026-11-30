@@ -10,6 +10,8 @@ A project's **Team** section ([Project page](./project-page.md)): the team on th
 
 ## The team
 
+The page is one column, centered (the CEO, 2026-11-30, as Project settings is), at most 920px wide: wider than Settings' 760px, so the agents' branch names and the activity map have room.
+
 - **Header**: the team's name (600 16px), a link to its [Team page](./team-page.md); under it `deployed <time>` (13.5px `--tx4`). No goal here: it is the project's, in its wiki ([Session prompt](../architecture/session-prompt.md)). On the right, **`Deploy another team`** (with no team: **`Deploy a team`**), which opens [Deploy a team](./deploy-team.md) on this project (with no team, the team that worked here last chosen at first), **`Reload`** (led by the reload icon), which restarts the agents running on an older prompt on the new one, continuing their conversations, disabled while an agent is busy, with a line under the header saying which; always shown while a team is on the project, disabled with `Every agent runs on the current prompt.` when nothing is behind (the CEO, 2026-11-03) ([Team definition → Reload](../models/team-definition.md#reload)), and **`Stop`** in the danger style, led by the stop icon, which stops the team after the same confirmation as the Team page's ([Team page → Deployments](./team-page.md#deployments)).
 - **A selector** under the header (the CEO, 2026-11-02, so each list has the whole width and the page stops growing): **`Agents · Activity · In flight · Merged`**, one shown at a time, in the [segmented](../design/design-system.md#buttons) style; in the URL as `?view=activity|inflight|merged`. With none in the URL, Agents while there are agents to show (the team's, or worktrees an earlier team left), else In flight.
 

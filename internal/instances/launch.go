@@ -131,6 +131,7 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 		mounts = append(mounts, runner.Mount{Source: worktree, Target: worktree})
 		mounted = append(mounted, repo.ID)
 	}
+	var gitDirs []string // the folders whose .git is mounted on its own, which git must trust
 	for _, repo := range project.Repos {
 		repoDir, worktree := repo.Path, filepath.Join(sandbox, repo.ID)
 		// Only the repos it opened have a worktree: one is made when the agent
@@ -157,6 +158,7 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 			return nil, err
 		}
 		mounts = append(mounts, runner.Mount{Source: filepath.Join(real, ".git"), Target: filepath.Join(real, ".git"), ReadOnly: true})
+		gitDirs = append(gitDirs, real)
 	}
 	// The project's HQ, live, writable for the lead only; its .git read-only
 	// for all. At its real path, as everything else: a path an agent names is
@@ -225,6 +227,9 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 	// wiki's root (its AGENTS.md runs `wiki --root "$PROJECT_HQ"`), whatever
 	// the machine's folders (the CEO, 2026-11-16).
 	env := append(slices.Clone(l.Env), "PROJECT_HQ="+project.Path)
+	if !m.Direct {
+		env = append(env, gitTrust(gitDirs)...)
+	}
 	proc, err := m.Runner.Start(ctx, runner.Spec{
 		Name: m.processName(id), Image: image, Command: l.Command, Dir: sandbox, Env: env,
 		Mounts: append(mounts, l.Mounts...),
@@ -235,6 +240,25 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 		m.Started(ctx, inst, lead)
 	}
 	return proc, err
+}
+
+// gitTrust is the environment that lets git in a container read the repos
+// whose .git is mounted on its own. Podman makes the folder that holds each
+// one, owned by the container's root, and git refuses a repo in a folder of
+// another user ("dubious ownership"). One safe.directory per repo, at its
+// exact path, so git trusts nothing else; the CEO's ~/.gitconfig is left as
+// it is. A container's mounts and environment are both set at its start, so
+// the two always match. A harness's own environment (Launch's Env) must set
+// no GIT_CONFIG_* variable: these come after it and would replace it.
+func gitTrust(dirs []string) []string {
+	if len(dirs) == 0 {
+		return nil
+	}
+	env := []string{fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(dirs))}
+	for i, dir := range dirs {
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=safe.directory", i), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, dir))
+	}
+	return env
 }
 
 // compose is an instance's session prompt: launch writes it, Prompt shows it.

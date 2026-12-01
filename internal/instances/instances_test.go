@@ -1685,6 +1685,72 @@ func TestADirectRunKeepsNoMountedRepos(t *testing.T) {
 	}
 }
 
+// git in a container trusts exactly the repos whose .git is mounted, at
+// their real paths: one Foreman cloned (under its repos folder) and one the
+// CEO picked anywhere on disk. Podman makes the folder holding each .git as
+// root, and git would refuse it ("dubious ownership"). Direct needs nothing.
+func TestGitTrustsEachMountedRepoOnly(t *testing.T) {
+	f := newFixture(t, keepsRunning, 12)
+	web := filepath.Join(f.hm.Folder(), "repos", "acme", "ledger-web")
+	gitRun(t, "init", "--quiet", "--initial-branch=main", web)
+	gitRun(t, "-C", web, "commit", "--quiet", "--allow-empty", "-m", "first")
+	if _, err := f.hm.AddRepo(ctx, "ledger", "ledger-web", web, ""); err != nil {
+		t.Fatal(err)
+	}
+	trusted := func(spec runner.Spec) (count string, dirs []string) {
+		for _, kv := range spec.Env {
+			k, v, _ := strings.Cut(kv, "=")
+			switch {
+			case k == "GIT_CONFIG_COUNT":
+				count = v
+			case strings.HasPrefix(k, "GIT_CONFIG_KEY_") && v != "safe.directory":
+				t.Errorf("%s=%s: only safe.directory is set", k, v)
+			case strings.HasPrefix(k, "GIT_CONFIG_VALUE_"):
+				dirs = append(dirs, v)
+			}
+		}
+		slices.Sort(dirs)
+		return count, dirs
+	}
+
+	rec := &specs{}
+	f.deps.Runner = rec
+	f.m = New(f.deps)
+	if _, err := f.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
+		t.Fatal(err)
+	}
+	f.waitStatus("mara@ledger", Running)
+	var want []string
+	for _, dir := range []string{filepath.Join(f.root, "dev", "ledger-api"), web} {
+		real, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, real)
+	}
+	slices.Sort(want)
+	if count, dirs := trusted(rec.last()); count != "2" || !slices.Equal(dirs, want) {
+		t.Errorf("git trusts %s folders %v; want 2, %v", count, dirs, want)
+	}
+	for _, dir := range want {
+		if !slices.Contains(rec.last().Mounts, runner.Mount{Source: filepath.Join(dir, ".git"), Target: filepath.Join(dir, ".git"), ReadOnly: true}) {
+			t.Errorf("%s is trusted but its .git isn't mounted", dir)
+		}
+	}
+
+	d := newFixture(t, keepsRunning, 12)
+	rec = &specs{}
+	d.deps.Runner, d.deps.Direct = rec, true
+	d.m = New(d.deps)
+	if _, err := d.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
+		t.Fatal(err)
+	}
+	d.waitStatus("mara@ledger", Running)
+	if count, dirs := trusted(rec.last()); count != "" || dirs != nil {
+		t.Errorf("a Direct run sets git config: %s %v", count, dirs)
+	}
+}
+
 // A repo renamed on another machine waits while a team is deployed on the
 // project here; stopping the team follows it, with nothing else to trigger it.
 func TestAStopFollowsARenameFromAnotherMachine(t *testing.T) {

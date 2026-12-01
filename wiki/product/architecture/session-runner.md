@@ -81,6 +81,8 @@ If sharing doesn't hold for some harness, the fallbacks are a **keeper** (the lo
 
 **Git config.** If the CEO has a `~/.gitconfig`, it is mounted **read-only** into every agent container (nothing is mounted when it doesn't exist), so aliases and preferences behave as on the host. Agents make no commits themselves: every `.git` is read-only in their containers, and Foreman's `commit` tool commits on the host, authored as the agent (its display name and a per-agent address), so every commit says which agent made it ([Agents and git](./sandboxes-and-git.md#agents-and-git)). Credential helpers or `include` paths in the file that point at host programs or files simply don't resolve inside the container; agents never push anyway.
 
+**Trusted repos.** Only each repo's `.git` is mounted, so Podman makes the folder that holds it, owned by the container's `root`. Git refuses a repo in a folder owned by another user ("dubious ownership"), which would stop agents reading a repo they haven't opened (`git -C <repo path> log main`). So the Podman launch tells git to trust each mounted repo at its exact real path, through the environment: `GIT_CONFIG_COUNT`, then `GIT_CONFIG_KEY_<i>=safe.directory` and `GIT_CONFIG_VALUE_<i>=<repo path>` for each one. Git trusts nothing else, and the CEO's `~/.gitconfig` is left as it is. A container's mounts and environment are both set when it starts, so the two always match. The Direct engine mounts nothing and needs none of it.
+
 ## Direct engine (tests and development)
 
 - Spawns the command directly on the host in a pseudo-terminal (the approach of the original PTY proof of concept).

@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"os/exec"
@@ -928,5 +929,42 @@ exec `+real+` "$@"
 	}
 	if refs := f.git(filepath.Join(f.root, "ledger", "api"), "for-each-ref", "--format=%(refname)", "refs/foreman/cleaned/"); refs == "" {
 		t.Error("api's backup went")
+	}
+}
+
+// A branch whose earlier head reached main through another branch, then
+// gained a commit, holds work that is nowhere else: neither its owner's
+// prune nor the lead's deletes it, whether main merged that other branch
+// or squashed it. Before main has it, the other branch held only the earlier
+// head: the branch isn't superseded either.
+func TestPruneKeepsACommitAddedAfterAMerge(t *testing.T) {
+	for _, how := range []string{"", "merge", "squash"} {
+		t.Run(cmp.Or(how, "unmerged"), func(t *testing.T) {
+			f := newFixture(t)
+			api := filepath.Join(f.root, "ledger", "api")
+			f.ahead("wt/ledger/tove/lock", "main")
+			f.ahead("wt/ledger/ivo/ui", "wt/ledger/tove/lock") // takes tove's first commit
+			commit := []string{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm"}
+			switch how {
+			case "merge":
+				f.git(api, "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "-m", "ui", "wt/ledger/ivo/ui")
+			case "squash":
+				f.git(api, "merge", "-q", "--squash", "wt/ledger/ivo/ui")
+				f.git(api, append(commit, "ui")...)
+			}
+			// tove's branch gains a commit no one else has.
+			f.git(api, "checkout", "-q", "wt/ledger/tove/lock")
+			writeFile(t, filepath.Join(api, "lock-fix"), "fix\n")
+			f.git(api, "add", ".")
+			f.git(api, append(commit, "lock fix")...)
+			f.git(api, "checkout", "-q", "main")
+
+			for _, who := range []string{"tove", "mara"} {
+				got := f.ok(who, "prune", map[string]any{})
+				if !f.has("wt/ledger/tove/lock") || strings.Contains(got, "deleted wt/ledger/tove/lock") {
+					t.Fatalf("%s's prune deleted it:\n%s", who, got)
+				}
+			}
+		})
 	}
 }

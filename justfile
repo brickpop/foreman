@@ -79,7 +79,9 @@ dev harness="real" home="":
         done
     fi
     # Projects are records, made through the API: once the server answers,
-    # dev-project is created with some-app, unless it exists.
+    # dev-project is made unless it exists, and some-app added to it unless it
+    # has it, so a run after a failed one finishes the job. Other projects and
+    # repos of a home stay as they are. Bun writes and reads the JSON.
     (
         for _ in $(seq 300); do
             sleep 0.2
@@ -88,11 +90,16 @@ dev harness="real" home="":
             [ -n "$base" ] && [ -n "$token" ] || continue
             api() { curl -sf -H "Authorization: Bearer $token" -H "Content-Type: application/json" "$@"; }
             api -o /dev/null "$base/api/home" || continue
-            api -o /dev/null "$base/api/projects/dev-project" && exit 0
-            api -o /dev/null -X POST "$base/api/projects" -d '{"id":"dev-project"}' &&
-                api -o /dev/null -X POST "$base/api/projects/dev-project/repos" -d "{\"name\":\"Some app\",\"path\":\"$app\"}" &&
-                exit 0
-            echo "just dev: couldn't create dev-project through the API" >&2
+            api -o /dev/null "$base/api/projects/dev-project" ||
+                api -o /dev/null -X POST "$base/api/projects" -d '{"id":"dev-project"}' ||
+                { echo "just dev: couldn't create dev-project through the API" >&2; exit 1; }
+            project="$(api "$base/api/projects/dev-project")" ||
+                { echo "just dev: couldn't read dev-project through the API" >&2; exit 1; }
+            printf '%s' "$project" |
+                APP="$app" bun -e 'const p = await Bun.stdin.json(); process.exit((p.repos ?? []).some(r => r.path === process.env.APP) ? 0 : 1)' && exit 0
+            APP="$app" bun -e 'process.stdout.write(JSON.stringify({name: "Some app", path: process.env.APP}))' |
+                api -o /dev/null -X POST "$base/api/projects/dev-project/repos" --data-binary @- && exit 0
+            echo "just dev: couldn't add some-app to dev-project through the API" >&2
             exit 1
         done
     ) &

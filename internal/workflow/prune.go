@@ -491,9 +491,7 @@ func (w *Workflow) DeleteBranches(ctx context.Context, projectID string, picks [
 		return Cleanup{}, err
 	}
 	out := newCleanup()
-	if picks, err = w.freePicks(ctx, p, picks, &out); err != nil {
-		return out, err // read before any change: nothing done
-	}
+	picks = w.freePicks(ctx, p, picks, &out)
 	for _, r := range p.Repos {
 		var names []string
 		for _, pick := range picks {
@@ -554,16 +552,25 @@ func (w *Workflow) deleteIn(ctx context.Context, p home.Project, r home.Repo, br
 }
 
 // freePicks frees the picks an agent of the project has checked out
-// (freeHeld), by agent and branch, and returns the others.
-func (w *Workflow) freePicks(ctx context.Context, p home.Project, picks []BranchPick, out *Cleanup) ([]BranchPick, error) {
+// (freeHeld), by agent and branch, and returns the others. A picked repo it
+// can't read goes in out.Failed, and its picks aren't tried: the other
+// repos are cleaned all the same.
+func (w *Workflow) freePicks(ctx context.Context, p home.Project, picks []BranchPick, out *Cleanup) []BranchPick {
 	repos := map[string]branchRepo{}
+	unread := map[string]error{}
 	for _, r := range p.Repos {
 		if r.Ready() {
 			b, err := w.branchRepo(ctx, p, r)
 			if err != nil {
-				return nil, err
+				unread[r.ID] = err
+				continue
 			}
 			repos[r.ID] = b
+		}
+	}
+	for _, r := range p.Repos {
+		if err, ok := unread[r.ID]; ok && slices.ContainsFunc(picks, func(pick BranchPick) bool { return pick.Repo == r.ID }) {
+			out.Failed = append(out.Failed, Failed{Repo: r.ID, Why: logged(whyUnread, err, p.ID, r.ID, "")})
 		}
 	}
 	type held struct{ agent, branch string }
@@ -571,6 +578,9 @@ func (w *Workflow) freePicks(ctx context.Context, p home.Project, picks []Branch
 	var order []held
 	var rest []BranchPick
 	for _, pick := range picks {
+		if _, ok := unread[pick.Repo]; ok {
+			continue // not tried: its repo is in out.Failed
+		}
 		who := ""
 		if b, ok := repos[pick.Repo]; ok {
 			who, _ = w.checkedOut(b, pick.Branch)
@@ -589,7 +599,7 @@ func (w *Workflow) freePicks(ctx context.Context, p home.Project, picks []Branch
 	for _, k := range order {
 		w.freeHeld(ctx, p, repos, k.agent, k.branch, picked[k], out)
 	}
-	return rest, nil
+	return rest
 }
 
 // errStarted is still's refusal: the agent is at work again.
@@ -643,8 +653,11 @@ func (w *Workflow) freeHeld(ctx context.Context, p home.Project, repos map[strin
 	}
 	var frees []git.Free
 	for _, r := range siblings {
-		if !r.Ready() {
+		if _, read := repos[r.ID]; !r.Ready() {
 			keep(r.ID + " has a problem")
+			return
+		} else if !read {
+			keep("Foreman couldn't read " + r.ID)
 			return
 		}
 	}

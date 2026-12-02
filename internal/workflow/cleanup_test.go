@@ -334,6 +334,59 @@ func TestBranchCleanupReportsWhatItDidBeforeARepoFailed(t *testing.T) {
 	}
 }
 
+// A repo the branch cleanup can't read from the start fails alone: its
+// picks aren't tried, and the other repos are cleaned. Only a picked repo is
+// reported. A free group with a sibling there stays whole, kept with why.
+func TestBranchCleanupGoesOnPastARepoItCantRead(t *testing.T) {
+	done := "wt/ledger/tove/done"
+	for _, tc := range []struct {
+		name    string
+		picks   []BranchPick
+		removed []string // as repo what branch
+		kept    []string // as repo branch: why
+		failed  []Failed
+	}{
+		{"picked", []BranchPick{{Repo: "api", Branch: done}, {Repo: "web", Branch: done}},
+			[]string{"api branch " + done}, nil, []Failed{{Repo: "web", Why: "Foreman couldn't read this repo"}}},
+		{"not picked", []BranchPick{{Repo: "api", Branch: done}},
+			[]string{"api branch " + done}, nil, []Failed{}},
+		{"a free group", []BranchPick{{Repo: "api", Branch: toveMain}, {Repo: "web", Branch: toveMain}, {Repo: "api", Branch: done}},
+			[]string{"api branch " + done},
+			[]string{"api " + toveMain + ": Foreman couldn't read web", "web " + toveMain + ": Foreman couldn't read web"},
+			[]Failed{{Repo: "web", Why: "Foreman couldn't read this repo"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			for _, r := range []string{"api", "web"} {
+				f.git(filepath.Join(f.root, "ledger", r), "branch", done, mainOf(r))
+			}
+			web := filepath.Join(f.root, "ledger", "web")
+			broken := true
+			f.w.Git = breaks{Git: f.w.Git, repo: web, broken: &broken, reading: "worktrees"}
+			got, err := f.w.DeleteBranches(ctx, "ledger", tc.picks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var removed, kept []string
+			for _, c := range got.Removed {
+				removed = append(removed, c.Repo+" "+c.What+" "+c.Branch)
+			}
+			for _, c := range got.Kept {
+				kept = append(kept, c.Repo+" "+c.Branch+": "+c.Why)
+			}
+			if !reflect.DeepEqual(removed, tc.removed) || !reflect.DeepEqual(kept, tc.kept) || !reflect.DeepEqual(got.Failed, tc.failed) {
+				t.Errorf("removed %q\nkept %q\nfailed %+v", removed, kept, got.Failed)
+			}
+			for _, b := range []string{done, toveMain} {
+				if f.git(web, "branch", "--list", b) == "" {
+					t.Errorf("web's %s went, in a repo it couldn't read", b)
+				}
+			}
+			shown(t, f, got)
+		})
+	}
+}
+
 // Clean up goes on past a repo it can't read: here api's branches, after its
 // worktrees went. What went in api stays reported; web is cleaned.
 func TestCleanUpReportsWhatItDidBeforeARepoFailed(t *testing.T) {

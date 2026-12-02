@@ -142,3 +142,10 @@ Workarounds and accepted limitations to revisit. Each item says why it exists an
 - **Why:** the same shape as Project settings' `Restart them`, and the window is short: statuses arrive as events within a moment.
 - **Impact:** an agent that starts a turn between the last status the page got and the click (a message delivered to it) is restarted mid-turn: that turn's unfinished part is lost, its conversation kept. Two tabs clicking at once restart an agent twice.
 - **Fix:** a `POST /api/deployments/:id/reload` that checks the statuses on the server and restarts the agents behind in one step, refusing with `409 BUSY`; when a mid-turn restart is seen in use, or with the approval pane's **Reload now?** ([The lead proposes changes to its own team](./backlog/lead-proposes-team.md)).
+
+## Git reads a planted submodule repo's config
+
+- **State:** every git command Foreman runs on an agent's worktree that compares the index with the files (`status`, `read-tree -u`, `merge --ff-only`, `reset`) reads each submodule's `HEAD` through the submodule folder's `.git`, which the agent can write ([Sandboxes and git → Submodules](./product/architecture/sandboxes-and-git.md#submodules)). Merging pins doesn't: it never opens an agent's submodule repo.
+- **Why:** `diff.ignoreSubmodules=all` doesn't stop that check, and the agent can rewrite the `.git` at any time, so checking it before each command loses the race.
+- **Impact:** git on the host parses a planted repo's config and follows its `include.path`: its error can show whether a host file exists, and its first line that isn't git config. No code runs (no lazy fetch, no hooks, no fsmonitor).
+- **Fix:** a design still open: Foreman owning that `.git` file (read-only to the agent), or its git never comparing gitlinks with the files.

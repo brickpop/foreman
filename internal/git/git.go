@@ -348,10 +348,12 @@ func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 		base = append(base, "-c", "diff.ignoreSubmodules=all", "-c", "submodule.recurse=false", "-c", "status.submoduleSummary=false")
 	}
 	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
-	// GIT_NO_LAZY_FETCH: a repo git opens on the side (a submodule, while
-	// merging its pins) may be a partial clone an agent made, whose missing
-	// objects git would fetch by running its upload-pack command: any
-	// command (git 2.44 and later honour it).
+	// GIT_NO_LAZY_FETCH: a repo git opens on the side may be a partial clone
+	// an agent made, whose missing objects git would fetch by running its
+	// upload-pack command: any command (git 2.44 and later honour it).
+	// Merging pins never opens an agent's submodule repo (mergeTree), but
+	// every command comparing the index with the files still opens a
+	// submodule's repo through its folder's .git to read its HEAD.
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C", "GIT_NO_LAZY_FETCH=1")
 	if os.Getenv("EMAIL") == "" {
 		cmd.Env = append(cmd.Env, "EMAIL="+fallbackEmail)

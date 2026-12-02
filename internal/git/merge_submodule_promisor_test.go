@@ -72,8 +72,8 @@ func TestMergeRunsNothingAnAgentPlantedInAConflictingSubmodule(t *testing.T) {
 	_ = os.RemoveAll(filepath.Join(wt, "lib"))
 	write(t, filepath.Join(wt, "lib", ".git"), "gitdir: "+planted+"\n")
 
-	out, err := run(ctx, wt, "-c", "user.name=CEO", "-c", "user.email=ceo@x", "merge", "--quiet", "--no-edit", "other")
-	t.Logf("merge: %q %v", out, err)
+	conflicts, err := New().Merge(ctx, wt, "other", Author{Name: "Mara", Email: "mara@x"})
+	t.Logf("merge: %v %v", conflicts, err)
 	if _, err := os.Stat(pwned); err == nil {
 		t.Error("Foreman's merge ran a command the agent planted in a submodule's git folder")
 	}

@@ -56,6 +56,12 @@ type Deps struct {
 	// the CEO isn't typing (Quiet since the last key); Tick is the countdown's
 	// step. Zero means the defaults: 20 s, 5 s (so the CEO isn't rushed), 250 ms.
 	Hold, Quiet, Tick time.Duration
+	// Retry is how often Run tries what waits again (Sweep). Zero: a minute.
+	Retry time.Duration
+	// Blocked is why agents can't start now (Podman away, Foreman restoring
+	// them), nil when they can: Run skips its sweep meanwhile, since the
+	// sweep when they can again covers it. nil: never blocked.
+	Blocked func() error
 }
 
 // Messenger serves the messaging tools and delivers their messages.
@@ -76,6 +82,9 @@ func New(d Deps) *Messenger {
 	}
 	if d.Tick == 0 {
 		d.Tick = 250 * time.Millisecond
+	}
+	if d.Retry == 0 {
+		d.Retry = time.Minute
 	}
 	return &Messenger{Deps: d, drafts: map[string]*draft{}}
 }
@@ -340,8 +349,9 @@ func (m *Messenger) DeploymentStopped(deployment string) {
 	}
 }
 
-// Sweep delivers to every idle instance with messages waiting: at startup,
-// after the instances are restored.
+// Sweep delivers to every idle instance with messages waiting, and wakes
+// every asleep one: at startup, after the instances are restored, when Podman
+// is back, and from Run.
 func (m *Messenger) Sweep(ctx context.Context) error {
 	deps, err := m.Deployments.List(ctx)
 	if err != nil {
@@ -360,6 +370,28 @@ func (m *Messenger) Sweep(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// Run sweeps every Retry until ctx ends. A message waits on an event (its
+// recipient idle, or asleep) that may not come again: a wake that failed
+// (Podman away for a moment), a delivery whose typing failed, a read that
+// failed. Each is tried again here, at most Retry later.
+func (m *Messenger) Run(ctx context.Context) {
+	tick := time.NewTicker(m.Retry)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if m.Blocked != nil && m.Blocked() != nil {
+				continue
+			}
+			if err := m.Sweep(ctx); err != nil {
+				slog.Warn("delivering what waits", "err", err)
+			}
+		}
+	}
 }
 
 // Traffic is a deployment's messages, oldest first (the Sessions activity panel).

@@ -54,17 +54,27 @@ func (config) Project(id string) (home.Project, error) {
 
 // sessions records what is typed into each instance and who was woken.
 type sessions struct {
-	mu    sync.Mutex
-	typed map[string]string
-	woken []string
-	fail  bool
+	mu       sync.Mutex
+	typed    map[string]string
+	woken    []string // each wake asked, failed ones too
+	fail     bool     // typing fails
+	wakeFail bool     // waking fails
 }
 
 func (s *sessions) Wake(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.woken = append(s.woken, id)
+	if s.wakeFail {
+		return errors.New("podman isn't running")
+	}
 	return nil
+}
+
+func (s *sessions) setWakeFail(fail bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.wakeFail = fail
 }
 
 func (s *sessions) Type(id string, p []byte) error {
@@ -353,6 +363,68 @@ func TestTheSweepWakesASleeperWithMessagesWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.eventually("woken", func() bool { return slices.Equal(f.s.wokenList(), []string{"tove@ledger"}) })
+}
+
+// What waits is tried again on its own, with no event to bring it: a wake
+// that failed (Podman away), once agents can start again, then a delivery
+// whose typing failed.
+func TestWhatWaitsIsTriedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.m.Retry = 10 * time.Millisecond
+	var mu sync.Mutex
+	blocked := errors.New("podman isn't running")
+	f.m.Blocked = func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return blocked
+	}
+	// run runs Run until the stop it returns, which waits for it to end.
+	run := func() (stop func()) {
+		c, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			f.m.Run(c)
+			close(done)
+		}()
+		return func() {
+			cancel()
+			<-done
+		}
+	}
+
+	stop := run()
+	defer stop()
+	f.s.setWakeFail(true)
+	f.call("mara@ledger", "ask", map[string]string{"teammate": "ivo", "request": "review the spec"}) // ivo is asleep
+	f.eventually("the wake tried", func() bool { return len(f.s.wokenList()) > 0 })
+	time.Sleep(50 * time.Millisecond) // sweeps due, all skipped while blocked
+	if n := len(f.s.wokenList()); n != 1 || f.state("msg-1") != store.MessageQueued {
+		t.Fatalf("while blocked: %d wakes, msg-1 %s", n, f.state("msg-1"))
+	}
+	f.s.setWakeFail(false)
+	mu.Lock()
+	blocked = nil
+	mu.Unlock()
+	f.eventually("the wake tried again", func() bool { return len(f.s.wokenList()) > 1 })
+	stop()
+
+	// ivo is up, but the idle that brings its messages is missed, and the
+	// first typing fails: the retry delivers it.
+	f.setStatus("ivo@ledger", "idle")
+	f.s.setFail(true)
+	stop = run()
+	time.Sleep(30 * time.Millisecond) // sweeps whose typing fails
+	stop()                            // none mid-delivery, which marks it delivered while it types
+	if f.state("msg-1") != store.MessageQueued {
+		t.Fatalf("msg-1 is %s after the typing failed", f.state("msg-1"))
+	}
+	f.s.setFail(false)
+	stop = run()
+	defer stop()
+	f.eventually("delivered on a retry", func() bool { return strings.HasPrefix(f.s.of("ivo@ledger"), "Message msg-1 from Mara (ask)") })
+	if f.state("msg-1") != store.MessageDelivered {
+		t.Errorf("msg-1 is %s", f.state("msg-1"))
+	}
 }
 
 // Delivered hears each message once it is typed in, never one that failed.

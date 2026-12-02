@@ -411,6 +411,10 @@ func run(args []string, stdout io.Writer) error {
 	quit, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 	go checklist.Run(quit)
+	// What waits on an event that didn't come (a failed wake or delivery) is
+	// tried again every minute, once the checklist says agents can start.
+	messenger.Blocked = checklist.Blocked
+	go messenger.Run(ctx)
 	views := agents{Manager: manager, logins: login.terms, typed: messenger.Typed}
 	handler := server.New(server.Options{
 		Guard:        access.NewTokenGuard(token, access.LocalHosts(port), port),

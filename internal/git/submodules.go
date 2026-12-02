@@ -2,9 +2,11 @@ package git
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +23,10 @@ import (
 // are passed on each command.
 
 var (
+	// ErrGitmodulesChanged means the worktree's .gitmodules isn't the
+	// committed one (changes not committed, a symlink, a FIFO), or the index
+	// holds it unmerged or as a link: a submodule can't be added to it.
+	ErrGitmodulesChanged = errors.New("git: .gitmodules has changes not committed")
 	// ErrBadPath means a submodule path that isn't a plain path inside the worktree.
 	ErrBadPath = errors.New("git: not a path inside the worktree")
 	// ErrNotSubmodule means the path isn't a submodule of the repo.
@@ -262,9 +268,10 @@ func hasCommit(ctx context.Context, dir, commit string) bool {
 	return err == nil
 }
 
-// submoduleNames are the submodules .gitmodules names, by path.
+// submoduleNames are the submodules .gitmodules names, by path, as the index
+// holds it (gitmodulesBlob).
 func submoduleNames(ctx context.Context, dir string) (map[string]string, error) {
-	out, err := run(ctx, dir, "config", "--file", ".gitmodules", "-z", "--get-regexp", `^submodule\..*\.path$`)
+	out, err := run(ctx, dir, "config", "--blob", gitmodulesBlob, "-z", "--get-regexp", `^submodule\..*\.path$`)
 	if err != nil && strings.TrimSpace(out) == "" {
 		return nil, nil // no path at all: git config exits 1
 	}
@@ -470,14 +477,12 @@ func resolveURL(origin, url string) string {
 	}
 }
 
-// submoduleURLs are the URLs .gitmodules gives, by submodule name.
+// submoduleURLs are the URLs .gitmodules gives, by submodule name, as the
+// index holds it (gitmodulesBlob).
 func submoduleURLs(ctx context.Context, dir string) (map[string]string, error) {
-	if _, err := os.Stat(filepath.Join(dir, ".gitmodules")); err != nil {
-		return nil, nil
-	}
-	out, err := run(ctx, dir, "config", "--file", ".gitmodules", "-z", "--get-regexp", `^submodule\..*\.url$`)
+	out, err := run(ctx, dir, "config", "--blob", gitmodulesBlob, "-z", "--get-regexp", `^submodule\..*\.url$`)
 	if err != nil && strings.TrimSpace(out) == "" {
-		return nil, nil // no url at all: git config exits 1
+		return nil, nil // no .gitmodules, or no url in it: git config fails
 	}
 	urls := map[string]string{}
 	for _, entry := range strings.Split(out, "\x00") {
@@ -721,12 +726,16 @@ func (g *CLI) SetSubmodule(ctx context.Context, dir, path, ref, url, message str
 	}
 	modules := filepath.Join(strings.TrimSpace(gitDir), "modules", path)
 	files := []string{path}
+	var gitmodules []byte // the committed .gitmodules, to add to
 	if url != "" {
 		if !g.allowed(url) {
 			return "", fmt.Errorf("%w: %s (only %s)", ErrBadURL, url, strings.Join(g.protocols(), ", "))
 		}
 		if entries != "" || !emptyOrMissing(sub) {
 			return "", ErrSubmoduleExists
+		}
+		if gitmodules, err = committedGitmodules(ctx, dir); err != nil {
+			return "", err
 		}
 		// A git dir left by an earlier submodule of that path would refuse the clone.
 		if err := os.RemoveAll(modules); err != nil {
@@ -769,21 +778,14 @@ func (g *CLI) SetSubmodule(ctx context.Context, dir, path, ref, url, message str
 		return "", err
 	}
 	if url != "" {
-		for _, kv := range [][2]string{{"path", path}, {"url", url}} {
-			if _, err := run(ctx, dir, "config", "--file", ".gitmodules", "submodule."+path+"."+kv[0], kv[1]); err != nil {
-				return "", err
-			}
+		if err := addToGitmodules(ctx, dir, gitmodules, path, url); err != nil {
+			return "", err
 		}
 	}
 	// The pin itself, never git add: it would go into the submodule through
 	// its .git, which an agent can write.
 	if _, err := run(ctx, dir, "update-index", "--add", "--cacheinfo", "160000,"+target+","+path); err != nil {
 		return "", err
-	}
-	if url != "" {
-		if _, err := run(ctx, dir, "add", "--", ".gitmodules"); err != nil {
-			return "", err
-		}
 	}
 	if merging, err := g.Merging(ctx, dir); err != nil || merging {
 		return "", err
@@ -881,4 +883,139 @@ func (g *CLI) fetch(ctx context.Context, dir string, args ...string) (string, er
 		return "", fmt.Errorf("git fetch: %w: %s", err, msg)
 	}
 	return out.String(), nil
+}
+
+// .gitmodules is the agent's to edit, and so may be a symlink to any host
+// file, or a FIFO: git config --file would read and write through the one
+// and hang on the other. So Foreman reads it from the index (gitmodulesBlob),
+// which agents can't write and where git keeps a symlink as its text, and
+// writes it into a copy of its own, put in place by rename, which replaces
+// whatever is at the path and never follows it.
+
+// gitmodulesBlob is .gitmodules as the index holds it.
+const gitmodulesBlob = ":.gitmodules"
+
+// maxGitmodules is the most of a worktree's .gitmodules Foreman reads.
+const maxGitmodules int64 = 1 << 20
+
+// committedGitmodules is .gitmodules as the index holds it, nil when there is
+// none, to add a submodule to. The worktree's must be the same: changes not
+// committed would be lost (ErrGitmodulesChanged), and anything but a regular file
+// (a symlink, a FIFO) counts as a change. It is read without following a
+// symlink or waiting on a FIFO.
+func committedGitmodules(ctx context.Context, dir string) ([]byte, error) {
+	entry, err := run(ctx, dir, "ls-files", "--stage", "-z", "--", ".gitmodules")
+	if err != nil {
+		return nil, err
+	}
+	var committed []byte
+	if entry = strings.TrimSuffix(entry, "\x00"); entry != "" {
+		fields := strings.Fields(entry)
+		if strings.Contains(entry, "\x00") || len(fields) < 3 || fields[0] != "100644" || fields[2] != "0" {
+			return nil, fmt.Errorf("%w (a conflict, or a link)", ErrGitmodulesChanged)
+		}
+		blob, err := run(ctx, dir, "cat-file", "blob", fields[1])
+		if err != nil {
+			return nil, err
+		}
+		committed = []byte(blob)
+	}
+	worktree, present, err := readRegular(filepath.Join(dir, ".gitmodules"), maxGitmodules)
+	if err != nil {
+		return nil, err
+	}
+	if present != (entry != "") || !bytes.Equal(worktree, committed) {
+		return nil, ErrGitmodulesChanged
+	}
+	return committed, nil
+}
+
+// readRegular reads a regular file at most limit bytes long, through no
+// symlink and without waiting on a FIFO. present is false when nothing is
+// at path; anything but a regular file (or one too long) reads as nil, still
+// present.
+func readRegular(path string, limit int64) (data []byte, present bool, err error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, false, nil
+	case errors.Is(err, syscall.ELOOP), errors.Is(err, syscall.ENXIO):
+		return nil, true, nil // a symlink; a socket
+	case err != nil:
+		return nil, true, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, true, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, true, nil
+	}
+	data, err = io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || int64(len(data)) > limit {
+		return nil, true, err
+	}
+	return data, true, nil
+}
+
+// addToGitmodules adds the submodule at path, from url, to gitmodules (the
+// committed .gitmodules), and puts the result in the index and the worktree.
+// git config edits a copy in a folder of Foreman's; the worktree's file is
+// replaced by rename, never written through.
+func addToGitmodules(ctx context.Context, dir string, gitmodules []byte, path, url string) error {
+	tmp, err := os.MkdirTemp("", "foreman-gitmodules-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	file := filepath.Join(tmp, "gitmodules")
+	if err := os.WriteFile(file, gitmodules, 0o644); err != nil {
+		return err
+	}
+	// Run in the worktree, as Foreman's git always is there: from tmp, git
+	// would look for a repo in the folders above it.
+	for _, kv := range [][2]string{{"path", path}, {"url", url}} {
+		if _, err := run(ctx, dir, "config", "--file", file, "submodule."+path+"."+kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	// From stdin: no filter the worktree's attributes name runs.
+	hash := command(ctx, dir, "hash-object", "-w", "--stdin")
+	hash.Stdin = bytes.NewReader(data)
+	blob, err := output(hash, []string{"hash-object"})
+	if err != nil {
+		return err
+	}
+	if err := renameInto(dir, ".gitmodules", data); err != nil {
+		return err
+	}
+	_, err = run(ctx, dir, "update-index", "--add", "--cacheinfo", "100644,"+strings.TrimSpace(blob)+",.gitmodules")
+	return err
+}
+
+// renameInto puts data at name in the folder dir: written to a new file there,
+// then renamed over name, so whatever was at name (a symlink, a FIFO) is
+// replaced, never followed.
+func renameInto(dir, name string, data []byte) error {
+	f, err := os.CreateTemp(dir, "."+name+".foreman-*")
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	merr := f.Chmod(0o644) // on the file made, never by its path
+	cerr := f.Close()
+	if err := cmp.Or(werr, merr, cerr); err != nil {
+		_ = os.Remove(f.Name())
+		return err
+	}
+	if err := os.Rename(f.Name(), filepath.Join(dir, name)); err != nil {
+		_ = os.Remove(f.Name())
+		return err
+	}
+	return nil
 }

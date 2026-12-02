@@ -1123,6 +1123,8 @@ func (t tool) setSubmodule(ctx context.Context, name, path, ref, url string) age
 		return teamtools.Refusal("not_a_submodule", "%s isn't a submodule of %s: give its url to add one", path, r.name)
 	case errors.Is(err, git.ErrSubmoduleExists):
 		return teamtools.Refusal("path_taken", "%s already holds something in %s: leave out url to move a submodule there", path, r.name)
+	case errors.Is(err, git.ErrGitmodulesChanged):
+		return teamtools.Refusal("uncommitted_changes", "%s's .gitmodules has changes not committed: commit or discard them first", r.name)
 	case errors.Is(err, git.ErrBadURL):
 		return teamtools.Refusal("bad_url", "%v", err)
 	case errors.Is(err, git.ErrUnknownRef):

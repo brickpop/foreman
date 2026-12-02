@@ -168,3 +168,22 @@ func TestCommitRefusesANestedRepo(t *testing.T) {
 		t.Errorf("%q", text)
 	}
 }
+
+// Adding a submodule over a .gitmodules that isn't the committed one (here a
+// symlink the agent made) is refused, saying what to do.
+func TestSetSubmoduleRefusesAChangedGitmodules(t *testing.T) {
+	f := newFixture(t)
+	url, _, _ := f.dependency()
+	f.ok("tove", "set_submodule", map[string]string{"repo": "api", "path": "lib/forge-std", "ref": "v1", "url": url})
+	gitmodules := filepath.Join(f.wt("tove", "api"), ".gitmodules")
+	if err := os.Remove(gitmodules); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(t.TempDir(), "zshenv"), gitmodules); err != nil {
+		t.Fatal(err)
+	}
+	text := f.refused("tove", "set_submodule", map[string]string{"repo": "api", "path": "lib/other", "ref": "v1", "url": url}, "uncommitted_changes")
+	if !strings.Contains(text, "api's .gitmodules has changes not committed: commit or discard them first") {
+		t.Errorf("%q", text)
+	}
+}

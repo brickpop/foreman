@@ -78,7 +78,7 @@ export function TextBox({ text, label }: { text: string; label: string }) {
         className="flex h-10 min-w-0 items-center gap-3 rounded-lg border border-line bg-panel px-3.5 text-left text-[13.5px] hover:border-line3 data-[state=open]:border-accLine"
       >
         <span className="min-w-0 flex-1 truncate text-tx2">{firstLine(text)}</span>
-        <span className="shrink-0 rounded-md bg-raised px-2 py-0.5 text-[12.5px] text-tx3">
+        <span className="shrink-0 rounded-md bg-raised px-2 py-0.5 text-[12.5px] text-tx2">
           {label}
         </span>
       </Popover.Trigger>

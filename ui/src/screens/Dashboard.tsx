@@ -269,10 +269,14 @@ function ProjectCard({ row, project }: { row: ProjectRow; project?: Project }) {
           .map((r) => (
             <span
               key={r.id}
-              className={`max-w-full truncate rounded-[5px] bg-raised px-1.5 py-px text-[11.5px] ${r.problem ? "text-err" : "text-tx3"}`}
+              // A repo with a problem is outlined in --err, unfilled: a cue in shape too. Its
+              // problem is in its name for keyboard and screen reader users, whom the tooltip
+              // doesn't reach.
+              className={`max-w-full truncate rounded-[5px] border px-1.5 py-px text-[11.5px] ${r.problem ? "border-err text-err" : "border-transparent bg-raised text-tx2"}`}
               title={r.problem || repoTitle(project, r.id)}
             >
               {repoName(project, r.id)}
+              {r.problem && <span className="sr-only">: {r.problem}</span>}
             </span>
           ))}
         {repos.length > 3 && (

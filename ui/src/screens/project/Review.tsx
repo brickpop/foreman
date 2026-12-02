@@ -423,7 +423,7 @@ const FileBox = memo(function FileBox({
         type="button"
         aria-expanded={!folded}
         onClick={toggle}
-        className={`sticky top-0 z-10 flex w-full items-center gap-2 bg-raised px-3.5 py-2.5 text-left font-mono text-[12.5px] hover:brightness-110 ${folded ? "" : "border-b border-line2"}`}
+        className={`sticky top-0 z-10 flex w-full items-center gap-2 bg-panel px-3.5 py-2.5 text-left font-mono text-[12.5px] hover:brightness-110 ${folded ? "" : "border-b border-line2"}`}
       >
         <span className="text-tx3">
           <Chevron open={!folded} />

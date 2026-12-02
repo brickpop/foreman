@@ -217,8 +217,8 @@ function Section({
                     onChange={(e) => onTick(names, e.target.checked)}
                   />
                   <span className="font-semibold">{g.label}</span>
-                  <span className="text-tx3">({names.length})</span>
-                  <span className="ml-auto text-[12px] text-tx3">{g.hint}</span>
+                  <span className="text-tx2">({names.length})</span>
+                  <span className="ml-auto text-[12px] text-tx2">{g.hint}</span>
                 </label>
                 {g.rows.map((r) => (
                   <Row

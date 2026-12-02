@@ -30,4 +30,4 @@ In Settings, at `/settings/teams/<team>/agents/<agent>` (the CEO, 2026-11-02), i
 - A switcher `on <project>` (option buttons), shown when the agent runs on more than one deployment.
 - The composed prompt in a `<pre>`, exactly as given to the harness ([Session prompt](../architecture/session-prompt.md), `GET /api/instances/:id/prompt`).
 
-When the team isn't deployed anywhere, the full template is shown with `{project}`, `{sandbox}`, `{repos}`… as highlighted placeholders (`--accTx` on `--accSoft`), and the switcher is hidden ([Session prompt](../architecture/session-prompt.md)).
+When the team isn't deployed anywhere, the full template is shown with `{project}`, `{sandbox}`, `{repos}`… as highlighted placeholders (`--tx` on `--accSoft`), and the switcher is hidden ([Session prompt](../architecture/session-prompt.md)).

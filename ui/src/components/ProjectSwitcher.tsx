@@ -166,7 +166,8 @@ function Row({
   const label = [p.name, hidden && "hidden", current && "current", mark && markWords(mark)].filter(
     Boolean,
   );
-  const tag = "shrink-0 text-xs text-tx3";
+  // Text on --raised (the picked row) is --tx2 at least (design-system.md).
+  const tag = `shrink-0 text-xs ${selected ? "text-tx2" : "text-tx3"}`;
   return (
     // The focus stays in the input: a row is picked by pointer or by Enter there.
     // biome-ignore lint/a11y/useKeyWithClickEvents: the combobox's input handles the keys

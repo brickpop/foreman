@@ -19,7 +19,7 @@ One set for both themes in `ui/src/styles.css`: each token is `light-dark(<light
 | `--bg` | `#22272E` | `#FFFFFF` | Page background, swatch inner ring |
 | `--side` | `#1C2128` | `#F6F8FA` | Rail, agent-tab strip, board cells |
 | `--panel` | `#2D333B` | `#FFFFFF` | Panels (request panels, lists, board cards), drawers, modals, toasts, callouts |
-| `--raised` | `#373E47` | `#EAEEF2` | Selected nav/segment, raised buttons, chips, stage chips |
+| `--raised` | `#373E47` | `#EAEEF2` | Selected nav/segment, picked and active rows, raised buttons, chips, a group's head |
 | `--head` | `#373E47` | `#F6F8FA` | A card's header band (GitHub's box header: a step lighter than the card in dark, a step darker in light) |
 | `--hover` | `#323942` | `#F3F4F6` | Row and item hover |
 | `--term` | `#1C2128` | `#F6F8FA` | Terminals, `<pre>`, inputs, textareas, CoS result panel |
@@ -29,22 +29,24 @@ One set for both themes in `ui/src/styles.css`: each token is `light-dark(<light
 | `--tx` | `#CDD9E5` | `#1F2328` | Primary text |
 | `--tx2` | `#ADBAC7` | `#424A53` | Body and secondary text |
 | `--tx3` | `#96A2AF` | `#59636E` | Muted text, subtitles |
-| `--tx4` | `#848F9C` | `#6E7781` | Section labels, meta, timestamps |
+| `--tx4` | `#929DAA` | `#636C76` | Section labels, meta, timestamps |
 | `--acc` | [accent](#accents) | [accent](#accents) | The accent as a fill: primary buttons, toggles, active tab underline, selected option border, focus ring, the logo |
 | `--accTx` | [accent](#accents) | [accent](#accents) | The accent as text: links, the `❯` prompt, the "lead" tag, the selected branch or file |
 | `--accInk` | [accent](#accents) | [accent](#accents) | Text on an `--acc` fill |
-| `--accSoft` | `--accTx` at 14% | same | Selected option background, "me" chat bubble (translucent: right on any surface) |
+| `--accSoft` | `--accTx` at 14% | same | Selected option background, "me" chat bubble (translucent: right on any surface). Text on it is `--tx`: the accent's own falls short of 4.5:1 there |
 | `--accLine` | `--accTx` at 40% | same | Border of `--accSoft` surfaces, "lead" tag border |
 | `--attn` | `#C69026` | `#BF8700` | Attention as a fill: needs-you and changed dots, the Inbox count badge, the awaiting status and ring, a waiting call on the map |
 | `--attnTx` | `#DAAA3F` | `#9A6700` | Attention as text: approval kind, `needs you`, waiting and queued messages, uncommitted changes, medium priority, warnings |
 | `--attnInk` | `#22272E` | `#1F2328` | Text on an `--attn` fill |
 | `--attnSoft` / `--attnLine` | `--attnTx` at 14% / 40% | same | Warning boxes (a stale team file, a team replaced, a draft waiting) |
 | `--infoSoft` / `--infoLine` | `--info` at 7% / 28% | same | Information set apart from the content around it: an entry's properties |
-| `--ok` | `#57AB5A` | `#1A7F37` | Running, success, "token set" |
+| `--ok` | `#5CAE5F` | `#1A7F37` | Running, success, "token set" |
 | `--info` | `#6CB6FF` | `#0550AE` | Done, question kind, info callout |
-| `--team` | `#B083F0` | `#8250DF` | team-message markers, starting status, finding kind, `→` in Messages |
-| `--err` | `#F47067` | `#CF222E` | Stopped, errors, blocked kind, high priority |
+| `--team` | `#B287F0` | `#8250DF` | team-message markers, starting status, finding kind, `→` in Messages |
+| `--err` | `#F4746C` | `#CF222E` | Stopped, errors, blocked kind, high priority |
 | `--shadow` | `0 12px 32px rgba(0,0,0,.45)` | `0 12px 32px rgba(140,149,159,.3)` | Drawers, modals, toasts |
+
+**Text on `--raised` and `--head` is `--tx` or `--tx2` only** (Dessy, 2026-12-02): a chip, a picked or active row, a group's head, a card's header band (`--head` is `--raised`'s colour in dark). A danger card's title is `--tx` too: its `--err` border says it. A surface that carries colour-coded text (a diff's file header, a message bubble) sits on `--panel` instead. The other text tokens fall short of 4.5:1 there in dark, so a row that turns raised when picked moves its `--tx3` and `--tx4` text to `--tx2`. Every text token reads at 4.5:1 or more on `--bg`, `--side` and `--panel` in both themes; `styles.test.ts` checks all of it.
 
 The fixed palettes that only tell things apart (a tag's dot, a git graph's lanes) use `--attn`, `--info`, `--ok`, `--team`: never the accent, so they don't change with it.
 
@@ -99,7 +101,7 @@ Fonts: **Geist** (400/500/600/700) for UI and **Geist Mono** (variable) for code
 | Dialog title | 20px / 600 |
 | Page subtitle | 15px / `--tx3` |
 | Section title ("Projects", "Needs you", "Waiting on the lead", …), a page's sections (the CEO, 2026-11-02: they read as titles) | 15px / 600 / `--tx`, its count after it when it helps (13px / 400 / `--tx4`) |
-| Divider title (the Inbox panel's sections; the CEO, 2026-11-30) | 11px / 600 / uppercase / `.025em`, `--tx3` (`--tx4` falls short of 4.5:1 on `--side` in light), its count in a neutral count chip, then a 1px `--line` rule filling the row |
+| Divider title (the Inbox panel's sections; the CEO, 2026-11-30) | 11px / 600 / uppercase / `.025em`, `--tx3`, its count in a neutral count chip, then a 1px `--line` rule filling the row |
 | Group label (a repo inside a review's tree, a kind of outdated comment) | 13px / 500 / `--tx4` |
 | Brand | 15px / 600 / -0.01em |
 | Nav item | 14px / 500 |
@@ -139,11 +141,11 @@ Fonts: **Geist** (400/500/600/700) for UI and **Geist Mono** (variable) for code
 
 - Default border: `1px solid var(--line)`. Inputs and buttons: `1px solid var(--line2)`.
 - **Panel**: `--panel` background, `--line` border, radius 12. A list inside a panel separates rows with a `--line` bottom border and clips with `overflow: hidden`.
-- **Card** (`Card`; Dashboard projects and teams, Repos, Project settings; the CEO, 2026-11-02: cards were dull): a panel in two parts. A **header band** (`--head`, `--line` bottom border, padding `8px 16px`, at least 44px) holds the name (600 15px, cut with an ellipsis) and, on the right, its **status pill** or its menu; the **body** (padding `14px 16px`, gap 12) holds the rest. A card that opens something gets a `--line3` border on hover, and its name's link covers all of it. A collapsed card (Project settings → How it works) is its band alone. A **danger** card (irreversible actions) has an `--err` border at 50%.
-- **Status pill** (`StatusPill`): the status's 7px dot and word (12px `--tx2`) on a 16% tint of its color, fully rounded, padding `2px 8px`.
+- **Card** (`Card`; Dashboard projects and teams, Repos, Project settings; the CEO, 2026-11-02: cards were dull): a panel in two parts. A **header band** (`--head`, `--line` bottom border, padding `8px 16px`, at least 44px) holds the name (600 15px, cut with an ellipsis) and, on the right, its **status pill** or its menu; the **body** (padding `14px 16px`, gap 12) holds the rest. A card that opens something gets a `--line3` border on hover, and its name's link covers all of it. A collapsed card (Project settings → How it works) is its band alone. A **danger** card (irreversible actions) has an `--err` border at 50%; its title stays `--tx`. A group card's aside (where its settings are kept) is `--tx2`.
+- **Status pill** (`StatusPill`): the status's 7px dot and word (12px `--tx`) on a 16% tint of its color, fully rounded, padding `2px 8px`.
 - **Tooltip** (`Tip`, Radix Tooltip): a short text by a control, on `--panel` with a `--line2` border, radius 6, 12px `--tx`, at most 320px wide; it shows at once on hover, and on keyboard focus when its trigger takes the focus, and goes as the pointer leaves; screen readers then hear it as the control's description. A review's Push branches uses it on the button itself; the rail on a wrapper, so hover only ([App shell → Tooltips](../features/app-shell.md#tooltips)).
 - **Loading** (`Loading`): where data is still on its way, faint bars (12px, `--hover`, pulsing unless the CEO's system asks for reduced motion) in a panel, in place of the content and never its empty state, which would read as "there's none". Every list, page and file view that waits on the server shows it (the CEO, 2026-10-21).
-- **Empty state** (`Empty`; the CEO, 2026-11-29: the dashed box read as depressing, and dashed is for adding): a card a shade raised, `--line` border, radius 12, a gradient from `--raised` to `--panel`, everything centered: an optional icon in a 40px `--accSoft` circle (`--accTx`), an optional title (600 15px `--tx`), its line (13.5px `--tx3`), an optional action under it.
+- **Empty state** (`Empty`; the CEO, 2026-11-29: the dashed box read as depressing, and dashed is for adding): a card a shade raised, `--line` border, radius 12, a gradient from `--raised` to `--panel`, everything centered: an optional icon in a 40px `--accSoft` circle (`--accTx`), an optional title (600 15px `--tx`), its line (13.5px `--tx2`), an optional action under it.
 - **Add card** (`AddCard`): the card that adds one more at the end of a grid (`+ New project`, `+ New team`, `+ Add a repo`): `1px dashed var(--line2)`, radius 12, at least 132px high, its title (600, `--tx2`) and a line under it (13px `--tx4`), both centered (the CEO, 2026-11-29).
 - **Overlays** (drawers, side sheet, modals, toasts) use `--panel` and `--shadow`. Layering: side sheet 44, modals 50, toasts 60. See [App shell](../features/app-shell.md).
 
@@ -171,12 +173,12 @@ Project state text (Dashboard): `needs you` `--attnTx`, `on track` `--ok`, `idle
 | **Request kind chip** | Mono 600 10.5px, `.05em`, uppercase; color and 1px border in the kind color; radius 4; padding `1px 6px`; no wrap. Kinds: Approval `--attnTx`, Question `--info`, Review `--ok`, Blocked `--err`, Finding `--team` ([Requests](../features/requests.md)). In explanatory lists the same label appears without a border. |
 | **Needs-you badge** (the rail and the project switcher: [App shell → Badges](../features/app-shell.md#badges)) | `--attn` background, `--attnInk` text, Mono 600 10px, padding `0 5px`, radius 9, capped at `9+` |
 | **Needs-you dot** | 7px `--attn` circle |
-| **Count chip** (`CountChip`) | Mono 600 11px, line-height 16px, radius 9, padding `0 6px`. Neutral: `--tx2` on `--raised` (the Inbox's section counts; 4.5:1 or more, checked in `styles.test.ts`). Accent: `--accTx` on `--accSoft` (a repo page's Pull and Push counts) |
+| **Count chip** (`CountChip`) | Mono 600 11px, line-height 16px, radius 9, padding `0 6px`. Neutral: `--tx2` on `--raised` (the Inbox's section counts; 4.5:1 or more, checked in `styles.test.ts`). Accent: `--tx` on `--accSoft` (a repo page's Pull and Push counts; the tint marks it, as `--accTx` falls short of 4.5:1 on its own tint) |
 | **Changed dot** | 6px `--attn` circle, tooltip "Changed since you last looked" |
-| **Frontmatter chip** | 12.5px, `--raised`, radius 5, padding `3px 8px`, `--tx3` key; the value in `--tx`. Format `key: value` |
+| **Frontmatter chip** | 12.5px, `--tx2` on `--raised`, radius 5, padding `3px 8px`. Format `key: value` |
 | **Stage chip** | 12.5px, `--tx2` on `--raised`, radius 5, padding `3px 8px` |
 | **"lead" tag** | 11.5px, `--accTx`, 1px `--accLine` border, radius 4, padding `0 5px`. Beside a lead's name, left out when the name says it already ("Lead", "Tech lead", "QA_lead": `lead` starting a word, any case; the CEO, 2026-11-02, after "Lead lead") |
-| **Skill chip** | 13px, `--raised`, `--tx2`, padding `4px 6px 4px 10px`, radius 6, trailing `×` in `--tx4` (removes). The "+ add" input has a `1px dashed --line2` border and is 80px wide |
+| **Skill chip** | 13px, `--raised`, `--tx2`, padding `4px 6px 4px 10px`, radius 6, trailing `×` in `--tx4` (removes; an icon, so 3:1 is enough). The "+ add" input has a `1px dashed --line2` border and is 80px wide |
 | **Quick-reply chip** (CoS) | `--raised`, 1px `--line2`, radius 16, padding `6px 12px`, 500 13px; hover border `--acc` |
 | **Priority text** (board) | Mono 500 11.5px: quick `--ok` (no uncertainty, doable right now), high `--err`, medium `--attnTx`, low `--tx4`; any other value `--tx4` |
 
@@ -186,12 +188,12 @@ Project state text (Dashboard): `needs you` `--attnTx`, `on track` `--ok`, `idle
 |---|---|---|
 | **Primary** | `--acc` background, no border (or 1px `--acc`), `--accInk`, 600 13px, radius 7, padding `7–8px 13–14px` | The main action of a view: Deploy, Add project, New team, Deploy to a project, Send to X, the first request option |
 | **Secondary** (outline) | Transparent, 1px `--line2`, `--tx2` (or `--tx`), 500 13px, radius 7, padding `6–8px 12–14px` | Cancel, Hire, Deploy a team, Refine with Chief of Staff, the stepper |
-| **Accent outline** | Transparent, 1px `--acc`, `--accTx`, 600 13px, radius 7; `--accSoft` on hover | A view's main action when it shouldn't outshine the content: Add a repo (with the repo icon), Start <Name> on an asleep or stopped agent (with a play icon); an icon, padding `8px 16px` (the CEO, 2026-11-04) |
+| **Accent outline** | Transparent, 1px `--acc`, `--accTx`, 600 13px, radius 7; on hover `--tx` on `--accSoft` | A view's main action when it shouldn't outshine the content: Add a repo (with the repo icon), Start <Name> on an asleep or stopped agent (with a play icon); an icon, padding `8px 16px` (the CEO, 2026-11-04) |
 | **Raised** | `--raised`, 1px `--line2`, `--tx` | The Files toggle while open (Wiki), a review comment's `Add to the draft` / `Save` |
 | **Muted outline** | Outline with `--tx3` | `wiki.toml` |
 | **Danger** | Transparent, 1px `--line2` border (`--err` on hover), `--err` text, 500 13px, radius 7 | Destructive actions: Stop deployment, Dismiss a review. Always behind a confirmation |
 | **Ghost** | Transparent, transparent border, `--tx3` | "Open session" on the Dashboard approval request panels |
-| **Segmented** | On: `--accSoft`, `--accTx`, 500 (the CEO, 2026-11-02: the one chosen stands out). Off: transparent, `--tx3` | Board switcher, the Team section's views, a review's change, Theme |
+| **Segmented** | On: `--tx` on `--accSoft`, 500 (the CEO, 2026-11-02: the one chosen stands out). Off: transparent, `--tx3` | Board switcher, the Team section's views, a review's change, Theme |
 | **Option** | On: `--accSoft` background, `--acc` border. Off: transparent, `--line2` | Harness, prompt switcher |
 | **Select** (`components/Select.tsx`, the one dropdown; the CEO, 2026-10-18) | A trigger like an input (`--panel`, 1px `--line2`, radius 7, 13px, the chosen label and a chevron pointing down; `--acc` border while open), opening a menu like the Board's (`--panel`, `--line2`, radius 8, `--shadow`, at least the trigger's width, at most 360px tall, scrolling): one row per choice, a tick beside the chosen one, a detail on the right in `--tx4`. A disabled choice is greyed (`--tx4`), can't be picked, and comes after a divider, its detail saying why. A placeholder in `--tx4` while nothing is chosen. Arrow keys and typing a letter move through it | The repo picker, a project's profile, a new profile's harness, the Podman machine's memory and CPUs, the Deploy dialog's team, project and profile. No native `<select>` |
 | **Icon close** | Transparent, no border, `--tx3`, 16–18px `×` | Drawers, side sheet |

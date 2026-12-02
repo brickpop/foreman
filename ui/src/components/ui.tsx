@@ -9,7 +9,8 @@ import { CheckIcon, Chevron, CopyIcon } from "./icons";
 
 const buttonVariants = {
   primary: "border border-acc bg-acc font-semibold text-accInk hover:brightness-105",
-  outline: "border border-acc bg-transparent font-semibold text-accTx hover:bg-accSoft",
+  outline:
+    "border border-acc bg-transparent font-semibold text-accTx hover:bg-accSoft hover:text-tx",
   secondary: "border border-line2 bg-transparent font-medium text-tx2 hover:border-line3",
   raised: "border border-line2 bg-raised font-medium text-tx hover:border-line3",
   muted: "border border-line2 bg-transparent font-medium text-tx3 hover:border-line3",
@@ -118,8 +119,9 @@ export function GroupCard({
   const [open, setOpen] = useState(!collapsible);
   const label = (
     <>
-      <h2 className={`m-0 text-[14px] font-semibold ${danger ? "text-err" : ""}`}>{title}</h2>
-      {aside && <span className="text-[12.5px] text-tx4">{aside}</span>}
+      {/* On --head: --tx and --tx2 only (design-system.md). A danger card says so by its border. */}
+      <h2 className="m-0 text-[14px] font-semibold">{title}</h2>
+      {aside && <span className="text-[12.5px] text-tx2">{aside}</span>}
     </>
   );
   return (
@@ -152,11 +154,12 @@ export function GroupCard({
   );
 }
 
-/** A status in a card's header: its dot and word on a tint of its color. */
+/** A status in a card's header: its dot and word on a tint of its color, the word in --tx
+ * (--tx2 falls short of 4.5:1 on the tint in dark). */
 export function StatusPill({ color, children }: { color: string; children: ReactNode }) {
   return (
     <span
-      className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px] text-tx2"
+      className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px] text-tx"
       style={{ background: `color-mix(in srgb, ${color} 16%, transparent)` }}
     >
       <Dot color={color} />
@@ -263,7 +266,7 @@ export function Segmented<T extends string>({
 function segment(on: boolean) {
   return `rounded-[6px] border px-3 py-1 text-[13px] focus-visible:outline-2 focus-visible:outline-acc disabled:opacity-45 ${
     on
-      ? "border-transparent bg-accSoft font-medium text-accTx"
+      ? "border-transparent bg-accSoft font-medium text-tx"
       : "border-transparent bg-transparent text-tx3 hover:text-tx2"
   }`;
 }
@@ -386,7 +389,7 @@ export function Empty({
         </span>
       )}
       {title && <h2 className="m-0 text-[15px] font-semibold text-tx">{title}</h2>}
-      {children && <div className="text-[13.5px] text-tx3">{children}</div>}
+      {children && <div className="text-[13.5px] text-tx2">{children}</div>}
       {action && <div className="mt-3">{action}</div>}
     </div>
   );
@@ -553,8 +556,9 @@ export function Tip({
   );
 }
 
-/** A count in a small chip: neutral, as a section's (Inbox; 4.5:1 or more in either theme,
- * styles.test.ts), or in the accent, as Pull's and Push's commits. */
+/** A count in a small chip: neutral, as a section's (Inbox), or on the accent's tint, as Pull's
+ * and Push's commits. Its digits are --tx2 or --tx: 4.5:1 or more in either theme
+ * (styles.test.ts), where the accent's own text on its tint isn't. */
 export function CountChip({
   accent = false,
   className = "",
@@ -562,7 +566,7 @@ export function CountChip({
 }: ComponentProps<"span"> & { accent?: boolean }) {
   return (
     <span
-      className={`rounded-[9px] px-1.5 font-mono text-[11px] leading-[16px] font-semibold ${accent ? "bg-accSoft text-accTx" : "bg-raised text-tx2"} ${className}`}
+      className={`rounded-[9px] px-1.5 font-mono text-[11px] leading-[16px] font-semibold ${accent ? "bg-accSoft text-tx" : "bg-raised text-tx2"} ${className}`}
       {...props}
     />
   );

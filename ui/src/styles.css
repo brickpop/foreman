@@ -25,11 +25,11 @@
   --tx: light-dark(#1f2328, #cdd9e5);
   --tx2: light-dark(#424a53, #adbac7);
   --tx3: light-dark(#59636e, #96a2af);
-  --tx4: light-dark(#6e7781, #848f9c);
-  --ok: light-dark(#1a7f37, #57ab5a);
+  --tx4: light-dark(#636c76, #929daa);
+  --ok: light-dark(#1a7f37, #5cae5f);
   --info: light-dark(#0550ae, #6cb6ff);
-  --team: light-dark(#8250df, #b083f0);
-  --err: light-dark(#cf222e, #f47067);
+  --team: light-dark(#8250df, #b287f0);
+  --err: light-dark(#cf222e, #f4746c);
   /* Attention, whatever the accent: what needs the CEO, waits, or warns. */
   --attn: light-dark(#bf8700, #c69026);
   --attnTx: light-dark(#845300, #e8bd5c);

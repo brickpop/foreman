@@ -294,7 +294,7 @@ function highlight(text: string): React.ReactNode[] {
   return text.split(/(\{[a-z.]+\})/).map((part, i) =>
     /^\{[a-z.]+\}$/.test(part) ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
-      <span key={i} className="rounded-[3px] bg-accSoft px-0.5 text-accTx">
+      <span key={i} className="rounded-[3px] bg-accSoft px-0.5 text-tx">
         {part}
       </span>
     ) : (

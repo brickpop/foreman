@@ -458,7 +458,7 @@ function AgentSession({
                       pick(o);
                     }}
                     className={`rounded-md px-2.5 py-1.5 text-left text-[13px] font-semibold ${
-                      i === mention.index ? "bg-accSoft text-accTx" : "text-tx2 hover:bg-hover"
+                      i === mention.index ? "bg-accSoft text-tx" : "text-tx2 hover:bg-hover"
                     }`}
                   >
                     {o}

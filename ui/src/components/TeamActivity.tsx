@@ -32,15 +32,15 @@ export function namesOf(teams: Team[], deployment: string): Names {
   };
 }
 
-/** An agent's name as a label, in the primary colour; the CEO and Foreman
- * stand apart. */
+/** An agent's name as a label, on the accent's tint (its text --tx: the accent's own falls
+ * short of 4.5:1 there); the CEO and Foreman stand apart. */
 function NameTag({ id, name }: { id: string; name: Names }) {
   const tone =
     id === "ceo"
       ? "border-line3 bg-raised text-tx"
       : id === "foreman"
-        ? "border-line2 bg-raised text-tx3"
-        : "border-accLine bg-accSoft text-accTx";
+        ? "border-line2 bg-raised text-tx2"
+        : "border-accLine bg-accSoft text-tx";
   return (
     <span
       className={`inline-flex items-center rounded-[5px] border px-1.5 text-[12px] leading-[18px] font-semibold ${tone}`}
@@ -166,7 +166,7 @@ export function CallMap({
               className={`absolute flex -translate-1/2 items-center gap-1.5 rounded-md border px-2 py-[3px] text-[12px] font-semibold ${
                 on
                   ? "border-acc bg-acc text-accInk"
-                  : "border-accLine bg-accSoft text-accTx hover:border-acc"
+                  : "border-accLine bg-accSoft text-tx hover:border-acc"
               }`}
               style={{ left: p.x, top: p.y }}
               title={s ? `${name(id)} · ${s}` : undefined}
@@ -275,7 +275,7 @@ function Bubble({
     <div
       className={`flex max-w-[88%] flex-col gap-1 rounded-xl border px-3 py-2 ${
         first
-          ? "self-start rounded-tl-sm border-line bg-raised"
+          ? "self-start rounded-tl-sm border-line bg-panel"
           : "self-end rounded-tr-sm border-line2 bg-panel"
       }`}
     >

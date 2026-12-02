@@ -53,6 +53,8 @@ const lift = (
   .slice(1)
   .map(Number);
 const blue = tokens(':root,\n[data-accent="blue"]');
+/** The text tokens: each one is read on the page, in the side panel and on panels. */
+const text = ["tx", "tx2", "tx3", "tx4", "ok", "info", "team", "err", "attnTx"];
 const themes = [
   ["light", 0],
   ["dark", 1],
@@ -65,17 +67,31 @@ describe("the palettes", () => {
   });
 
   for (const [theme, i] of themes) {
-    it(`keeps ${theme}'s text readable on its page`, () => {
-      for (const name of ["tx", "tx2", "tx3", "tx4", "ok", "info", "team", "err", "attnTx"]) {
-        expect(contrast(root[name][i], root.bg[i]), name).toBeGreaterThanOrEqual(4.5);
-      }
+    it(`keeps ${theme}'s text readable on its page, in the side panel and on panels`, () => {
+      // The side panel and the rail are --side (Wiki, Repos, the Inbox's entries); cards,
+      // dialogs and request panels are --panel.
+      for (const name of text)
+        for (const surface of ["bg", "side", "panel"])
+          expect(
+            contrast(root[name][i], root[surface][i]),
+            `${name} on ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5);
+      // Text on --raised (chips, a picked or active row) and on --head (a card's header band,
+      // the same colour in dark) is --tx or --tx2 only (design-system.md): the others fall
+      // short there.
+      for (const name of ["tx", "tx2"])
+        for (const surface of ["raised", "head"])
+          expect(
+            contrast(root[name][i], root[surface][i]),
+            `${name} on ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5);
+      // A status pill in a header band: its word in --tx on its colour at 16% (StatusPill, ui.tsx).
+      for (const status of ["ok", "attn", "tx4"])
+        expect(
+          contrast(root.tx[i], mix(root[status][i], root.head[i], 0.16)),
+          `status pill on ${status}`,
+        ).toBeGreaterThanOrEqual(4.5);
       expect(contrast(root.attnInk[i], root.attn[i]), "attnInk").toBeGreaterThanOrEqual(4.5);
-      // A card's header band: its name and its status pill's word.
-      for (const name of ["tx", "tx2"]) {
-        expect(contrast(root[name][i], root.head[i]), `${name} on head`).toBeGreaterThanOrEqual(
-          4.5,
-        );
-      }
     });
 
     // The amber notice (DeployDialog, the wiki's unreadable-header notices) is
@@ -130,9 +146,22 @@ describe("the palettes", () => {
           );
     });
 
-    // A neutral CountChip (the Inbox's counts): --tx2 on --raised.
-    it(`keeps ${theme}'s count chips readable`, () => {
-      expect(contrast(root.tx2[i], root.raised[i])).toBeGreaterThanOrEqual(4.5);
+    // Text on the accent's tint (--accSoft) is --tx, wherever the tint sits: an accent
+    // CountChip and an agent's name tag (bg, side, panel), the current file in a file tree
+    // (side), a picked Segmented option (bg, panel), a picked @-mention (panel), a template's
+    // placeholder (term). The accent's own text falls short of 4.5:1 on its tint.
+    it(`keeps ${theme}'s text on the accent's tint readable`, () => {
+      const share = Number(css.match(/--accSoft: color-mix\(in srgb, var\(--accTx\) (\d+)%/)?.[1]);
+      expect(share).toBeGreaterThan(0);
+      for (const accent of accents) {
+        const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
+        for (const surface of ["bg", "side", "panel", "term"]) {
+          const tint = mix(own.accTx[i], root[surface][i], share / 100);
+          expect(contrast(root.tx[i], tint), `${accent} tint on ${surface}`).toBeGreaterThanOrEqual(
+            4.5,
+          );
+        }
+      }
     });
 
     it(`keeps every accent readable in ${theme}`, () => {

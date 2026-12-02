@@ -210,13 +210,15 @@ function Entry({
   const lines = (title: string, about: string) => (
     <>
       <span
-        // In the accent colour, the line under it neutral (the CEO, 2026-11-28); picked, --tx,
-        // as the accents don't reach 4.5:1 on --raised.
+        // In the accent colour, the line under it neutral (the CEO, 2026-11-28); picked, --tx and
+        // --tx2, the only text on --raised (design-system.md).
         className={`truncate text-[13px] ${selected ? "text-tx" : "text-accTx"} ${strong ? "font-medium" : ""}`}
       >
         {title}
       </span>
-      <span className="truncate text-[11.5px] text-tx4">{about}</span>
+      <span className={`truncate text-[11.5px] ${selected ? "text-tx2" : "text-tx4"}`}>
+        {about}
+      </span>
     </>
   );
   if (e.request?.kind === "review" && !e.review) {

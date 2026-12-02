@@ -9,16 +9,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/agentic-wiki/wiki/index"
+
+	"github.com/brickpop/foreman/internal/fsroot"
 )
 
 // renameMessage is the commit message of the rewrite.
@@ -74,8 +74,13 @@ func emptyTable(rest []string) bool {
 // writing. A commit that fails is only logged: the file is renamed already,
 // and is committed with the next commit that takes it.
 func (w *Wikis) migrate(dir string) error {
-	file := filepath.Join(dir, "wiki.toml")
-	raw, err := os.ReadFile(file)
+	// The lead writes the HQ: read and written only inside it (fsroot).
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil // no wiki here: build says so
+	}
+	defer root.Close()
+	raw, err := root.ReadFile("wiki.toml")
 	if err != nil {
 		return nil // no wiki here: build says so
 	}
@@ -83,8 +88,7 @@ func (w *Wikis) migrate(dir string) error {
 	if renamed == string(raw) {
 		return nil
 	}
-	// A symlink would have Foreman write wherever it points.
-	info, err := os.Lstat(file)
+	info, err := root.Lstat("wiki.toml")
 	if err != nil {
 		return err
 	}
@@ -96,7 +100,9 @@ func (w *Wikis) migrate(dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := replace(file, []byte(renamed), info.Mode().Perm()); err != nil {
+	// By rename: no reader ever sees half of it, and nothing at the path is
+	// written through. Its temporary name is hidden, so the watcher ignores it.
+	if err := fsroot.Replace(root, "wiki.toml", []byte(renamed), info.Mode().Perm()); err != nil {
 		return err
 	}
 	if !pending {
@@ -105,28 +111,6 @@ func (w *Wikis) migrate(dir string) error {
 		}
 	}
 	return nil
-}
-
-// replace writes data to file through a temporary file and a rename, so no
-// reader ever sees half of it. The temporary file is hidden, so the watcher
-// ignores it.
-func replace(file string, data []byte, perm fs.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(file), "."+filepath.Base(file)+"-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) // after the rename, there is nothing left to remove
-	_, err = tmp.Write(data)
-	if err == nil {
-		err = tmp.Chmod(perm)
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), file)
 }
 
 // configProblems are wiki.toml's problems that belong to no one board: the

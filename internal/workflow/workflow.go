@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/brickpop/foreman/internal/agentlink"
 	"github.com/brickpop/foreman/internal/events"
+	"github.com/brickpop/foreman/internal/fsroot"
 	"github.com/brickpop/foreman/internal/git"
 	"github.com/brickpop/foreman/internal/home"
 	"github.com/brickpop/foreman/internal/store"
@@ -937,13 +939,11 @@ func (t tool) contribute(ctx context.Context, kind, title, body string) agentlin
 	}
 	// A draft for the lead to file in the wiki or drop, so not in git: the
 	// project's shared files, which every agent reads (the CEO, 2026-11-18).
-	dir := filepath.Join(t.project.Files, home.FilesShared, Contributions)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return gitError(err)
-	}
+	shared := filepath.Join(t.project.Files, home.FilesShared)
+	dir := filepath.Join(shared, Contributions)
 	content := fmt.Sprintf("---\ntype: note\nkind: %s\nauthor: %s\ndeployment: %s\n---\n\n# %s\n\n%s\n",
 		kind, t.c.Instance.AgentID, t.c.Deployment.ID, title, body)
-	file, err := create(dir, fmt.Sprintf("%s-%s-%s", t.w.Now().Format("2006-01-02"), t.c.Instance.AgentID, slug(title)), content)
+	file, err := create(shared, Contributions, fmt.Sprintf("%s-%s-%s", t.w.Now().Format("2006-01-02"), t.c.Instance.AgentID, slug(title)), content)
 	if err != nil {
 		return gitError(err)
 	}
@@ -957,24 +957,30 @@ func (t tool) contribute(ctx context.Context, kind, title, body string) agentlin
 	return agentlink.Result{Text: "Filed " + path + "."}
 }
 
-// create writes a new file named base.md in dir (base-2.md, … when taken),
-// never over another, and returns its name.
-func create(dir, base, content string) (string, error) {
+// create writes a new file named base.md in the folder sub of shared, the
+// project's shared files (base-2.md, … when taken), never over another, and
+// returns its name. Every agent writes shared: a symlink there must never lead
+// the agent's text to a host folder, so it goes through an os.Root at shared.
+func create(shared, sub, base, content string) (string, error) {
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		return "", err
+	}
+	root, err := os.OpenRoot(shared)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(sub, 0o755); err != nil {
+		return "", err
+	}
 	for n := 1; n < 100; n++ {
 		name := base + ".md"
 		if n > 1 {
 			name = fmt.Sprintf("%s-%d.md", base, n)
 		}
-		f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if errors.Is(err, os.ErrExist) {
+		err := fsroot.Create(root, filepath.Join(sub, name), []byte(content), 0o644)
+		if errors.Is(err, fs.ErrExist) {
 			continue
-		}
-		if err != nil {
-			return "", err
-		}
-		_, err = f.WriteString(content)
-		if cerr := f.Close(); err == nil {
-			err = cerr
 		}
 		return name, err
 	}

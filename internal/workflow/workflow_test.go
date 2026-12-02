@@ -544,6 +544,23 @@ func TestContributeSavesADraftAndTellsTheLead(t *testing.T) {
 	}
 }
 
+// Every agent writes the shared files: a contributions folder made a symlink
+// to a host folder never gets the agent's text there.
+func TestContributeNeverWritesThroughASymlink(t *testing.T) {
+	f := newFixture(t)
+	shared, outside := filepath.Join(f.root, "ledger", "files", "shared"), t.TempDir()
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(shared, "contributions")); err != nil {
+		t.Fatal(err)
+	}
+	f.refused("tove", "contribute", map[string]string{"kind": "note", "title": "autostart", "body": "[Desktop Entry]"}, "git_error")
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("written outside the shared files: %v", entries)
+	}
+}
+
 func TestContributeRefusals(t *testing.T) {
 	f := newFixture(t)
 	f.refused("tove", "contribute", map[string]string{"kind": "rant", "title": "x", "body": "x"}, "bad_kind")

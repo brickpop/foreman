@@ -410,3 +410,25 @@ func TestAsks(t *testing.T) {
 		}
 	}
 }
+
+// The instance's .claude.json is the agent's to write: one it made a symlink
+// to a host JSON file (the CEO's credentials) is never read into the record
+// Foreman writes back where the agent reads it.
+func TestAccountNeverReadsThroughASymlink(t *testing.T) {
+	a, s := setup(t)
+	secret := filepath.Join(t.TempDir(), "config.json")
+	write(t, secret, `{"auths":{"registry":{"auth":"c2VjcmV0"}}}`)
+	if err := os.MkdirAll(ConfigDir(s.Dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(ConfigDir(s.Dir), ".claude.json")); err != nil {
+		t.Fatal(err)
+	}
+	l, err := a.Launch(s)
+	if err == nil {
+		if _, leaked := file(t, l, ".claude.json")["auths"]; leaked {
+			t.Fatal("the host file's content went into the agent's .claude.json")
+		}
+	}
+	t.Logf("launch: %v", err)
+}

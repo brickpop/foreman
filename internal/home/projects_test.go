@@ -1269,3 +1269,26 @@ func TestRenameRepoRecordFailureRollsBack(t *testing.T) {
 		t.Errorf("not committed: %v %+v", err, p.Repos)
 	}
 }
+
+// The lead writes the HQ: a scaffold folder it made a symlink to a host
+// folder never gets the starter files there.
+func TestScaffoldNeverWritesThroughASymlink(t *testing.T) {
+	h := loaded(t, nil)
+	p, _, err := h.NewProject(ctx, "ledger", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	if err := os.RemoveAll(filepath.Join(p.Path, "backlog")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(p.Path, "backlog")); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(filepath.Join(p.Path, "technical-debt.md"))
+	err = h.Scaffold(ctx, "ledger")
+	t.Logf("scaffold: %v", err)
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("written outside the HQ: %v", entries)
+	}
+}

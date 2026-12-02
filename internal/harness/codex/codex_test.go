@@ -173,7 +173,7 @@ func TestFreshStartNeverContinuesAnOlderConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := harness.WriteFiles(l.Files); err != nil {
+	if err := harness.WriteFiles(s.Dir, l.Files); err != nil {
 		t.Fatal(err)
 	}
 	s.Continue = true
@@ -198,7 +198,7 @@ func TestTheLoginIsSharedThroughTheLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := harness.WriteFiles(l.Files); err != nil {
+	if err := harness.WriteFiles(s.Dir, l.Files); err != nil {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(s.Login, "codex", "auth.json"), `{"tokens":{"refreshed":true}}`)

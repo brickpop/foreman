@@ -378,21 +378,9 @@ func samePath(a, b string) bool {
 	return errA == nil && errB == nil && ra == rb
 }
 
-// writeLink makes dir's .git a file naming gitDir. Written beside it and
-// renamed over it, so a symlink an agent put there is replaced, never
-// followed.
+// writeLink makes dir's .git a file naming gitDir, put in place by rename
+// inside the agent's sandbox (replaceIn): a symlink an agent put there, or
+// at a folder above, is replaced or refused, never followed.
 func writeLink(dir, gitDir string) error {
-	tmp, err := os.CreateTemp(dir, ".git-link-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString("gitdir: " + gitDir + "\n"); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, ".git"))
+	return replaceIn(dir, filepath.Join(dir, ".git"), []byte("gitdir: "+gitDir+"\n"))
 }

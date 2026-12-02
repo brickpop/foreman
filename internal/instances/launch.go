@@ -109,17 +109,23 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 		return nil, err
 	}
 	mounted := []string{} // kept on the instance: open refuses any other repo (not on Direct)
+	// Inside the sandbox, only through it (os.Root): the agent writes it.
+	box, err := os.OpenRoot(sandbox)
+	if err != nil {
+		return nil, err
+	}
+	defer box.Close()
 	for _, repo := range project.Repos {
 		worktree := filepath.Join(sandbox, repo.ID)
 		// A symlink or a file the agent left in its place (the agent is
 		// stopped now) goes, never followed: mounted, a symlink would put
 		// any folder of the CEO's in the container, writable.
-		if info, err := os.Lstat(worktree); err == nil && !info.IsDir() {
-			if err := os.Remove(worktree); err != nil {
+		if info, err := box.Lstat(repo.ID); err == nil && !info.IsDir() {
+			if err := box.Remove(repo.ID); err != nil {
 				return nil, err
 			}
 		}
-		if err := os.MkdirAll(worktree, 0o755); err != nil {
+		if err := box.MkdirAll(repo.ID, 0o755); err != nil {
 			return nil, err
 		}
 		if real, err := filepath.EvalSymlinks(worktree); err != nil || real != filepath.Join(realSandbox, repo.ID) {
@@ -216,7 +222,7 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 	if err != nil {
 		return nil, err
 	}
-	if err := harness.WriteFiles(l.Files); err != nil {
+	if err := harness.WriteFiles(dir, l.Files); err != nil {
 		return nil, err
 	}
 	image, err := m.Images.Ensure(ctx, project.ID)

@@ -27,7 +27,7 @@ func TestOnlyThisDeploymentsConversationContinues(t *testing.T) {
 	if !c.Continues() {
 		t.Error("a conversation without a fresh-start list doesn't continue")
 	}
-	if err := WriteFiles([]File{c.FreshStart()}); err != nil {
+	if err := WriteFiles(dir, []File{c.FreshStart()}); err != nil {
 		t.Fatal(err)
 	}
 	if c.Continues() {

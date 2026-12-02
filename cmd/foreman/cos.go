@@ -88,7 +88,7 @@ func (c *chiefOfStaff) Start(ctx context.Context, opener string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if err := harness.WriteFiles(l.Files); err != nil {
+	if err := harness.WriteFiles(session.Dir, l.Files); err != nil {
 		return "", err
 	}
 	image, err := c.images.Ensure(ctx, "")

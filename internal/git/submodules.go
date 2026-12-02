@@ -2,7 +2,6 @@ package git
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -162,7 +161,7 @@ func (g *CLI) updateOne(ctx context.Context, dir string, recursive, shallow bool
 	module, sub := filepath.Join(strings.TrimSpace(gitDir), "modules", name), filepath.Join(dir, path)
 	// Not checked out yet: its folder holds nothing to keep, as for a
 	// fresh clone.
-	_, err = os.Lstat(filepath.Join(sub, ".git"))
+	_, err = lstatIn(dir, filepath.Join(sub, ".git"))
 	fresh := err != nil
 	_, err = os.Stat(filepath.Join(module, "HEAD"))
 	made := err != nil
@@ -171,7 +170,7 @@ func (g *CLI) updateOne(ctx context.Context, dir string, recursive, shallow bool
 	}
 	defer func() {
 		if err != nil && fresh { // nothing half checked out
-			_ = os.Remove(filepath.Join(sub, ".git"))
+			_ = removeIn(dir, filepath.Join(sub, ".git"))
 			if made {
 				_ = os.RemoveAll(module)
 			}
@@ -209,7 +208,7 @@ func (g *CLI) updateOne(ctx context.Context, dir string, recursive, shallow bool
 // .git and never reads it: agents and the CEO's shell find the submodule
 // through it.
 func linkSubmodule(ctx context.Context, dir, module, sub, url string) error {
-	if err := os.MkdirAll(sub, 0o755); err != nil {
+	if err := mkdirAllIn(dir, sub); err != nil {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(module, "HEAD")); err != nil {
@@ -222,7 +221,7 @@ func linkSubmodule(ctx context.Context, dir, module, sub, url string) error {
 			}
 		}
 	}
-	if info, err := os.Lstat(filepath.Join(sub, ".git")); err == nil && !info.Mode().IsRegular() {
+	if info, err := lstatIn(dir, filepath.Join(sub, ".git")); err == nil && !info.Mode().IsRegular() {
 		return fmt.Errorf("%w: %s holds a repo of its own", ErrSubmoduleExists, sub)
 	}
 	toSub, _ := filepath.Rel(module, sub)
@@ -526,7 +525,7 @@ func dropLeftovers(ctx context.Context, dir string) error {
 		if out, err := run(ctx, sub, "status", "--porcelain"); err != nil || strings.TrimSpace(out) != "" {
 			continue // changed in it: the agent decides
 		}
-		if err := os.RemoveAll(sub); err != nil {
+		if err := removeAllIn(dir, sub); err != nil {
 			return err
 		}
 	}
@@ -749,8 +748,8 @@ func (g *CLI) SetSubmodule(ctx context.Context, dir, path, ref, url, message str
 		}
 		defer func() {
 			if err != nil { // nothing half-added
-				_ = os.RemoveAll(sub)
-				_ = os.RemoveAll(modules)
+				_ = removeAllIn(dir, sub)
+				_ = os.RemoveAll(modules) // Foreman's own, in the record
 			}
 		}()
 		if err := linkSubmodule(ctx, dir, modules, sub, url); err != nil {
@@ -991,31 +990,9 @@ func addToGitmodules(ctx context.Context, dir string, gitmodules []byte, path, u
 	if err != nil {
 		return err
 	}
-	if err := renameInto(dir, ".gitmodules", data); err != nil {
+	if err := replaceIn(dir, filepath.Join(dir, ".gitmodules"), data); err != nil {
 		return err
 	}
 	_, err = run(ctx, dir, "update-index", "--add", "--cacheinfo", "100644,"+strings.TrimSpace(blob)+",.gitmodules")
 	return err
-}
-
-// renameInto puts data at name in the folder dir: written to a new file there,
-// then renamed over name, so whatever was at name (a symlink, a FIFO) is
-// replaced, never followed.
-func renameInto(dir, name string, data []byte) error {
-	f, err := os.CreateTemp(dir, "."+name+".foreman-*")
-	if err != nil {
-		return err
-	}
-	_, werr := f.Write(data)
-	merr := f.Chmod(0o644) // on the file made, never by its path
-	cerr := f.Close()
-	if err := cmp.Or(werr, merr, cerr); err != nil {
-		_ = os.Remove(f.Name())
-		return err
-	}
-	if err := os.Rename(f.Name(), filepath.Join(dir, name)); err != nil {
-		_ = os.Remove(f.Name())
-		return err
-	}
-	return nil
 }

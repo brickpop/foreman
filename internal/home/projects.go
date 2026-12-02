@@ -20,6 +20,7 @@ import (
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/brickpop/foreman/internal/fsroot"
 	"github.com/brickpop/foreman/internal/git"
 	"github.com/brickpop/foreman/internal/profiles"
 	"github.com/brickpop/foreman/internal/store"
@@ -553,19 +554,29 @@ func starterFile(project, file string) (string, error) {
 	return strings.ReplaceAll(string(data), "{project}", project), err
 }
 
-// writeScaffold writes the scaffold files dir lacks, never overwriting one,
-// and returns those it wrote.
+// writeScaffold writes the scaffold files dir (the project's HQ) lacks, never
+// overwriting one, and returns those it wrote. The lead writes the HQ: a
+// symlink there must never lead these writes to a host file, so they go
+// through an os.Root at dir.
 func writeScaffold(project, dir string) ([]string, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil { // a new project's
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
 	var created []string
 	for _, f := range scaffold {
-		if exists(filepath.Join(dir, f.File)) {
+		if hasScaffold(root, f.File) {
 			continue
 		}
 		content, err := starterFile(project, f.File)
 		if err != nil {
 			return created, err
 		}
-		if err := makeFile(filepath.Join(dir, f.File), content); err != nil {
+		if err := makeFile(root, f.File, content); err != nil {
 			return created, err
 		}
 		created = append(created, f.File)
@@ -578,11 +589,19 @@ func exists(path string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
-func makeFile(path, content string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+// makeFile writes a new file at path inside root, never over one.
+func makeFile(root *os.Root, path, content string) error {
+	if err := root.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(content), 0o644)
+	return fsroot.Create(root, path, []byte(content), 0o644)
+}
+
+// hasScaffold says whether the HQ in root has the scaffold file f: anything
+// there counts, and so does a path that leads out of the HQ (never written).
+func hasScaffold(root *os.Root, f string) bool {
+	_, err := root.Lstat(f)
+	return !errors.Is(err, fs.ErrNotExist)
 }
 
 // Missing lists the scaffold files the project's HQ lacks: deleted, or
@@ -593,8 +612,16 @@ func (h *Home) Missing(id string) ([]Missing, error) {
 		return nil, err
 	}
 	out := []Missing{}
+	// Through the HQ's root, as writeScaffold checks: the lead writes it.
+	root, err := os.OpenRoot(p.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return append(out, scaffold...), nil // no HQ here: it lacks them all
+	} else if err != nil {
+		return nil, err
+	}
+	defer root.Close()
 	for _, f := range scaffold {
-		if !exists(filepath.Join(p.Path, f.File)) {
+		if !hasScaffold(root, f.File) {
 			out = append(out, f)
 		}
 	}

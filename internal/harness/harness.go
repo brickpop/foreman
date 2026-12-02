@@ -6,9 +6,11 @@ package harness
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/brickpop/foreman/internal/fsroot"
 	"github.com/brickpop/foreman/internal/runner"
 )
 
@@ -111,22 +113,35 @@ type Adapter interface {
 	Connected(dir string) bool
 }
 
-// WriteFiles writes a launch's files, creating their folders.
-func WriteFiles(files []File) error {
+// WriteFiles writes a launch's files, creating their folders, in the
+// instance's harness folder dir. The agent can write that folder (it is
+// mounted), so a symlink there, at a file or at a folder above one, must
+// never lead Foreman's writes to a host file: everything goes through an
+// os.Root at dir, and a file outside it is refused.
+func WriteFiles(dir string, files []File) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	for _, f := range files {
-		if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
+		rel, err := filepath.Rel(dir, f.Path)
+		if err != nil || !filepath.IsLocal(rel) {
+			return fmt.Errorf("harness: %s isn't inside %s", f.Path, dir)
+		}
+		if err := root.MkdirAll(filepath.Dir(rel), 0o700); err != nil {
 			return err
 		}
+		// Replaced, never written through: a symlink at the path goes.
 		if f.Link != "" {
-			if err := os.Remove(f.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			if err := os.Symlink(f.Link, f.Path); err != nil {
-				return err
-			}
-			continue
+			err = fsroot.ReplaceLink(root, rel, f.Link)
+		} else {
+			err = fsroot.Replace(root, rel, f.Data, f.Mode)
 		}
-		if err := os.WriteFile(f.Path, f.Data, f.Mode); err != nil {
+		if err != nil {
 			return err
 		}
 	}

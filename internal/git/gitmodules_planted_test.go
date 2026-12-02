@@ -96,28 +96,6 @@ func plantGitmodules(t *testing.T, wt string, plant func(path string) error) {
 	}
 }
 
-// The worktree's file is put in place by rename: a symlink an agent swaps in
-// after the check is replaced, and what it names is left as it was.
-func TestRenameIntoReplacesASymlink(t *testing.T) {
-	dir, outside := t.TempDir(), filepath.Join(t.TempDir(), "host-file")
-	write(t, outside, "the CEO's\n")
-	if err := os.Symlink(outside, filepath.Join(dir, ".gitmodules")); err != nil {
-		t.Fatal(err)
-	}
-	if err := renameInto(dir, ".gitmodules", []byte("new\n")); err != nil {
-		t.Fatal(err)
-	}
-	if info, err := os.Lstat(filepath.Join(dir, ".gitmodules")); err != nil || !info.Mode().IsRegular() {
-		t.Errorf("not a regular file: %v, %v", info, err)
-	}
-	if read(t, filepath.Join(dir, ".gitmodules")) != "new\n" || read(t, outside) != "the CEO's\n" {
-		t.Error("written through the symlink")
-	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
-		t.Errorf("left behind: %v", entries)
-	}
-}
-
 // An agent's own edit to .gitmodules, not committed, isn't lost to an added
 // submodule: set_submodule refuses until it is committed. Then the add goes
 // through, the worktree's file the index's.

@@ -185,7 +185,7 @@ func TestARestartContinuesOnlyThisDeploymentsConversation(t *testing.T) {
 	if got := l.Command[len(l.Command)-2:]; !reflect.DeepEqual(got, []string{"--", s.Opener}) || slices.Contains(l.Command, "--continue") {
 		t.Errorf("first start %v", l.Command)
 	}
-	if err := harness.WriteFiles(l.Files); err != nil {
+	if err := harness.WriteFiles(s.Dir, l.Files); err != nil {
 		t.Fatal(err)
 	}
 	s.Continue = true

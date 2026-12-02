@@ -196,6 +196,9 @@ func Compose(in Input) string {
 	if has("commit") && code {
 		line("%s", provingTests)
 	}
+	if lead && has("commit") && code {
+		line("%s", standsAlone(len(in.Team.Roster()) > 1))
+	}
 	line("The project's HQ: %s (its one shared checkout, the same for every agent)", in.HQ)
 	line("Knowledge base: the HQ itself, a wiki at its root, $PROJECT_HQ in your environment (%s)", wikiAccess(lead, has))
 	line("It is the project's live wiki, not a copy: the whole team reads the same files, so what is written there is shared at once.")
@@ -392,6 +395,17 @@ const fewRequests = "Prefer few merge requests open at once, on topics that don'
 const provingTests = "Tests bound for a merge assert correct behaviour only. A test that passes while a bug exists (a proof, a repro) stays on its own branch, " +
 	"and lands with the fix, as the fix's regression test."
 
+// standsAlone keeps the HQ out of the code repos: a repo is read, cloned and
+// reviewed without it (the CEO, 2026-12-02).
+func standsAlone(team bool) string {
+	s := "Never reference the HQ or its wiki in anything committed to a code repo (code, comments, commit messages, docs, tests): no HQ paths, entry or card names, or links to them. " +
+		"The repo must stand on its own. Its own docs folder is part of the repo, so you may reference it."
+	if team {
+		s += " Hold your teammates' hand-offs to the same rule before you merge them."
+	}
+	return s
+}
+
 // leadReviews and memberReviews keep anything up for review or a decision
 // whole, in one place everyone can read.
 const (
@@ -444,13 +458,21 @@ const howYouLead = "- The CEO decides designs. While designing, you prepare prop
 	"- While a question to the CEO is open, hold your requests to the rest of the team until you get the answers you need, or until the CEO tells you to let them continue. Never fan out many questions at once.\n" +
 	"- Keep each card's status true, the moment it changes: in-progress when you decide to start it, blocked when you see something blocks it, done when it merges. Just change the status: no extra process."
 
+// wikiLinks: the CEO reads the lead's messages in Foreman, where an entry's
+// link opens it and a file path doesn't (the CEO, 2026-12-02).
+func wikiLinks(project string) string {
+	return fmt.Sprintf("When you name a wiki entry to the CEO, give its link, never its file path: Foreman's address, then /projects/%s/wiki?entry=<its path from the HQ root>, "+
+		"for example <address>/projects/%s/wiki?entry=backlog/index.md. The address is FOREMAN_URL in your environment (echo $FOREMAN_URL): write it out in full, since nothing expands it in a message. "+
+		"The same for every entry, task cards included.", project, project)
+}
+
 func ceoSection(in Input, lead, asking bool) string {
 	if lead {
 		s := "The CEO talks to you."
 		if asking {
 			s += " Break requests down and delegate with ask()."
 		}
-		return s + "\n" + ceoBrief
+		return s + "\n" + ceoBrief + "\n" + wikiLinks(in.Project)
 	}
 	leadName := in.Team.Agents[in.Team.Lead].Name
 	return fmt.Sprintf("The CEO normally talks to %s. If the CEO instructs you directly, do it, and tell %s if it's relevant to the team.", leadName, leadName)

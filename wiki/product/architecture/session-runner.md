@@ -83,6 +83,8 @@ If sharing doesn't hold for some harness, the fallbacks are a **keeper** (the lo
 
 **Trusted repos.** Only each repo's `.git` is mounted, so Podman makes the folder that holds it, owned by the container's `root`. Git refuses a repo in a folder owned by another user ("dubious ownership"), which would stop agents reading a repo they haven't opened (`git -C <repo path> log main`). So the Podman launch tells git to trust each mounted repo at its exact real path, through the environment: `GIT_CONFIG_COUNT`, then `GIT_CONFIG_KEY_<i>=safe.directory` and `GIT_CONFIG_VALUE_<i>=<repo path>` for each one. Git trusts nothing else, and the CEO's `~/.gitconfig` is left as it is. A container's mounts and environment are both set when it starts, so the two always match. The Direct engine mounts nothing and needs none of it.
 
+**Foreman's address.** Every agent's environment, on Podman and Direct alike, has `FOREMAN_URL`: the address of Foreman's web UI as it prints and opens it at start, without the token (for example `http://127.0.0.1:8888`). The lead links wiki entries there for the CEO ([Session prompt → Wiki links and clean repos](./session-prompt.md)), and the CEO's browser already has its login cookie for that host. The token never reaches an agent. An agent running when Foreman's port changes keeps the old address until it restarts (the CEO accepted this, 2026-12-02). `PROJECT_HQ` sits beside it ([Sandboxes and git](./sandboxes-and-git.md)).
+
 ## Direct engine (tests and development)
 
 - Spawns the command directly on the host in a pseudo-terminal (the approach of the original PTY proof of concept).

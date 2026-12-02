@@ -177,7 +177,10 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("the agent port: %w", err)
 	}
-	url := fmt.Sprintf("http://127.0.0.1:%s/?token=%s", port, token)
+	// The agents get the address without the token (FOREMAN_URL): the CEO's
+	// browser has its cookie already, and the token stays out of their reach.
+	address := "http://127.0.0.1:" + port
+	url := address + "/?token=" + token
 	if err := lock.Announce(url); err != nil {
 		return err
 	}
@@ -286,7 +289,7 @@ func run(args []string, stdout io.Writer) error {
 	manager = instances.New(instances.Deps{
 		Home: h.Root(), Runner: engineRunner, Direct: running == "direct", ContainerShell: containerShell, Images: engineImages, Git: gitCLI, Config: h,
 		Deployments: state.Deployments(), Instances: state.Instances(), Adapters: adapters, Profile: login.Of,
-		OpenLog: openLog, Publish: publish, Agent: agent,
+		OpenLog: openLog, Publish: publish, Agent: agent, URL: address,
 		Blocked: func() error { return checklist.Blocked() }, Requests: state.Requests(),
 		Started: func(ctx context.Context, inst store.Instance, lead bool) {
 			if flow != nil {

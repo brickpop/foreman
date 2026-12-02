@@ -110,6 +110,10 @@ type Deps struct {
 	// the manager back.
 	Publish func(events.Event)
 	Agent   AgentLink
+	// URL is Foreman's web UI, as it prints it at start but without the
+	// token: FOREMAN_URL in each agent's environment, for the links the
+	// lead gives the CEO.
+	URL string
 	// Blocked is nil when agents can start, or why not (Podman isn't running);
 	// deploying and waking refuse meanwhile. nil: always ready.
 	Blocked func() error

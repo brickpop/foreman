@@ -395,6 +395,47 @@ func TestTheLeadsLessons(t *testing.T) {
 	}
 }
 
+// The lead links wiki entries for the CEO, and keeps the HQ out of the code
+// repos, its teammates' hand-offs included.
+func TestTheLeadLinksEntriesAndKeepsTheHQOutOfRepos(t *testing.T) {
+	links := "When you name a wiki entry to the CEO, give its link, never its file path: Foreman's address, then /projects/ledger/wiki?entry=<its path from the HQ root>, for example <address>/projects/ledger/wiki?entry=backlog/index.md. " +
+		"The address is FOREMAN_URL in your environment (echo $FOREMAN_URL): write it out in full, since nothing expands it in a message. The same for every entry, task cards included.\n"
+	alone := "Never reference the HQ or its wiki in anything committed to a code repo (code, comments, commit messages, docs, tests): no HQ paths, entry or card names, or links to them. The repo must stand on its own. Its own docs folder is part of the repo, so you may reference it."
+	hold := " Hold your teammates' hand-offs to the same rule before you merge them.\n"
+
+	lead := Compose(input("mara", Offered(true, true)))
+	// The variable isn't expanded in a message: no link is written with it.
+	if strings.Contains(lead, "$FOREMAN_URL/") {
+		t.Errorf("a link is written with the variable:\n%s", lead)
+	}
+	for _, want := range []string{links, alone + hold} {
+		if !strings.Contains(lead, want) {
+			t.Errorf("lead: missing %q in:\n%s", want, lead)
+		}
+	}
+	member := Compose(input("ilya", Offered(false, true)))
+	for _, absent := range []string{"FOREMAN_URL", "Never reference the HQ"} {
+		if strings.Contains(member, absent) {
+			t.Errorf("member is told %q:\n%s", absent, member)
+		}
+	}
+	// Alone, it has no hand-offs to hold.
+	solo := input("mara", Offered(true, true))
+	solo.Team = home.TeamConfig{Team: "solo", Name: "Solo", Lead: "mara", Agents: map[string]home.Soul{"mara": atlas.Agents["mara"]}}
+	if got := Compose(solo); !strings.Contains(got, alone+"\n") || strings.Contains(got, hold) {
+		t.Errorf("a lead alone:\n%s", got)
+	}
+	// It commits nothing without commit(), nor with no code repo; it still
+	// names entries to the CEO.
+	noRepo := input("mara", Offered(true, false))
+	noRepo.Repos = nil
+	for name, in := range map[string]Input{"no tools": input("mara", nil), "no code repo": noRepo} {
+		if got := Compose(in); strings.Contains(got, "Never reference the HQ") || !strings.Contains(got, links) {
+			t.Errorf("a lead with %s:\n%s", name, got)
+		}
+	}
+}
+
 // The CEO's instructions come last, after Foreman's own rules, which win;
 // none (or only blank lines) adds no section.
 func TestTheCEOsInstructionsComeLast(t *testing.T) {

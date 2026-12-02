@@ -225,8 +225,10 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 	}
 	// PROJECT_HQ names the HQ where it is mounted, the same on the host: the
 	// wiki's root (its AGENTS.md runs `wiki --root "$PROJECT_HQ"`), whatever
-	// the machine's folders (the CEO, 2026-11-16).
-	env := append(slices.Clone(l.Env), "PROJECT_HQ="+project.Path)
+	// the machine's folders (the CEO, 2026-11-16). FOREMAN_URL is where the
+	// CEO opens Foreman: the lead links wiki entries there. An agent running
+	// when Foreman's port changes keeps the old one until it restarts.
+	env := append(slices.Clone(l.Env), "PROJECT_HQ="+project.Path, "FOREMAN_URL="+m.URL)
 	if !m.Direct {
 		env = append(env, gitTrust(gitDirs)...)
 	}

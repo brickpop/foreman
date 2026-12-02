@@ -1669,6 +1669,32 @@ func TestTheMountsAreTheSandboxAndTheReposOnly(t *testing.T) {
 	}
 }
 
+// Every agent, in a container or not, gets FOREMAN_URL: where the CEO opens
+// Foreman, which the lead links wiki entries to.
+func TestEveryAgentKnowsForemansAddress(t *testing.T) {
+	for _, direct := range []bool{false, true} {
+		f := newFixture(t, keepsRunning, 12)
+		rec := &specs{}
+		f.deps.Runner, f.deps.Direct, f.deps.URL = rec, direct, "http://127.0.0.1:8888"
+		f.m = New(f.deps)
+		if _, err := f.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
+			t.Fatal(err)
+		}
+		f.waitStatus("mara@ledger", Running)
+		if err := f.m.Wake(ctx, "tove@ledger"); err != nil {
+			t.Fatal(err)
+		}
+		f.waitStatus("tove@ledger", Running)
+		rec.mu.Lock()
+		for _, spec := range rec.got {
+			if !slices.Contains(spec.Env, "FOREMAN_URL=http://127.0.0.1:8888") {
+				t.Errorf("direct %v: %s's environment has no FOREMAN_URL: %v", direct, spec.Name, spec.Env)
+			}
+		}
+		rec.mu.Unlock()
+	}
+}
+
 // A Direct run mounts nothing, so it keeps no mounted repos: open takes
 // every repo, one added after its start too.
 func TestADirectRunKeepsNoMountedRepos(t *testing.T) {

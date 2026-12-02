@@ -31,6 +31,7 @@ import { setupPending } from "../app/setup";
 import { DeployDialog } from "../components/DeployDialog";
 import { FolderIcon } from "../components/icons";
 import { NewProject } from "../components/NewProject";
+import { NoIsolation } from "../components/NoIsolation";
 import { RequestPanel } from "../components/RequestPanel";
 import { SetupChecklist } from "../components/SetupChecklist";
 import { TeamGrid } from "../components/TeamGrid";
@@ -88,6 +89,7 @@ export function Dashboard() {
           changed until then. {problems.join(" · ")}
         </p>
       )}
+      <NoIsolation />
       {setup.data && setupPending(setup.data) && <SetupChecklist steps={setup.data} />}
       {(home?.backups ?? []).length > 0 && <NotBackedUp backups={home?.backups ?? []} />}
       {asks.length > 0 && (

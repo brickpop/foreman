@@ -26,6 +26,10 @@ While any setup step is left, the setup checklist comes under the header: Forema
 
 While `projects.toml` has problems ([Project config → projects.toml](../models/project-config.md#projectstoml)), a red notice under the header lists them: the projects show as last read and can't be changed until the CEO fixes the file (`GET /api/home`, `projectsProblems`).
 
+## No isolation
+
+While agents run directly on this machine (`GET /api/maintenance`, `running` is `direct`), a red notice under the header says so on every visit: "Agents run with no isolation: they can read Foreman's logins and secrets, and change any branch or file your user can.", with a link to [Settings → Agents](./settings.md), where it's set. Gone while they run in containers. Only the engine running now counts: a change of the setting waits for a restart.
+
 ## Not backed up
 
 The HQs their origin doesn't back up, one callout each (`--attn`; `GET /api/home`, `backups`), after the setup checklist; left out when there are none (the CEO, 2026-11-16: a callout, its path and command copyable). Each names the HQ (Foreman's, or the project's), its path (Mono, truncated) with a button copying it, and the problem: **no origin**, followed in the same paragraph by "Make an empty repo for it (GitHub, GitLab…), then run this with its URL in place of `<its URL>`. Foreman pushes it at every start and stop from then on." and the server's `command`, one step per line (`cd "<path>"`, `git remote add origin <its URL>`, `git push -u origin main`), in a terminal-coloured block with a button copying it (Foreman's git config is the CEO's; Foreman has no field for it); or **not synced with its origin**, with git's reason and no command (a conflict, aborted; uncommitted changes in the way; a remote that refused or couldn't be reached). Judged at the start's [sync](../models/home.md#syncing-the-hqs), and for a project made since, by whether it has an origin. A remote added by hand shows at the next start.

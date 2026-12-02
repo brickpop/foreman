@@ -63,7 +63,7 @@ func TestLaunch(t *testing.T) {
 	if !reflect.DeepEqual(l.Command, []string{"claude", "--dangerously-skip-permissions"}) {
 		t.Errorf("command %v", l.Command)
 	}
-	if !reflect.DeepEqual(l.Env, []string{"CLAUDE_CONFIG_DIR=" + dir}) {
+	if !reflect.DeepEqual(l.Env, []string{"CLAUDE_CONFIG_DIR=" + dir, "DISABLE_AUTOUPDATER=1"}) {
 		t.Errorf("env %v", l.Env)
 	}
 	want := []runner.Mount{{Source: filepath.Join(s.Login, ".credentials.json"), Target: filepath.Join(dir, ".credentials.json")}}
@@ -192,7 +192,7 @@ func TestLaunchWithTheAgentLink(t *testing.T) {
 	if !reflect.DeepEqual(l.Command, want) {
 		t.Errorf("command %v", l.Command)
 	}
-	if !reflect.DeepEqual(l.Env, []string{"CLAUDE_CONFIG_DIR=" + dir, "FOREMAN_AGENT_URL=http://h:1", "FOREMAN_AGENT_TOKEN=t0k"}) {
+	if !reflect.DeepEqual(l.Env, []string{"CLAUDE_CONFIG_DIR=" + dir, "DISABLE_AUTOUPDATER=1", "FOREMAN_AGENT_URL=http://h:1", "FOREMAN_AGENT_TOKEN=t0k"}) {
 		t.Errorf("env %v", l.Env)
 	}
 	server := file(t, l, "mcp.json")["mcpServers"].(map[string]any)["foreman"].(map[string]any)
@@ -324,6 +324,70 @@ func TestARestartContinuesOnlyThisDeploymentsConversation(t *testing.T) {
 		if filepath.Base(f.Path) == "foreman-fresh-start" {
 			t.Error("a restart rewrote the fresh-start list")
 		}
+	}
+}
+
+// A restart continues the conversation whatever session records earlier
+// containers left: they go just before the process starts (Before), never at
+// the launch alone, which a start finding the process running doesn't
+// follow; the conversations stay. A sessions folder the agent made a symlink
+// only loses the link; a config dir it made one is refused, saying so.
+func TestARestartDropsStaleSessionRecords(t *testing.T) {
+	a, s := setup(t)
+	dir := ConfigDir(s.Dir)
+	conversation := filepath.Join(dir, "projects", "-ws-ledger", "this-deployment.jsonl")
+	write(t, conversation, "{}\n")
+	write(t, filepath.Join(dir, "sessions", "2.json"), `{"pid":2,"sessionId":"826ab0d1","pidDomain":"linux::pid:[4026533403]","status":"busy"}`)
+	write(t, filepath.Join(dir, "sessions", "2.0123.key"), "k")
+	s.Continue = true
+	l, err := a.Launch(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(l.Command, []string{"claude", "--dangerously-skip-permissions", "--continue"}) {
+		t.Errorf("command %v", l.Command)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sessions", "2.json")); err != nil {
+		t.Errorf("the launch alone removed a record: %v", err)
+	}
+	if err := l.Before(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sessions")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the session records stayed: %v", err)
+	}
+	if _, err := os.Stat(conversation); err != nil {
+		t.Errorf("the conversation went: %v", err)
+	}
+
+	outside := t.TempDir()
+	write(t, filepath.Join(outside, "keep.json"), "{}")
+	if err := os.Symlink(outside, filepath.Join(dir, "sessions")); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Before(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "keep.json")); err != nil {
+		t.Errorf("a file the symlink named went: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "sessions")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the symlink stayed: %v", err)
+	}
+
+	// The config dir itself a symlink: refused, naming it.
+	if err := os.Rename(dir, dir+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, dir); err != nil {
+		t.Fatal(err)
+	}
+	want := dir + " is a symlink, not Foreman's folder: remove the link, then start the agent again"
+	if err := l.Before(); err == nil || err.Error() != want {
+		t.Errorf("a symlinked config dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "keep.json")); err != nil {
+		t.Errorf("a file the symlink named went: %v", err)
 	}
 }
 

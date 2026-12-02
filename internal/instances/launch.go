@@ -232,6 +232,12 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 	if !m.Direct {
 		env = append(env, gitTrust(gitDirs)...)
 	}
+	// No process of the instance runs: launch starts it only when it isn't up.
+	if l.Before != nil {
+		if err := l.Before(); err != nil {
+			return nil, err
+		}
+	}
 	proc, err := m.Runner.Start(ctx, runner.Spec{
 		Name: m.processName(id), Image: image, Command: l.Command, Dir: sandbox, Env: env,
 		Mounts: append(mounts, l.Mounts...),

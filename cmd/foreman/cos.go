@@ -99,7 +99,7 @@ func (c *chiefOfStaff) Start(ctx context.Context, opener string) (string, error)
 		Name: instances.ProcessName(c.home, cos.Instance), Image: image, Command: l.Command, Dir: c.dir, Env: l.Env,
 		Mounts: append(mounts, l.Mounts...),
 		Labels: map[string]string{"foreman.cos": "true", instances.HomeLabel: c.home},
-	})
+	}, l.Before)
 	if errors.Is(err, errRunning) {
 		return cos.Instance, nil // another tab started it meanwhile
 	}

@@ -92,7 +92,9 @@ func (a Adapter) Launch(s harness.Session) (harness.Launch, error) {
 	}
 	l := harness.Launch{
 		Command: args,
-		Env:     append([]string{"CLAUDE_CONFIG_DIR=" + dir}, s.Link.Env...),
+		Env:     append([]string{"CLAUDE_CONFIG_DIR=" + dir, noUpdates}, s.Link.Env...),
+		// Only once no process of the instance runs: a live one's record stays.
+		Before: func() error { return dropSessionRecords(s.Dir) },
 		// The login file alone, so a refresh by any instance reaches all of
 		// them (a symlink breaks that; experiment B).
 		Mounts: append([]runner.Mount{{Source: login, Target: filepath.Join(dir, ".credentials.json")}}, harness.GitConfig(a.GitConfig)...),
@@ -103,6 +105,36 @@ func (a Adapter) Launch(s harness.Session) (harness.Launch, error) {
 		}, files...),
 	}
 	return l, nil
+}
+
+// noUpdates keeps Claude Code from updating itself in a container: it
+// changes only with an image rebuild, which Foreman controls (found
+// 2026-12-02: 2.1.332 updated itself to 2.1.334, which refused --continue).
+const noUpdates = "DISABLE_AUTOUPDATER=1"
+
+// dropSessionRecords removes the session records Claude Code processes left
+// in the instance's config dir (sessions/<pid>.json and its .key). It runs
+// just before the instance's only process starts (Launch.Before), in a new
+// container (another pid namespace) or after the last one ended, so every
+// record describes a process that is gone. Claude Code (2.1.334) refuses
+// --continue while one names the latest conversation ("registered from
+// another machine or container"). The conversations themselves (projects/)
+// stay. The agent can write the folder (it is mounted), so nothing is
+// followed out of dir: os.Root; a config dir it made a symlink is refused,
+// saying so.
+func dropSessionRecords(dir string) error {
+	root, err := os.OpenRoot(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil // a first launch: nothing yet
+	} else if err != nil {
+		return err
+	}
+	defer root.Close()
+	config := filepath.Base(ConfigDir(dir))
+	if info, err := root.Lstat(config); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a symlink, not Foreman's folder: remove the link, then start the agent again", ConfigDir(dir))
+	}
+	return root.RemoveAll(filepath.Join(config, "sessions"))
 }
 
 // account is the instance's .claude.json: its own (history and all) once it
@@ -303,7 +335,7 @@ func (a Adapter) Login(dir string) (harness.Launch, error) {
 	}
 	return harness.Launch{
 		Command: []string{a.Command()},
-		Env:     []string{"CLAUDE_CONFIG_DIR=" + dir},
+		Env:     []string{"CLAUDE_CONFIG_DIR=" + dir, noUpdates},
 		Mounts:  []runner.Mount{{Source: dir, Target: dir}},
 	}, nil
 }

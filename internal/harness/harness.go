@@ -68,6 +68,10 @@ type Launch struct {
 	Env     []string
 	Mounts  []runner.Mount
 	Files   []File
+	// Before runs just before the process starts, once Foreman is sure no
+	// process of the instance runs (a start that finds one running doesn't
+	// run it). nil: nothing.
+	Before func() error
 }
 
 // File is written on the host before the process starts: Data, or a

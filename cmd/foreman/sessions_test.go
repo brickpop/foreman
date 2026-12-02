@@ -45,11 +45,18 @@ func TestSessionsStartRules(t *testing.T) {
 	if _, err := s.Attach("nobody"); !errors.Is(err, server.ErrNoTerminal) {
 		t.Errorf("attach unknown: %v", err)
 	}
-	if err := s.start(ctx, "x", sh("read line")); err != nil {
+	befores := 0
+	before := func() error { befores++; return nil }
+	if err := s.start(ctx, "x", sh("read line"), before); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.start(ctx, "x", sh("true")); !errors.Is(err, errRunning) {
+	// A second start (another tab) finds it running: what runs just before
+	// a start doesn't, so a live session's records stay.
+	if err := s.start(ctx, "x", sh("true"), before); !errors.Is(err, errRunning) {
 		t.Errorf("second start while running: %v", err)
+	}
+	if befores != 1 {
+		t.Errorf("before ran %d times, want once", befores)
 	}
 	a, err := s.Attach("x")
 	if err != nil {
@@ -64,7 +71,7 @@ func TestSessionsStartRules(t *testing.T) {
 		t.Errorf("Exit = %d, %v", code, exited)
 	}
 	// After an exit the instance can run again, in a new terminal with a new log.
-	if err := s.start(ctx, "x", sh("true")); err != nil {
+	if err := s.start(ctx, "x", sh("true"), nil); err != nil {
 		t.Fatalf("restart after exit: %v", err)
 	}
 	if *opened != 2 {
@@ -74,14 +81,14 @@ func TestSessionsStartRules(t *testing.T) {
 
 func TestSessionsFailedStartLeavesNothingBehind(t *testing.T) {
 	s, _ := newTestSessions(t, direct.Runner{})
-	if err := s.start(context.Background(), "x", runner.Spec{}); err == nil {
+	if err := s.start(context.Background(), "x", runner.Spec{}, nil); err == nil {
 		t.Fatal("start of an empty command succeeded")
 	}
 	if _, err := s.Attach("x"); !errors.Is(err, server.ErrNoTerminal) {
 		t.Errorf("a failed start left an instance behind: %v", err)
 	}
 	noLog := newSessions(direct.Runner{}, func(string) (terminal.Log, error) { return nil, errors.New("disk full") })
-	if err := noLog.start(context.Background(), "x", sh("true")); err == nil {
+	if err := noLog.start(context.Background(), "x", sh("true"), nil); err == nil {
 		t.Error("start succeeded without a log")
 	}
 }
@@ -90,11 +97,11 @@ func TestStopAllEndsTheTerminalsThatRun(t *testing.T) {
 	s, _ := newTestSessions(t, direct.Runner{})
 	ctx := context.Background()
 	for _, id := range []string{"a", "b"} {
-		if err := s.start(ctx, id, sh("read line")); err != nil {
+		if err := s.start(ctx, id, sh("read line"), nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.start(ctx, "done", sh("true")); err != nil {
+	if err := s.start(ctx, "done", sh("true"), nil); err != nil {
 		t.Fatal(err)
 	}
 	waitExit(t, s, "done")

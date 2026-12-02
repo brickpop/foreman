@@ -1669,6 +1669,48 @@ func TestTheMountsAreTheSandboxAndTheReposOnly(t *testing.T) {
 	}
 }
 
+// before is the fake harness with a Before that counts its runs, and the
+// process starts it saw by then.
+type before struct {
+	harness.Adapter
+	mu     sync.Mutex
+	runs   int
+	starts *specs
+	seen   []int // the starts already made at each run
+}
+
+func (b *before) Launch(s harness.Session) (harness.Launch, error) {
+	l, err := b.Adapter.Launch(s)
+	l.Before = func() error {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.starts.mu.Lock()
+		b.seen = append(b.seen, len(b.starts.got))
+		b.starts.mu.Unlock()
+		b.runs++
+		return nil
+	}
+	return l, err
+}
+
+// A launch runs its harness's Before once, just before the process starts.
+func TestALaunchRunsBeforeJustBeforeTheStart(t *testing.T) {
+	f := newFixture(t, keepsRunning, 12)
+	rec := &specs{}
+	b := &before{Adapter: f.deps.Adapters["claude-code"], starts: rec}
+	f.deps.Runner, f.deps.Adapters = rec, map[string]harness.Adapter{"claude-code": b}
+	f.m = New(f.deps)
+	if _, err := f.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
+		t.Fatal(err)
+	}
+	f.waitStatus("mara@ledger", Running)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.runs != 1 || !slices.Equal(b.seen, []int{0}) {
+		t.Errorf("Before ran %d times, after %v starts; want once, before the start", b.runs, b.seen)
+	}
+}
+
 // Every agent, in a container or not, gets FOREMAN_URL: where the CEO opens
 // Foreman, which the lead links wiki entries to.
 func TestEveryAgentKnowsForemansAddress(t *testing.T) {

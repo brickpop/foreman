@@ -122,7 +122,7 @@ func (p profileLogins) Connect(ctx context.Context, name string) (string, error)
 	err = p.terms.start(ctx, term, runner.Spec{
 		Name: term, Image: image, Command: login.Command, Env: login.Env, Mounts: login.Mounts,
 		Labels: map[string]string{"foreman.login": name},
-	})
+	}, login.Before)
 	if errors.Is(err, errRunning) {
 		return term, nil
 	}

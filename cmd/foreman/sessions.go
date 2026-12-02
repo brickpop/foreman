@@ -31,12 +31,18 @@ func newSessions(r runner.Runner, openLog func(string) (terminal.Log, error)) *s
 
 // start runs spec as the terminal id; one whose process exited can start
 // again, with a new log.
-func (s *sessions) start(ctx context.Context, instance string, spec runner.Spec) error {
+func (s *sessions) start(ctx context.Context, instance string, spec runner.Spec, before func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if t, ok := s.terms[instance]; ok {
 		if _, exited := t.ExitCode(); !exited {
 			return errRunning
+		}
+	}
+	// None runs: what must happen just before a start (Launch.Before).
+	if before != nil {
+		if err := before(); err != nil {
+			return err
 		}
 	}
 	log, err := s.openLog(instance)

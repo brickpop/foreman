@@ -101,15 +101,6 @@ describe("httpClient", () => {
     );
   });
 
-  it("lists a deployment's messages", async () => {
-    const calls = stubFetch(200, []);
-    await httpClient("http://x").messages.list("atlas@ledger");
-    expect(calls[0]).toMatchObject({
-      url: "http://x/api/messages?deployment=atlas%40ledger",
-      method: "GET",
-    });
-  });
-
   it("saves a Pi profile's endpoint with PUT", async () => {
     const calls = stubFetch(204, undefined);
     const change = {
@@ -218,17 +209,10 @@ describe("httpClient", () => {
     ]);
   });
 
-  it("pages a deployment's activity, and lists stopped deployments", async () => {
-    const calls = stubFetch(200, { items: [], next: "" });
-    const client = httpClient("http://x");
-    await client.messages.activity("atlas@ledger");
-    await client.messages.activity("atlas@ledger", "c2");
-    await client.agents.stoppedDeployments();
-    expect(calls.map((c) => c.url)).toEqual([
-      "http://x/api/activity?deployment=atlas%40ledger",
-      "http://x/api/activity?deployment=atlas%40ledger&before=c2",
-      "http://x/api/deployments?status=stopped",
-    ]);
+  it("lists stopped deployments", async () => {
+    const calls = stubFetch(200, []);
+    await httpClient("http://x").agents.stoppedDeployments();
+    expect(calls.map((c) => c.url)).toEqual(["http://x/api/deployments?status=stopped"]);
   });
 
   it("sets a project's profile and name, scaffolds its HQ and hides it", async () => {
@@ -436,6 +420,45 @@ describe("httpClient", () => {
       expect(e).toBeInstanceOf(ApiError);
       expect((e as Error).message).toBe(refusal);
     }
+  });
+
+  it("reads and writes a project's topics", async () => {
+    const calls = stubFetch(200, {});
+    const c = httpClient("http://x");
+    await c.topics.list("my ledger");
+    await c.topics.list("ledger", "core@ledger");
+    await c.topics.posts("ledger", 7);
+    await c.topics.posts("ledger", 7, { before: 120 });
+    await c.topics.posts("ledger", 7, { after: 99 });
+    await c.topics.post("ledger", 7, "Ship it?", ["leady@ledger"]);
+    await c.topics.create("ledger", {
+      title: "Release plan",
+      text: "Dates?",
+      tags: ["leady@ledger"],
+    });
+    await c.topics.markRead("ledger", 7, 120);
+    expect(calls.map((x) => `${x.method} ${x.url} ${x.body ?? ""}`.trim())).toEqual([
+      "GET http://x/api/projects/my%20ledger/topics",
+      "GET http://x/api/projects/ledger/topics?deployment=core%40ledger",
+      "GET http://x/api/projects/ledger/topics/7/posts",
+      "GET http://x/api/projects/ledger/topics/7/posts?before=120",
+      "GET http://x/api/projects/ledger/topics/7/posts?after=99",
+      'POST http://x/api/projects/ledger/topics/7/posts {"text":"Ship it?","tags":["leady@ledger"]}',
+      'POST http://x/api/projects/ledger/topics {"title":"Release plan","text":"Dates?","tags":["leady@ledger"]}',
+      'POST http://x/api/projects/ledger/topics/7/read {"upTo":120}',
+    ]);
+  });
+
+  it("names the field a refusal is about", async () => {
+    stubFetch(409, {
+      error: "A topic named ceo:release-plan exists already: write in it, or pick another title.",
+      code: "EXISTS",
+      details: { field: "title" },
+    });
+    const e = await httpClient("http://x")
+      .topics.create("ledger", { title: "Release plan", text: "x", tags: ["a@ledger"] })
+      .catch((e: unknown) => e);
+    expect(e).toMatchObject({ code: "EXISTS", field: "title" });
   });
 
   it("answers a request with the CEO's text", async () => {

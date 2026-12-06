@@ -64,10 +64,17 @@ export function alertText(): string | undefined {
   return document.querySelector("[role=alert]")?.textContent ?? undefined;
 }
 
-/** Types text into an input, as a person replacing what it held. */
-export async function type(input: HTMLInputElement, text: string): Promise<void> {
+/** Types text into an input or a textarea, as a person replacing what it held. */
+export async function type(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+): Promise<void> {
   // React tracks the value it set: the native setter makes this one count as typed.
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  const proto =
+    input instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  const setValue = Object.getOwnPropertyDescriptor(proto, "value")?.set;
   await act(async () => {
     setValue?.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));

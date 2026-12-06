@@ -41,7 +41,7 @@ func (f *draftFixture) lastDraft() Draft {
 
 func (f *draftFixture) ask(request string) {
 	f.t.Helper()
-	if res := f.call("tove@ledger", "ask", map[string]string{"teammate": "mara", "request": request}); res.Error {
+	if res := f.call("tove@ledger", "post", map[string]any{"topic": "dm:mara+tove", "text": request}); res.Error {
 		f.t.Fatal(res.Text)
 	}
 }
@@ -93,12 +93,12 @@ func TestAMessageWaitsOnTheDraftUntilCleared(t *testing.T) {
 	f.m.Typed("mara@ledger", []byte("Tic, plea"))
 	f.ask("build cal")
 	f.eventually("the notice", func() bool { return f.lastDraft().Waiting == 1 })
-	if f.state("msg-1") != "queued" {
-		t.Errorf("state %s", f.state("msg-1"))
+	if f.state(1, "mara@ledger") != "queued" {
+		t.Errorf("state %s", f.state(1, "mara@ledger"))
 	}
 	f.still(80 * time.Millisecond)
 	f.m.Typed("mara@ledger", []byte("\x15"))
-	f.eventually("delivered once cleared", func() bool { return strings.HasPrefix(f.s.of("mara@ledger"), "Message msg-1 from Tove") })
+	f.eventually("delivered once cleared", func() bool { return strings.HasPrefix(f.s.of("mara@ledger"), "#1 in dm:mara+tove from Tove") })
 	if d := f.lastDraft(); d.Waiting != 0 {
 		t.Errorf("the notice stayed: %+v", d)
 	}
@@ -113,7 +113,7 @@ func TestSendingTheDraftLetsTheMessageFollow(t *testing.T) {
 	f.m.Typed("mara@ledger", []byte("\r"))
 	// The Enter started nothing (Mara stays idle in this fixture): after the
 	// quiet time the message goes, on a clean line.
-	f.eventually("delivered after the send", func() bool { return strings.HasPrefix(f.s.of("mara@ledger"), "Message msg-1") })
+	f.eventually("delivered after the send", func() bool { return strings.HasPrefix(f.s.of("mara@ledger"), "#1 in ") })
 }
 
 // Once the CEO's line went out (a paused countdown, sent from the Line input,
@@ -135,12 +135,12 @@ func TestTheNoticeStaysUntilTheHeldMessagesAreDelivered(t *testing.T) {
 	f.ask("and tests")
 	f.eventually("counted", func() bool { return f.lastDraft().Waiting == 2 })
 	time.Sleep(80 * time.Millisecond) // past the quiet time: she's still busy
-	if got := f.s.of("mara@ledger"); strings.Contains(got, "msg-") || f.lastDraft().Waiting != 2 {
+	if got := f.s.of("mara@ledger"); strings.Contains(got, " in dm:") || f.lastDraft().Waiting != 2 {
 		t.Fatalf("typed %q, notice %+v", got, f.lastDraft())
 	}
 	f.setStatus("mara@ledger", "idle")
 	f.m.StatusChanged("mara@ledger", "idle")
-	f.eventually("delivered", func() bool { return strings.Contains(f.s.of("mara@ledger"), "msg-2") })
+	f.eventually("delivered", func() bool { return strings.Contains(f.s.of("mara@ledger"), "#2 in ") })
 	f.eventually("the notice goes", func() bool { return f.lastDraft().Waiting == 0 })
 }
 
@@ -181,13 +181,13 @@ func TestTheCountdownWaitsForTheCEOThenAppends(t *testing.T) {
 	}
 	f.eventually("delivered at zero", func() bool { return strings.HasSuffix(f.s.of("mara@ledger"), "\r") && f.s.of("mara@ledger") != "" })
 	nl := "\\\r"
-	want := nl + nl + "---" + nl + nl + draftNote + nl + nl + "Message msg-1 from Tove (ask): build cal"
+	want := nl + nl + "---" + nl + nl + draftNote + nl + nl + `#1 in dm:mara+tove from Tove (tag): "build cal"`
 	if got := f.s.of("mara@ledger"); !strings.HasPrefix(got, want) || strings.Count(got, "\r") != 7 {
 		t.Errorf("typed %q", got)
 	}
 	// The draft went with it: the next message isn't held.
 	f.ask("and tests")
-	f.eventually("the next one", func() bool { return strings.Contains(f.s.of("mara@ledger"), "msg-2") })
+	f.eventually("the next one", func() bool { return strings.Contains(f.s.of("mara@ledger"), "#2 in ") })
 }
 
 func TestAPausedCountdownWaitsUntilResumed(t *testing.T) {
@@ -223,7 +223,7 @@ func TestTheLineIsTypedThenSent(t *testing.T) {
 	if err := f.m.Line("mara@ledger", ""); err != nil { // an Enter: sends the draft
 		t.Fatal(err)
 	}
-	f.eventually("the message follows", func() bool { return strings.HasPrefix(f.s.of("mara@ledger"), "\rMessage msg-1") })
+	f.eventually("the message follows", func() bool { return strings.HasPrefix(f.s.of("mara@ledger"), "\r#1 in ") })
 }
 
 // A session that starts again has an empty prompt: its old draft holds nothing.
@@ -232,7 +232,7 @@ func TestARestartForgetsTheDraft(t *testing.T) {
 	f.m.Typed("mara@ledger", []byte("draft"))
 	f.m.StatusChanged("mara@ledger", "starting")
 	f.ask("build cal")
-	f.eventually("delivered at once", func() bool { return strings.HasPrefix(f.s.of("mara@ledger"), "Message msg-1") })
+	f.eventually("delivered at once", func() bool { return strings.HasPrefix(f.s.of("mara@ledger"), "#1 in ") })
 }
 
 // Codex queries colors and cursor position without the CEO touching a key.
@@ -271,7 +271,7 @@ func TestColorRepliesDoNotHoldMessages(t *testing.T) {
 	}
 	f.ask("build cal")
 	f.eventually("delivered without a draft", func() bool {
-		return strings.HasPrefix(f.s.of("mara@ledger"), "Message msg-1")
+		return strings.HasPrefix(f.s.of("mara@ledger"), "#1 in ")
 	})
 	if d := f.lastDraft(); d.Waiting != 0 {
 		t.Fatalf("unexpected notice: %+v", d)
@@ -287,7 +287,7 @@ func TestSendNowReleasesAPausedDraftOnce(t *testing.T) {
 	f.m.PauseCountdown("mara@ledger", true)
 	f.m.SendNow("mara@ledger")
 	f.m.SendNow("mara@ledger")
-	if got := f.s.of("mara@ledger"); strings.Count(got, "Message msg-1") != 1 || !strings.Contains(got, draftNote) {
+	if got := f.s.of("mara@ledger"); strings.Count(got, "#1 in ") != 1 || !strings.Contains(got, draftNote) {
 		t.Fatalf("send now typed %q", got)
 	}
 	if f.m.Drafting("mara@ledger") || f.lastDraft().Waiting != 0 {
@@ -309,7 +309,7 @@ func TestSendNowWaitsForAnIdleAgent(t *testing.T) {
 	f.setStatus("mara@ledger", "idle")
 	f.m.StatusChanged("mara@ledger", "idle")
 	f.eventually("delivered on idle", func() bool {
-		return strings.Contains(f.s.of("mara@ledger"), "Message msg-1")
+		return strings.Contains(f.s.of("mara@ledger"), "#1 in ")
 	})
 	if !strings.Contains(f.s.of("mara@ledger"), draftNote) {
 		t.Fatalf("lost draft marker: %q", f.s.of("mara@ledger"))
@@ -377,6 +377,6 @@ func TestEscapeThenClearReleasesHeldMessages(t *testing.T) {
 	f.m.Typed("mara@ledger", []byte("\x1b"))
 	f.m.Typed("mara@ledger", []byte("\x15"))
 	f.eventually("delivered after clearing", func() bool {
-		return strings.HasPrefix(f.s.of("mara@ledger"), "Message msg-1")
+		return strings.HasPrefix(f.s.of("mara@ledger"), "#1 in ")
 	})
 }

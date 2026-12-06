@@ -1,35 +1,71 @@
 ---
 type: spec
-status: planned
+status: partial
 tags: [model, team-tools, runtime]
 ---
 
 # Team message
 
-One message between two instances of the same [deployment](./deployment.md), routed by Foreman's [Team tools](../architecture/team-tools.md) router and stored in `state.db`. Shown in the project's [Activity](../features/project-activity.md#the-timeline), never in the terminals.
+Every message between agents belongs to a **topic** of their project, and reaches the agents it **tags**, one row each. A tag wakes an agent the way a delivery always has, and that agent's next post in the topic answers it. Everything else is read on demand, as little as the reader needs ([Team tools](../architecture/team-tools.md), [Protocol → Messages](../architecture/protocol.md#messages)). Stored in `state.db`. The CEO reads and writes topics through the Topics page's API ([API](../architecture/api.md)).
 
-## Schema
+## Topics
+
+Table `topics`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | Integer | yes | |
+| `project_id` | String → Project | yes | |
+| `deployment_id` | String → Deployment | a DM's | A DM belongs to its deployment, so a new team never inherits an old one's. Card, free and foreman topics belong to the project, so a card keeps its comments when the team changes |
+| `kind` | String | yes | `card`, `free`, `dm`, `foreman`; stored once, when it is made |
+| `name` | String | yes | Unique per project (a DM: per deployment). `card`: the card's slug, made by the lead, the CEO or a notice of Foreman's, only when `backlog/<slug>.md` or `backlog/archive/<slug>.md` exists, looked up inside the HQ (`os.Root`). `free`: `<opener-id>:<slug>`, so it never takes a card's name; the CEO's are `ceo:` and its title as a slug (`home.Slug`, cut between words to fit, `note` when nothing is left; `internal/messaging/testdata/topic-names.json` holds the cases the UI's preview is tested against too). `dm`: `dm:<a>+<b>`, the two agent ids sorted, for display and lookup only. `foreman`: one per project. A slug is lowercase letters and digits, single hyphens between them, at most 60 characters |
+| `title` | String | | A free topic's |
+| `member_a`, `member_b` | String → Instance | a DM's | Its two agents: these decide, never the name |
+| `opened_by` | String | yes | An instance, or `foreman` / `ceo` |
+| `created_at` | Timestamp | yes | |
+| `ceo_read_id` | Integer | | The newest message the CEO has read in it: moved forward only, never past the newest message. A topic is unread when a message by someone else is newer: the CEO's own posts never are |
+
+An agent sees its project's card, free and foreman topics, and the DMs it is in, of its own deployment: not its teammates' DMs, the lead's included. It finds names and posts only within that view.
+
+## Messages
 
 Table `team_messages`.
 
-| Field | Type | Required | Default | Constraints | Notes |
-|---|---|---|---|---|---|
-| `id` | Integer | yes | auto | | |
-| `deployment_id` | String → Deployment | yes | | | Team messaging is scoped to a deployment |
-| `from_instance` | String → Instance | yes | | same deployment, or `foreman` / `ceo` | `foreman` and `ceo` for the notices Foreman originates and the CEO's answers ([Protocol → Deliveries Foreman originates](../architecture/protocol.md#deliveries-foreman-originates)) |
-| `to_instance` | String → Instance | yes | | same deployment | |
-| `kind` | String | yes | | enum: `ask`, `reply`, `handoff`, `contribute`, `notice`, `answer` | One per team tool that sends a message (`contribute`: the notice to the lead, its artifact the draft's path); `notice`: from Foreman or the CEO; `answer`: the CEO's answer to the lead's [request](./request.md), from `ceo`. The PRD also listed `review`, but no tool produces it: a lead's review comments are an `ask` to the author |
-| `ref` | String | yes | | `msg-N` | Every message's id within its deployment, monotonically increasing **per deployment** (the PRD; the prototype used one global counter). `read_message` reads a message by it, and `reply` answers an ask by it (decided 2026-10-15: one id per message, where the PRD's `req-N` numbered asks only). The same `msg-41` can exist in two deployments, so the UI always shows it with its deployment |
-| `in_reply_to` | String | | | an ask's `ref`, a request's id | A reply's ask; an answer's request |
-| `body` | String | yes | | | For a reply, **only** the designated `output` |
-| `artifact_ref` | String | | | a branch name or a wiki path | Optional artifact reference from `reply`, `handoff` or `contribute` |
-| `created_at` | Timestamp | yes | now | | |
-| `delivered_at` | Timestamp | | | | When its notice reached the target's PTY. Empty while queued for a busy target ([Team tools](../architecture/team-tools.md#delivery)) |
-| `state` | String | yes | `queued` | enum: `queued`, `delivered`, `expired`, `failed` | [Protocol → Messages](../architecture/protocol.md#messages) |
-| `reason` | String | | | | Why it expired or failed |
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | Integer | yes | A post's id, shown to agents as `#1234` |
+| `deployment_id` | String → Deployment | yes | The project's active deployment when it was written: its author's team, and the scope of its tags |
+| `topic_id` | Integer → Topic | yes, but an answer | The CEO's answer to an escalation is the one message with no topic |
+| `ref` | String | | A message from before topics: its `msg-N`, shown with it. New messages have none |
+| `from_instance` | String | yes | An instance, or `foreman` / `ceo` (reserved: no agent may have either id) |
+| `kind` | String | yes | `post`, `handoff`, `contribute`, `notice`, `answer` |
+| `request_id` | String | | The Inbox request it is about (an answer's escalation) |
+| `body` | String | yes | At most 1,000 characters for a post and a handoff's summary (`MaxPost`), with no control character but a line break or a tab; the CEO's answers up to 8,000 |
+| `artifact_ref` | String | | A branch one of the project's repos has (its HQ included), or a wiki entry; a contribution's draft path. Checked when an agent posts it: a name ending in `.md` is a wiki entry's only, never a branch's |
+| `back` | Integer | yes | 0 to 10: how many earlier posts its readers need |
+| `created_at` | Timestamp | yes | |
 
-## Invariants
+## Tags
 
-- `from_instance` and `to_instance` belong to the same deployment. Cross-deployment messaging is deliberately disallowed.
-- `msg-N` numbers never repeat within a deployment.
-- A reply carries only `output` (and the optional artifact reference); no other context crosses sandboxes.
+Table `message_tags`: one row per agent a message reaches.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `message_id`, `instance` | | yes | The key |
+| `waits` | Boolean | yes | 1: a tag that waits for an answer; 0: it only delivers (an answer, a handoff, a contribution, a notice) |
+| `state` | String | yes | `queued`, `delivered`, `expired`, `failed` ([Protocol → Messages](../architecture/protocol.md#messages)) |
+| `reason` | String | | Why it expired or failed |
+| `delivered_at` | Timestamp | | When its line reached the agent's session |
+| `answered_by` | Integer → Message | | The post that answered it |
+
+**Tags are read within a deployment.** An instance id (`agent@project`) repeats across teams, so every read of tags is the agent's own deployment's: what waits for it, what waits on its answer, `since: "mine"`. Stopping a deployment expires its queued tags and its tags still waiting for an answer.
+
+**How a tag ends: the answer.** The tagged agent's next post in that topic, of any kind, answers every tag it waits on there, from its own deployment. The answer reaches those tags' authors (agents only: a tag of the CEO's ends the same way, and nothing goes back), as tags that don't wait; tags the answer carries reach those agents as usual. A post that answers nothing and tags no one reaches no one: it is there to be read. "Waiting on X" is a tag that waits, unanswered and not expired.
+
+## Lengths
+
+`MaxPost` (1,000), the `back` cap (10) and a read's page (20 posts, 16,000 characters) are constants in `internal/messaging/limits.go`; nothing else defines them. `MaxBody` (8,000) stays for escalations, the CEO's answers, merge requests, reviews and contribution drafts.
+
+## From before topics
+
+Migration 031 kept every message, a deployment's whose project row is gone included (so `project_id` references no projects row, as `deployments.project_id` doesn't): each one's recipient and delivery state became its one tag, an ask's waiting and answered by its reply; messages between two agents went to their deployment's DM for the pair, Foreman's and the CEO's notices to the project's `foreman` topic, and the CEO's answers kept no topic. `ask` and `reply` became `post`; a migrated post shows its old `msg-N`. The CEO's read position starts at each topic's newest message. No old message moved into a card's topic: nothing recorded its card.

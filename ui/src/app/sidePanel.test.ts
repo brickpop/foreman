@@ -7,6 +7,7 @@ describe("the side panel", () => {
     expect(hasPanel("wiki")).toBe(true);
     expect(hasPanel("repos")).toBe(true);
     expect(hasPanel("inbox")).toBe(true);
+    expect(hasPanel("topics")).toBe(true);
     expect(hasPanel("board")).toBe(false);
     expect(hasPanel(undefined)).toBe(false);
   });

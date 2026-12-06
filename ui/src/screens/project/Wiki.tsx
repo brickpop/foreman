@@ -1,10 +1,12 @@
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useEntry, useMissing, useProjectHQ, useTick } from "../../app/queries";
+import { isCardPath } from "../../app/topics";
 import { useToast } from "../../components/Toasts";
 import { Panel } from "../../components/ui";
 import { WikiArticle } from "../../components/WikiArticle";
 import { ScaffoldNotice, WikiSetup } from "../../components/WikiSetup";
+import { CardComments } from "./CardComments";
 import { useProject } from "./useProject";
 
 // A project's Wiki section: a reader for its wiki (wiki/product/features/wiki-reader.md),
@@ -78,28 +80,36 @@ export function Wiki() {
         ref={article}
         className="min-h-0 min-w-0 flex-1 overflow-auto max-[760px]:overflow-visible"
       >
-        <div className="flex max-w-[820px] flex-col gap-2.5 pb-6">
-          {/* The entry's path, in view while it scrolls, as a repo's file's is. */}
-          <div className="sticky top-0 z-10 bg-bg pb-1">
-            {/* Where the wiki lives, in the tooltip: the path is what tells entries apart. */}
-            <span
-              className="block truncate font-mono text-[12.5px] text-tx2"
-              title={`${repo}/${path}`}
-            >
-              {path}
-            </span>
+        {/* A card's comments: beside the entry from 1280px (320px wide), under it narrower. */}
+        <div className="flex flex-col gap-6 min-[1280px]:flex-row min-[1280px]:items-start">
+          <div className="flex max-w-[820px] min-w-0 flex-1 flex-col gap-2.5 pb-6">
+            {/* The entry's path, in view while it scrolls, as a repo's file's is. */}
+            <div className="sticky top-0 z-10 bg-bg pb-1">
+              {/* Where the wiki lives, in the tooltip: the path is what tells entries apart. */}
+              <span
+                className="block truncate font-mono text-[12.5px] text-tx2"
+                title={`${repo}/${path}`}
+              >
+                {path}
+              </span>
+            </div>
+            {current.data && (
+              <Panel className="px-6 py-5">
+                <WikiArticle
+                  project={project}
+                  entry={current.data}
+                  onOpen={open}
+                  onTick={(line, done) =>
+                    tick.mutate({ path, line, done, version: current.data.version })
+                  }
+                />
+              </Panel>
+            )}
           </div>
-          {current.data && (
-            <Panel className="px-6 py-5">
-              <WikiArticle
-                project={project}
-                entry={current.data}
-                onOpen={open}
-                onTick={(line, done) =>
-                  tick.mutate({ path, line, done, version: current.data.version })
-                }
-              />
-            </Panel>
+          {isCardPath(path) && (
+            <div className="max-w-[820px] pb-6 min-[1280px]:w-[320px] min-[1280px]:shrink-0">
+              <CardComments key={path} path={path} />
+            </div>
           )}
         </div>
       </div>

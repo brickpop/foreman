@@ -14,6 +14,8 @@ import {
   type ForemanClient,
   type Instance,
   type OpenTarget,
+  type Post,
+  type PostsPage,
   type Project,
   type Proposal,
   type Request,
@@ -21,6 +23,9 @@ import {
   type SettingsFile,
   type Soul,
   type Team,
+  type Topic,
+  type TopicPostEvent,
+  type TopicReadEvent,
   useClient,
   type WorktreeTarget,
 } from "../api/client";
@@ -50,8 +55,6 @@ export const keys = {
   instructions: ["instructions"],
   maintenance: ["maintenance"],
   setup: ["setup"],
-  messages: ["messages"],
-  activity: ["activity"],
   repos: ["repos"],
 } as const;
 
@@ -228,10 +231,12 @@ export function staleKeys(e: Event): readonly (readonly string[])[] {
     case "review.withdrawn":
       // Its request resolves (when it had one), and its hand-offs move.
       return [keys.requests, reviewsKey, ["pipeline"]];
-    case "team.message":
-      return [keys.messages, keys.activity];
     case "team.action":
-      return [keys.activity, keys.repos];
+      return [keys.repos];
+    case "topic.post":
+    case "topic.read":
+      // A project's topics: its list (unread, last post, waiting) and the posts shown.
+      return [topicsKey((e.data as TopicPostEvent | TopicReadEvent).projectId)];
     case "wiki.changed":
       return [["wiki", String((e.data as { project?: string }).project ?? "")]];
     case "pipeline.changed":
@@ -370,15 +375,6 @@ export function useDismiss() {
     mutationFn: (request: Request) => c.requests.dismiss(request.id),
     onError: (e: Error) => toast({ title: "Not dismissed", body: e.message, color: "var(--err)" }),
     onSettled: () => queries.invalidateQueries({ queryKey: keys.requests }),
-  });
-}
-
-export function useMessages(deployment: string) {
-  const c = useClient();
-  return useQuery({
-    queryKey: [...keys.messages, deployment],
-    queryFn: () => c.messages.list(deployment),
-    enabled: deployment !== "",
   });
 }
 
@@ -682,19 +678,6 @@ export function useDeploymentOn(project: string) {
   return deploymentOn(project, active, stopped);
 }
 
-/** A deployment's team traffic a page at a time, newest first (a project's
- * Team section's Activity view). */
-export function useActivity(deployment: string, enabled = true) {
-  const c = useClient();
-  return useInfiniteQuery({
-    queryKey: [...keys.activity, deployment],
-    queryFn: ({ pageParam }) => c.messages.activity(deployment, pageParam),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.next || undefined,
-    enabled,
-  });
-}
-
 /** A project's repos and their branches (the Repos section). Under the
  * repos' key: a commit, a merge or a new repo refreshes everything shown. */
 export function useRepos(project: string) {
@@ -790,4 +773,128 @@ export function useSaveLook() {
     );
     return save((s) => ({ ...s, ...p }));
   };
+}
+
+// A project's topics (wiki/product/features/topics.md): under one key per project, so an event
+// refreshes its list and the posts shown together.
+const topicsKey = (project: string) => ["topics", project] as const;
+
+/** The project's topics, with the DMs of its active team, or of an earlier one (`deployment`). */
+export function useTopics(project: string, deployment?: string) {
+  const c = useClient();
+  return useQuery({
+    queryKey: [...topicsKey(project), "list", deployment ?? ""],
+    queryFn: () => c.topics.list(project, deployment),
+  });
+}
+
+type PostsFrom = { before: number } | { after: number } | undefined;
+
+/** A topic's posts, oldest first, loaded a page at a time both ways: it starts at the first post
+ * the CEO hasn't read (after `readId`) when it has some, else at the newest; older pages come
+ * before, newer after. */
+export function useTopicPosts(project: string, topic: Topic | undefined) {
+  const c = useClient();
+  return useInfiniteQuery({
+    queryKey: [...topicsKey(project), "posts", topic?.id ?? 0],
+    queryFn: ({ pageParam }) => c.topics.posts(project, topic?.id ?? 0, pageParam),
+    initialPageParam: (topic?.unread ? { after: topic.readId } : undefined) as PostsFrom,
+    getPreviousPageParam: (first: PostsPage): PostsFrom =>
+      first.older && first.posts[0] ? { before: first.posts[0].id } : undefined,
+    getNextPageParam: (last: PostsPage): PostsFrom => {
+      const newest = last.posts.at(-1);
+      return last.newer && newest ? { after: newest.id } : undefined;
+    },
+    enabled: topic !== undefined,
+  });
+}
+
+/** A topic's newest page of posts, oldest first (a card's comments show its last few). */
+export function useNewestPosts(project: string, topic: number | undefined) {
+  const c = useClient();
+  return useQuery({
+    queryKey: [...topicsKey(project), "newest", topic ?? 0],
+    queryFn: () => c.topics.posts(project, topic ?? 0),
+    enabled: topic !== undefined,
+  });
+}
+
+/** A post the CEO sent that the server hasn't stored yet: shown at once, as Sending…. */
+export type SendingPost = Post & { sending: true };
+
+/** Writes a post in a topic: it shows at once with Sending…; a refusal takes it back out (the
+ * composer puts the text back and says why). */
+export function usePostToTopic(project: string, topic: number) {
+  const c = useClient();
+  const queries = useQueryClient();
+  const key = [...topicsKey(project), "posts", topic];
+  return useMutation({
+    mutationFn: ({ text, tags }: { text: string; tags: string[] }) =>
+      c.topics.post(project, topic, text, tags),
+    onMutate: ({ text, tags }) => {
+      const sending: SendingPost = {
+        id: -Date.now(),
+        topicId: topic,
+        author: "ceo",
+        authorKind: "ceo",
+        deploymentId: "",
+        kind: "post",
+        text,
+        back: 0,
+        at: new Date().toISOString(),
+        tags: tags.map((instance) => ({ instance, waits: true, state: "queued" })),
+        sending: true,
+      };
+      queries.setQueryData<{ pages: PostsPage[]; pageParams: PostsFrom[] }>(key, (d) =>
+        d && d.pages.length > 0
+          ? {
+              ...d,
+              pages: d.pages.map((p, i) =>
+                i === d.pages.length - 1 ? { ...p, posts: [...p.posts, sending] } : p,
+              ),
+            }
+          : d,
+      );
+      return sending.id;
+    },
+    onError: (_e, _v, id) =>
+      queries.setQueryData<{ pages: PostsPage[]; pageParams: PostsFrom[] }>(key, (d) =>
+        d
+          ? {
+              ...d,
+              pages: d.pages.map((p) => ({ ...p, posts: p.posts.filter((x) => x.id !== id) })),
+            }
+          : d,
+      ),
+    onSettled: () => queries.invalidateQueries({ queryKey: topicsKey(project) }),
+  });
+}
+
+/** Opens a free topic (`title`) or a card's (`card`), with its first post. */
+export function useCreateTopic(project: string) {
+  const c = useClient();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (first: Parameters<ForemanClient["topics"]["create"]>[1]) =>
+      c.topics.create(project, first),
+    onSuccess: () => queries.invalidateQueries({ queryKey: topicsKey(project) }),
+  });
+}
+
+/** Marks a topic read up to a post: the list stops counting it unread at once. */
+export function useMarkRead(project: string) {
+  const c = useClient();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: ({ topic, upTo }: { topic: number; upTo: number }) =>
+      c.topics.markRead(project, topic, upTo),
+    // Refused, the list is read again: the topic shows unread as the server has it.
+    onError: () => queries.invalidateQueries({ queryKey: [...topicsKey(project), "list"] }),
+    onMutate: ({ topic, upTo }) =>
+      queries.setQueriesData<Topic[]>({ queryKey: [...topicsKey(project), "list"] }, (list) =>
+        list?.map((t) =>
+          t.id === topic && upTo >= t.readId ? { ...t, unread: false, readId: upTo } : t,
+        ),
+      ),
+  });
 }

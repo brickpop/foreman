@@ -253,10 +253,17 @@ func (c TeamConfig) validate(id string) problems {
 	return p
 }
 
+// ReservedAgentIDs are the authors that aren't agents: the CEO and Foreman
+// write in topics under these ids, so no agent may have one.
+var ReservedAgentIDs = []string{"ceo", "foreman"}
+
 func (s Soul) validate(at, id string) problems {
 	var p problems
 	if !slugRule.MatchString(id) {
 		p.add("%s: the agent id must be a slug (lowercase, digits, hyphens)", at)
+	}
+	if slices.Contains(ReservedAgentIDs, id) {
+		p.add("%s: %s is the id of %s in messages: pick another", at, id, map[string]string{"ceo": "the CEO", "foreman": "Foreman"}[id])
 	}
 	if strings.TrimSpace(s.Name) == "" {
 		p.add("%s.name: required", at)

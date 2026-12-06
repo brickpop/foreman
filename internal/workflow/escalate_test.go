@@ -130,7 +130,7 @@ func TestTheCEOsAnswerReachesTheLead(t *testing.T) {
 		t.Fatalf("sent %+v", f.m.sent)
 	}
 	if msg := f.m.sent[0]; msg.FromInstance != "ceo" || msg.ToInstance != "mara@ledger" || msg.Kind != "answer" || msg.InReplyTo != "req-1" ||
-		msg.Body != `On your approval "Add decimal.js?": Approve, but pin 2.x` {
+		msg.Body != `The CEO answered your approval "Add decimal.js?": Approve, but pin 2.x` {
 		t.Errorf("message %+v", msg)
 	}
 	// Answered once: a second answer reaches nobody.
@@ -206,7 +206,7 @@ func TestTheCEODismissesARequest(t *testing.T) {
 		t.Fatalf("sent %+v", f.m.sent)
 	}
 	if msg := f.m.sent[0]; msg.ToInstance != "mara@ledger" || msg.Kind != "answer" || msg.InReplyTo != "req-1" ||
-		msg.Body != `On your approval "Add decimal.js?": the CEO dismissed it, without an answer.` {
+		msg.Body != `The CEO dismissed your approval "Add decimal.js?", without an answer.` {
 		t.Errorf("message %+v", msg)
 	}
 	if r, err := f.w.Dismiss(ctx, waiting.ID); err != nil || r.Status != store.RequestDismissed || len(f.m.sent) != 1 {

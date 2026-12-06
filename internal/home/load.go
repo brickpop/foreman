@@ -413,12 +413,12 @@ func (h *Home) follow(ctx context.Context, p Project, r Record, rows []store.Rep
 	// moved moves the row m to id, unless a team is deployed here.
 	moved := func(id string, m store.RepoRecord) bool {
 		if h.deployed != nil && h.deployed(ctx, p.ID) {
-			out[id] = sentence(waitingRename(m.Name))
+			out[id] = Sentence(waitingRename(m.Name))
 			return false
 		}
 		if err := h.moveRepo(ctx, p, m.Path, m.Name, id, "and Foreman follows."); err != nil {
 			slog.Warn("following a repo renamed on another machine", "project", p.ID, "from", m.Name, "to", id, "err", err)
-			out[id] = sentence(err)
+			out[id] = Sentence(err)
 			return false
 		}
 		slog.Info("followed a repo renamed on another machine", "project", p.ID, "from", m.Name, "to", id)
@@ -460,7 +460,7 @@ func (h *Home) renamedRow(ctx context.Context, r Record, rows []store.RepoRecord
 // waitingRename is a rename made on another machine that waits for the team
 // here to stop: the repo's problem, and the refusal to locate it meanwhile.
 func waitingRename(old string) error {
-	return refuse(ErrDeployed, "Renamed from %s on another machine: stop the team here, and Foreman follows.", old)
+	return Refuse(ErrDeployed, "Renamed from %s on another machine: stop the team here, and Foreman follows.", old)
 }
 
 // checkRepo says why agents can't use a repo, or "": it isn't on this

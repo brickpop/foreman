@@ -333,9 +333,12 @@ func run(args []string, stdout io.Writer) error {
 	// Messaging and Workflow need each other: a hand-off is a message, and its
 	// delivery moves the hand-off's work item.
 	messenger = messaging.New(messaging.Deps{
-		Messages: state.Messages(), Instances: state.Instances(), Deployments: state.Deployments(),
+		Messages: state.Messages(), Topics: state.Topics(), Instances: state.Instances(), Deployments: state.Deployments(),
 		Config: h, Sessions: manager, Publish: bus.Publish, Pause: 150 * time.Millisecond,
-		Delivered: func(ctx context.Context, msg store.TeamMessage) { flow.Delivered(ctx, msg) },
+		Artifact: func(ctx context.Context, project, ref string) bool {
+			return linkable(ctx, linkSources{title: wikis.Title, project: h.Project, hasBranch: gitCLI.HasBranch}, project, ref)
+		},
+		Delivered: func(ctx context.Context, msg store.Message) { flow.Delivered(ctx, msg) },
 	})
 	flow = workflow.New(workflow.Deps{Git: gitCLI, Config: h, Messages: messenger, Teams: manager,
 		Actions: state.Actions(), Publish: bus.Publish, WorkItems: state.WorkItems(),
@@ -423,7 +426,7 @@ func run(args []string, stdout io.Writer) error {
 		Events:       bus,
 		Agents:       views,
 		Messages:     messenger,
-		Activity:     state.Activity(),
+		Topics:       messenger,
 		Repos:        repos.Browser{Config: h, Git: gitCLI},
 		Pipeline:     flow,
 		Reviews:      flow,
@@ -523,4 +526,35 @@ func homeGitConfig() string {
 		return ""
 	}
 	return filepath.Join(home, ".gitconfig")
+}
+
+// linkSources are where linkable looks a link up: the project's wiki
+// entries, the project, and its repos' branches.
+type linkSources struct {
+	title     func(project, path string) (string, error)
+	project   func(id string) (home.Project, error)
+	hasBranch func(ctx context.Context, dir, branch string) bool
+}
+
+// linkable says whether ref is a link a post may carry in the project: an
+// entry of its wiki, or a branch one of its repos has, its HQ included. A
+// name ending in .md is a wiki entry's alone, never a branch's, so a post's
+// link reads back as one or the other for sure.
+func linkable(ctx context.Context, src linkSources, project, ref string) bool {
+	if _, err := src.title(project, ref); err == nil {
+		return true
+	}
+	p, err := src.project(project)
+	if err != nil || strings.HasSuffix(ref, ".md") || !git.ValidBranch(ctx, ref) {
+		return false
+	}
+	if p.Here && src.hasBranch(ctx, p.Path, ref) {
+		return true
+	}
+	for _, r := range p.Repos {
+		if r.Ready() && src.hasBranch(ctx, r.Path, ref) {
+			return true
+		}
+	}
+	return false
 }

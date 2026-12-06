@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/brickpop/foreman/internal/home"
 	"github.com/brickpop/foreman/internal/userdata"
 )
 
@@ -153,5 +154,33 @@ func TestVersionFlag(t *testing.T) {
 	}
 	if out.String() != "foreman dev\n" {
 		t.Errorf("printed %q", out.String())
+	}
+}
+
+// A post's link is an entry of the project's wiki or a branch of one of its
+// repos, the HQ's included; a name ending in .md is never a branch's, so
+// the page can tell the two apart.
+func TestWhatAPostMayLink(t *testing.T) {
+	src := linkSources{
+		title: func(_, path string) (string, error) {
+			if path == "spec/x.md" {
+				return "X", nil
+			}
+			return "", home.ErrNotFound
+		},
+		project: func(string) (home.Project, error) {
+			return home.Project{Here: true, Path: "/hq", Repos: []home.Repo{{ID: "api", Path: "/api"}, {ID: "web", Path: "/web", Problem: "missing"}}}, nil
+		},
+		hasBranch: func(_ context.Context, dir, branch string) bool {
+			return (dir == "/api" && (branch == "wt/tove/cal" || branch == "notes.md")) || (dir == "/hq" && branch == "lead/plan") || dir == "/web"
+		},
+	}
+	for ref, want := range map[string]bool{
+		"spec/x.md": true, "wt/tove/cal": true, "lead/plan": true,
+		"notes.md": false, "spec/y.md": false, "wt/tove/other": false, "../x": false,
+	} {
+		if got := linkable(context.Background(), src, "ledger", ref); got != want {
+			t.Errorf("%s: %v, want %v", ref, got, want)
+		}
 	}
 }

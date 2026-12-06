@@ -6,14 +6,14 @@ tags: [feature, ui, git, pipeline]
 
 # Project team
 
-A project's **Team** section ([Project page](./project-page.md)): the team on the project, its agents with what each is doing and the branch it has checked out (or the repos it has open on none), its [activity](./project-activity.md), then the work on its way to the CEO's branches and what merged. It was two sections, Deployment and Activity, until 2026-11-03 (the CEO: both are the team at work); `/deployment` and `/activity` links open their view of it. It replaced the Worktrees tab and Project settings' "Teams on this project" on 2026-10-31, both of which listed the same agents (the CEO: remove redundant info). A project has one team at most ([Deployment](../models/deployment.md#invariants)).
+A project's **Team** section ([Project page](./project-page.md)): the team on the project, its agents with what each is doing and the branch it has checked out (or the repos it has open on none), then the work on its way to the CEO's branches and what merged. Its messages are in [Topics](./topics.md). It was two sections, Deployment and Activity, until 2026-11-03 (the CEO: both are the team at work); `/deployment` and `/activity` links open their view of it. It replaced the Worktrees tab and Project settings' "Teams on this project" on 2026-10-31, both of which listed the same agents (the CEO: remove redundant info). A project has one team at most ([Deployment](../models/deployment.md#invariants)).
 
 ## The team
 
 The page is one column, centered (the CEO, 2026-11-30, as Project settings is), at most 920px wide: wider than Settings' 760px, so the agents' branch names and the activity map have room.
 
 - **Header**: the team's name (600 16px), a link to its [Team page](./team-page.md); under it `deployed <time>` (13.5px `--tx4`). No goal here: it is the project's, in its wiki ([Session prompt](../architecture/session-prompt.md)). On the right, **`Deploy another team`** (with no team: **`Deploy a team`**), which opens [Deploy a team](./deploy-team.md) on this project (with no team, the team that worked here last chosen at first), **`Reload`** (led by the reload icon), which restarts the agents running on an older prompt on the new one, continuing their conversations, disabled while an agent is busy, with a line under the header saying which; always shown while a team is on the project, disabled with `Every agent runs on the current prompt.` when nothing is behind (the CEO, 2026-11-03) ([Team definition → Reload](../models/team-definition.md#reload)), and **`Stop`** in the danger style, led by the stop icon, which stops the team after the same confirmation as the Team page's ([Team page → Deployments](./team-page.md#deployments)).
-- **A selector** under the header (the CEO, 2026-11-02, so each list has the whole width and the page stops growing): **`Agents · Activity · In flight · Merged`**, one shown at a time, in the [segmented](../design/design-system.md#buttons) style; in the URL as `?view=activity|inflight|merged`. With none in the URL, Agents while there are agents to show (the team's, or worktrees an earlier team left), else In flight.
+- **A selector** under the header (the CEO, 2026-11-02, so each list has the whole width and the page stops growing): **`Agents · In flight · Merged`**, one shown at a time, in the [segmented](../design/design-system.md#buttons) style; in the URL as `?view=inflight|merged`. With none in the URL, Agents while there are agents to show (the team's, or worktrees an earlier team left), else In flight.
 
 ### Agents
 
@@ -36,10 +36,6 @@ Apart from the team's (the CEO, 2026-11-02): **`Left by earlier teams`** ([secti
 - its **`wt/<project>/<agent>/*` branches** whose work is all merged ([Sandboxes and git policy → Cleaning up branches](../architecture/sandboxes-and-git.md#cleaning-up-branches)), and that nothing has checked out. Each head is kept under `refs/foreman/cleaned/<time>/` until backups are pruned ([Resume and backups](../../backlog/archive/resume-and-clean-desks.md)). A lead's `lead/<project>/<team>/*` branches stay: they are a review's.
 
 It answers `{removed, kept, failed}`, `failed` a list of `{repo, why}` for the repos it couldn't work in (what it removed there before is in `removed`; the rest of that repo wasn't tried), and the other two each a list of `{agent, repo, what (worktree | branch), branch, why, files?, backup?}`; a toast says how many went, and under the agents, what was removed with its uncommitted work (`Removed with their uncommitted work by the last cleanup:`, then `<agent>'s <repo>: <files>. Kept a while under <ref>.` each) and what was kept, with why (`Kept by the last cleanup:`; `it holds changes not committed`, `<agent> started meanwhile`, `a merge is under way in it`, `not all of it is merged`, `it is checked out`). When some repos failed, the toast reads `Partly done: N removed` (`Nothing was removed`), `Some repos failed: see under the agents.` (`--attn`), and under the agents a third block says `Failed in the last cleanup:`, then `<repo>: <why>. The rest of <repo> wasn't tried.` per repo. After any outcome, an error included, the page's worktrees and branches are read again. Nothing else changes: the agents' harness folders (their conversations) and sandbox folders stay.
-
-## Activity
-
-The team's messages and git actions, with the map of who calls whom, then the earlier teams' traffic: [Project activity](./project-activity.md).
 
 ## In flight and Merged
 

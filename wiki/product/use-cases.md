@@ -20,11 +20,11 @@ Acceptance:
 
 ## 2. Delegate through the lead
 
-In ledger's Session, open Mara's tab and type to her: "Add idempotency keys to POST /settle". Mara asks Tove, and Tove builds in `wt/ledger/tove/LED-44`. Tove hands off to Mara, who integrates. The board card moves.
+In ledger's Session, open Mara's tab and type to her: "Add idempotency keys to POST /settle". Mara tags Tove in the card's topic, and Tove builds in `wt/ledger/tove/LED-44`. Tove hands off to Mara, who integrates. The board card moves.
 
 Acceptance:
 - [ ] Text typed in Mara's terminal reaches Mara's harness stdin.
-- [ ] Mara's `ask(tove, …)` appears as a [team message](./models/team-message.md), in the project's [Activity](./features/project-activity.md) (who calls whom, and the exchange).
+- [ ] Mara's post tagging Tove is a [team message](./models/team-message.md) in the card's topic, and Tove's answer in the same topic reaches Mara.
 - [ ] Tove's `commit(…)` lands on `wt/ledger/tove/LED-44` in Tove's worktree, authored as Tove; no other agent's worktree and not the CEO's checkout change.
 - [ ] Inside Tove's container, `git status`, `diff` and `log` work, and `git commit`, `checkout` and `merge` fail (the repo's `.git` is read-only).
 - [ ] Tove's `handoff(mara, wt/ledger/tove/LED-44, …)` creates a [work item](./models/work-item.md) at stage 1 (no request: handoffs never need the CEO), visible in the project's [Deployment](./features/project-team.md) section, under In flight.
@@ -42,7 +42,7 @@ Acceptance:
 
 ## 4. Approval gate
 
-Ilya wants a new dependency. He asks Mara, his lead, who escalates it: an approval request appears on the Dashboard and in the project's Inbox, with a notification. The CEO approves, Mara tells Ilya, and Ilya resumes.
+Ilya wants a new dependency. He tags Mara, his lead, who escalates it: an approval request appears on the Dashboard and in the project's Inbox, with a notification. The CEO approves, Mara tells Ilya, and Ilya resumes.
 
 Acceptance:
 - [ ] Mara's `escalate(approval, …)` creates an open approval [request](./models/request.md); Mara's instance becomes `awaiting`. Ilya has no `escalate`.

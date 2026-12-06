@@ -4,11 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strconv"
+	"slices"
+	"strings"
 	"time"
 )
 
-// Message states (wiki/product/architecture/protocol.md#messages).
+// Message states: a tag's (wiki/product/architecture/protocol.md#messages).
 const (
 	MessageQueued    = "queued"
 	MessageDelivered = "delivered"
@@ -16,22 +17,84 @@ const (
 	MessageFailed    = "failed"
 )
 
-// Messages is the team_messages table.
+// Message is one message of a topic (wiki/product/models/team-message.md):
+// a post, a handoff, a contribution or a notice; or the CEO's answer to an
+// escalation, the one message with no topic.
+type Message struct {
+	ID           int64
+	DeploymentID string // the project's active one when it was written: its author's team
+	TopicID      int64  // 0 for an answer
+	Ref          string // a message from before topics: its msg-N
+	From         string // an instance, or foreman / ceo
+	Kind         string // post, handoff, contribute, notice, answer
+	RequestID    string // the Inbox request it is about (an answer's escalation)
+	Body         string
+	Artifact     string // a branch or a wiki path
+	Back         int    // how many earlier posts its readers need
+	CreatedAt    time.Time
+	Tags         []Tag // whom it reaches, in the order they were added
+}
+
+// Tag is one agent a message reaches.
+type Tag struct {
+	MessageID   int64
+	Instance    string
+	Waits       bool // waits for an answer; else it only delivers
+	State       string
+	Reason      string
+	DeliveredAt time.Time
+	AnsweredBy  int64 // the message that answered it
+}
+
+// Waiting reports whether the tag still waits for its agent's answer.
+func (t Tag) Waiting() bool {
+	return t.Waits && t.AnsweredBy == 0 && t.State != MessageExpired
+}
+
+// NewMessage is a message to store with its tags (Message.Tags), and, when
+// Open is set, the topic to make with it (Message.TopicID is then ignored).
+type NewMessage struct {
+	Message
+	Open *Topic
+}
+
+// Messages is the team_messages table, with each message's tags.
 type Messages interface {
-	// Add stores a new message, queued, giving it the deployment's next msg-N.
-	Add(ctx context.Context, m TeamMessage) (TeamMessage, error)
-	// Get returns a deployment's message by its msg-N.
-	Get(ctx context.Context, deploymentID, ref string) (TeamMessage, error)
-	// ReplyTo returns the reply to an ask, if there is one.
-	ReplyTo(ctx context.Context, deploymentID, ask string) (TeamMessage, error)
-	// List returns a deployment's messages, oldest first.
-	List(ctx context.Context, deploymentID string) ([]TeamMessage, error)
-	// Queued returns what waits for an instance, oldest first.
-	Queued(ctx context.Context, to string) ([]TeamMessage, error)
-	// SetState moves messages to a state; delivered also stamps the time.
-	SetState(ctx context.Context, ids []int64, state, reason string) error
-	// Expire ends what still waits in a deployment; it returns those messages.
-	Expire(ctx context.Context, deploymentID, reason string) ([]TeamMessage, error)
+	// Add stores a message, its tags queued, in one transaction. A message in
+	// a topic answers every tag its author waits on there, from its own
+	// deployment, and reaches those tags' authors (an agent each) as a tag
+	// that doesn't wait, besides its own tags. Open's topic is made first:
+	// ErrExists when its name is taken.
+	Add(ctx context.Context, m NewMessage) (Message, error)
+	// Get returns a message by its id.
+	Get(ctx context.Context, id int64) (Message, error)
+	// Posts returns up to limit messages of a topic, newest first, with ids
+	// below before (0: up to the newest).
+	Posts(ctx context.Context, topic, before int64, limit int) ([]Message, error)
+	// After returns up to limit messages of a topic with ids after after,
+	// oldest first.
+	After(ctx context.Context, topic, after int64, limit int) ([]Message, error)
+	// Count is how many messages of a topic have an id between after and
+	// before, both left out (0: no bound).
+	Count(ctx context.Context, topic, after, before int64) (int, error)
+	// LastOwn is the newest message of a topic by instance in deployment;
+	// 0 when it wrote none.
+	LastOwn(ctx context.Context, topic int64, deployment, instance string) (int64, error)
+	// Waiting returns the messages of a deployment that wait on instance's
+	// answer, oldest first.
+	Waiting(ctx context.Context, deployment, instance string) ([]Message, error)
+	// AllWaiting returns the messages of a deployment that wait on any
+	// agent's answer, oldest first: the CEO's view.
+	AllWaiting(ctx context.Context, deployment string) ([]Message, error)
+	// Queued returns the messages of a deployment with a tag of instance
+	// still to deliver, oldest first.
+	Queued(ctx context.Context, deployment, instance string) ([]Message, error)
+	// SetState moves instance's tags on messages to a state; delivered also
+	// stamps the time.
+	SetState(ctx context.Context, instance string, ids []int64, state, reason string) error
+	// Expire ends what waits in a deployment: its queued tags, and its tags
+	// still waiting for an answer. It returns those messages.
+	Expire(ctx context.Context, deploymentID, reason string) ([]Message, error)
 }
 
 // Messages returns the team_messages table.
@@ -39,97 +102,263 @@ func (db *DB) Messages() Messages { return messages{db.sql} }
 
 type messages struct{ db *sql.DB }
 
-const messageColumns = "id, deployment_id, ref, from_instance, to_instance, kind, in_reply_to, body, artifact_ref, state, reason, created_at, delivered_at"
+const messageColumns = "id, deployment_id, topic_id, ref, from_instance, kind, request_id, body, artifact_ref, back, created_at"
 
-func (s messages) Add(ctx context.Context, m TeamMessage) (TeamMessage, error) {
-	tx, err := s.db.BeginTx(ctx, nil) // immediate: the numbering can't race
+func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
+	tx, err := s.db.BeginTx(ctx, nil) // immediate: answers and tags read and written as one
 	if err != nil {
-		return TeamMessage{}, err
+		return Message{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var last int
-	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(CAST(substr(ref, 5) AS INTEGER)), 0) FROM team_messages WHERE deployment_id = ?", m.DeploymentID).Scan(&last); err != nil {
-		return TeamMessage{}, err
+	m := n.Message
+	if n.Open != nil {
+		if err := addTopic(ctx, tx, n.Open); err != nil {
+			return Message{}, err
+		}
+		m.TopicID = n.Open.ID
 	}
-	m.Ref, m.State, m.Reason, m.CreatedAt, m.DeliveredAt = "msg-"+strconv.Itoa(last+1), MessageQueued, "", time.Now().UTC(), time.Time{}
-	res, err := tx.ExecContext(ctx, "INSERT INTO team_messages (deployment_id, ref, from_instance, to_instance, kind, in_reply_to, body, artifact_ref, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		m.DeploymentID, m.Ref, m.FromInstance, m.ToInstance, m.Kind, nullText(m.InReplyTo), m.Body, nullText(m.ArtifactRef), m.State, timeText(m.CreatedAt))
+	m.CreatedAt = time.Now().UTC()
+	res, err := tx.ExecContext(ctx, "INSERT INTO team_messages (deployment_id, topic_id, from_instance, kind, request_id, body, artifact_ref, back, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		m.DeploymentID, nullID(m.TopicID), m.From, m.Kind, nullText(m.RequestID), m.Body, nullText(m.Artifact), m.Back, timeText(m.CreatedAt))
 	if err != nil {
-		return TeamMessage{}, err
+		return Message{}, err
 	}
 	if m.ID, err = res.LastInsertId(); err != nil {
-		return TeamMessage{}, err
+		return Message{}, err
+	}
+	tags := m.Tags
+	if m.TopicID != 0 {
+		authors, err := answer(ctx, tx, m)
+		if err != nil {
+			return Message{}, err
+		}
+		for _, a := range authors {
+			if !slices.ContainsFunc(tags, func(t Tag) bool { return t.Instance == a }) {
+				tags = append(tags, Tag{Instance: a})
+			}
+		}
+	}
+	m.Tags = nil
+	for _, t := range tags {
+		t.MessageID, t.State, t.Reason, t.DeliveredAt, t.AnsweredBy = m.ID, MessageQueued, "", time.Time{}, 0
+		if _, err := tx.ExecContext(ctx, "INSERT INTO message_tags (message_id, instance, waits, state) VALUES (?, ?, ?, ?)", t.MessageID, t.Instance, t.Waits, t.State); err != nil {
+			return Message{}, err
+		}
+		m.Tags = append(m.Tags, t)
 	}
 	return m, tx.Commit()
 }
 
-func (s messages) Get(ctx context.Context, deploymentID, ref string) (TeamMessage, error) {
-	return scanMessage(s.db.QueryRowContext(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE deployment_id = ? AND ref = ?", deploymentID, ref))
+// answer marks m as the answer to every tag its author waits on in m's
+// topic, from m's deployment, and returns those tags' authors that are agents
+// (an answer to the CEO's or Foreman's tag reaches no one).
+func answer(ctx context.Context, tx *sql.Tx, m Message) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `UPDATE message_tags SET answered_by = ?
+		WHERE instance = ? AND waits = 1 AND answered_by IS NULL AND state != 'expired'
+		AND message_id IN (SELECT id FROM team_messages WHERE topic_id = ? AND deployment_id = ? AND id != ?)
+		RETURNING message_id`, m.ID, m.From, m.TopicID, m.DeploymentID, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	var answered []any
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		answered = append(answered, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(answered) == 0 {
+		return nil, err
+	}
+	rows, err = tx.QueryContext(ctx, "SELECT from_instance FROM team_messages WHERE id IN ("+placeholders(len(answered))+") GROUP BY from_instance ORDER BY MIN(id)", answered...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var authors []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		if strings.Contains(a, "@") && a != m.From && !slices.Contains(authors, a) {
+			authors = append(authors, a)
+		}
+	}
+	return authors, rows.Err()
 }
 
-func (s messages) ReplyTo(ctx context.Context, deploymentID, ask string) (TeamMessage, error) {
-	return scanMessage(s.db.QueryRowContext(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE deployment_id = ? AND kind = 'reply' AND in_reply_to = ?", deploymentID, ask))
+func (s messages) Get(ctx context.Context, id int64) (Message, error) {
+	list, err := s.query(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE id = ?", id)
+	if err != nil {
+		return Message{}, err
+	}
+	if len(list) == 0 {
+		return Message{}, ErrNotFound
+	}
+	return list[0], nil
 }
 
-func (s messages) List(ctx context.Context, deploymentID string) ([]TeamMessage, error) {
-	return s.query(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE deployment_id = ? ORDER BY id", deploymentID)
+func (s messages) Posts(ctx context.Context, topic, before int64, limit int) ([]Message, error) {
+	if before == 0 {
+		return s.query(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE topic_id = ? ORDER BY id DESC LIMIT ?", topic, limit)
+	}
+	return s.query(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE topic_id = ? AND id < ? ORDER BY id DESC LIMIT ?", topic, before, limit)
 }
 
-func (s messages) Queued(ctx context.Context, to string) ([]TeamMessage, error) {
-	return s.query(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE to_instance = ? AND state = 'queued' ORDER BY id", to)
+func (s messages) After(ctx context.Context, topic, after int64, limit int) ([]Message, error) {
+	return s.query(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE topic_id = ? AND id > ? ORDER BY id LIMIT ?", topic, after, limit)
 }
 
-func (s messages) SetState(ctx context.Context, ids []int64, state, reason string) error {
+func (s messages) Count(ctx context.Context, topic, after, before int64) (int, error) {
+	q, args := "SELECT COUNT(*) FROM team_messages WHERE topic_id = ? AND id > ?", []any{topic, after}
+	if before != 0 {
+		q, args = q+" AND id < ?", append(args, before)
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, q, args...).Scan(&n)
+	return n, err
+}
+
+func (s messages) LastOwn(ctx context.Context, topic int64, deployment, instance string) (int64, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(id), 0) FROM team_messages WHERE topic_id = ? AND deployment_id = ? AND from_instance = ?", topic, deployment, instance).Scan(&id)
+	return id, err
+}
+
+func (s messages) Waiting(ctx context.Context, deployment, instance string) ([]Message, error) {
+	return s.query(ctx, `SELECT `+messageColumns+` FROM team_messages WHERE deployment_id = ? AND id IN
+		(SELECT message_id FROM message_tags WHERE instance = ? AND waits = 1 AND answered_by IS NULL AND state != 'expired') ORDER BY id`, deployment, instance)
+}
+
+func (s messages) AllWaiting(ctx context.Context, deployment string) ([]Message, error) {
+	return s.query(ctx, `SELECT `+messageColumns+` FROM team_messages WHERE deployment_id = ? AND id IN
+		(SELECT message_id FROM message_tags WHERE waits = 1 AND answered_by IS NULL AND state != 'expired') ORDER BY id`, deployment)
+}
+
+func (s messages) Queued(ctx context.Context, deployment, instance string) ([]Message, error) {
+	return s.query(ctx, `SELECT `+messageColumns+` FROM team_messages WHERE deployment_id = ? AND id IN
+		(SELECT message_id FROM message_tags WHERE instance = ? AND state = 'queued') ORDER BY id`, deployment, instance)
+}
+
+func (s messages) SetState(ctx context.Context, instance string, ids []int64, state, reason string) error {
 	var delivered any
 	if state == MessageDelivered {
 		delivered = timeText(time.Now())
 	}
 	for _, id := range ids {
-		if _, err := s.db.ExecContext(ctx, "UPDATE team_messages SET state = ?, reason = ?, delivered_at = COALESCE(?, delivered_at) WHERE id = ?",
-			state, nullText(reason), delivered, id); err != nil {
+		if _, err := s.db.ExecContext(ctx, "UPDATE message_tags SET state = ?, reason = ?, delivered_at = COALESCE(?, delivered_at) WHERE message_id = ? AND instance = ?",
+			state, nullText(reason), delivered, id, instance); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s messages) Expire(ctx context.Context, deploymentID, reason string) ([]TeamMessage, error) {
-	expired, err := s.query(ctx, "UPDATE team_messages SET state = 'expired', reason = ? WHERE deployment_id = ? AND state = 'queued' RETURNING "+messageColumns, reason, deploymentID)
-	return expired, err
+func (s messages) Expire(ctx context.Context, deploymentID, reason string) ([]Message, error) {
+	rows, err := s.db.QueryContext(ctx, `UPDATE message_tags SET state = 'expired', reason = ?
+		WHERE (state = 'queued' OR (waits = 1 AND answered_by IS NULL AND state != 'expired'))
+		AND message_id IN (SELECT id FROM team_messages WHERE deployment_id = ?)
+		RETURNING message_id`, reason, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	var ids []any
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if !slices.Contains(ids, any(id)) {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(ids) == 0 {
+		return []Message{}, err
+	}
+	return s.query(ctx, "SELECT "+messageColumns+" FROM team_messages WHERE id IN ("+placeholders(len(ids))+") ORDER BY id", ids...)
 }
 
-func (s messages) query(ctx context.Context, q string, args ...any) ([]TeamMessage, error) {
+// query reads messages, each with its tags.
+func (s messages) query(ctx context.Context, q string, args ...any) ([]Message, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	list := []TeamMessage{}
+	list := []Message{}
 	for rows.Next() {
 		m, err := scanMessage(rows)
 		if err != nil {
+			rows.Close()
 			return nil, err
 		}
 		list = append(list, m)
 	}
-	return list, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil || len(list) == 0 {
+		return list, err
+	}
+	return list, s.tags(ctx, list)
 }
 
-func scanMessage(row interface{ Scan(...any) error }) (TeamMessage, error) {
-	var m TeamMessage
-	var inReplyTo, artifact, reason, created, delivered sql.NullString
-	err := row.Scan(&m.ID, &m.DeploymentID, &m.Ref, &m.FromInstance, &m.ToInstance, &m.Kind, &inReplyTo, &m.Body, &artifact,
-		&m.State, &reason, &created, &delivered)
+// tags fills in each message's tags.
+func (s messages) tags(ctx context.Context, list []Message) error {
+	ids := make([]any, len(list))
+	at := map[int64]int{}
+	for i, m := range list {
+		ids[i], at[m.ID] = m.ID, i
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT message_id, instance, waits, state, reason, delivered_at, answered_by FROM message_tags WHERE message_id IN ("+placeholders(len(ids))+") ORDER BY rowid", ids...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t Tag
+		var reason, delivered sql.NullString
+		var answered sql.NullInt64
+		if err := rows.Scan(&t.MessageID, &t.Instance, &t.Waits, &t.State, &reason, &delivered, &answered); err != nil {
+			return err
+		}
+		t.Reason, t.AnsweredBy = reason.String, answered.Int64
+		if t.DeliveredAt, err = parseTime(delivered); err != nil {
+			return err
+		}
+		m := &list[at[t.MessageID]]
+		m.Tags = append(m.Tags, t)
+	}
+	return rows.Err()
+}
+
+func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
+	var m Message
+	var topic sql.NullInt64
+	var ref, request, artifact, created sql.NullString
+	err := row.Scan(&m.ID, &m.DeploymentID, &topic, &ref, &m.From, &m.Kind, &request, &m.Body, &artifact, &m.Back, &created)
 	if errors.Is(err, sql.ErrNoRows) {
-		return TeamMessage{}, ErrNotFound
+		return Message{}, ErrNotFound
 	}
 	if err != nil {
-		return TeamMessage{}, err
+		return Message{}, err
 	}
-	m.InReplyTo, m.ArtifactRef, m.Reason = inReplyTo.String, artifact.String, reason.String
-	if m.CreatedAt, err = parseTime(created); err != nil {
-		return TeamMessage{}, err
-	}
-	m.DeliveredAt, err = parseTime(delivered)
+	m.TopicID, m.Ref, m.RequestID, m.Artifact = topic.Int64, ref.String, request.String, artifact.String
+	m.CreatedAt, err = parseTime(created)
 	return m, err
+}
+
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
+}
+
+// nullID stores 0 as NULL.
+func nullID(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
 }

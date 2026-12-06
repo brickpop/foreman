@@ -32,6 +32,7 @@ describe("a project's page", () => {
     expect(sections.map((s) => s.label)).toEqual([
       "Session",
       "Inbox",
+      "Topics",
       "Board",
       "Repos",
       "Wiki",
@@ -116,8 +117,7 @@ describe("teamView", () => {
   it("keeps the view asked for, and ignores an unknown one", () => {
     expect(teamView("merged", true)).toBe("merged");
     expect(teamView("agents", false)).toBe("agents");
-    expect(teamView("activity", false)).toBe("activity");
-    for (const asked of ["Merged", "", 3, ["merged"]]) {
+    for (const asked of ["activity", "Merged", "", 3, ["merged"]]) {
       expect(teamView(asked, true)).toBe("agents");
     }
   });

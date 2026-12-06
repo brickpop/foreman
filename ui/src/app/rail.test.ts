@@ -133,6 +133,7 @@ describe("an item's one mark", () => {
     expect(markLabel({ count: 1, repos: true })).toBe(". 1 repo isn't available");
     expect(markLabel({ count: 2, repos: true })).toBe(". 2 repos aren't available");
     expect(markLabel({ status: "running" })).toBe(". running");
+    expect(markLabel({ unread: true })).toBe(". unread posts");
     expect(markLabel(undefined)).toBe("");
   });
 

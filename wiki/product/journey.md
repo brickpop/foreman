@@ -56,10 +56,10 @@ Cast: the CEO; Foreman's home `~/.foreman`; project `ledger` (code repo `ledger-
 **11. The lead plans in the wiki.** Mara reads the HQ's wiki and the code, creates the card `hq/backlog/LED-44.md` (a task: status `todo`, assignee `tove`) and commits it with `commit()`. (The lead writes the knowledge base; everyone else contributes through `contribute`.)
 - *Under the hood:* the agent edits files in the live project's HQ, mounted read-write for her (its `.git` read-only), and calls `commit()`, which Foreman runs on the host; Foreman's file watcher notices; the Wiki block re-reads; the Event bus updates the Board and the "changed" dot in the reader.
 
-**12. The lead delegates.** Mara calls the team tool `ask(tove, "Take LED-44 …")`.
-- *Under the hood:* the harness → `foreman-agent mcp` (stdio) → the agent port → Agent link (the token says `mara@ledger`) → Messaging: message `msg-41` queued for `tove@ledger`; `ask` returns `msg-41` at once, Mara keeps working. "Mara asked Tove" shows in the project's Activity (UI only).
+**12. The lead delegates.** Mara posts in the card's topic, tagging Tove: `post("LED-44", "Take this: …", tags: ["tove"])`.
+- *Under the hood:* the harness → `foreman-agent mcp` (stdio) → the agent port → Agent link (the token says `mara@ledger`) → Messaging: the post `#1234` stored in the topic `LED-44` (opened by it), its tag queued for `tove@ledger`; `post` returns at once, Mara keeps working.
 
-**13. The engine wakes the teammate.** Tove is idle, so Messaging delivers: the text appears in Tove's terminal as if typed, and she starts.
+**13. The engine wakes the teammate.** Tove is idle, so Messaging delivers one line, `#1234 in LED-44 from Mara (tag): "Take this: …"`, typed into Tove's terminal; she reads the post with `read("#1234")` and starts.
 - *Under the hood:* Instance manager knows Tove is `idle` (her last hook event); Messaging → `Instances.Deliver` → Harness adapter `Deliver` (types the text, then Enter) → Terminal `Input`. Tove's next hook says `busy`. Had she been busy, the message would wait for her next `idle`.
 
 **14. The teammate works.** Tove reads `hq/backlog/LED-44.md`, calls `switch("wt/ledger/tove/LED-44")`, which creates that branch from `main` and puts her worktree on it, writes the code and tests, runs `npm test` (the toolchain comes from the project's image layer), and calls `commit("Idempotency keys for /settle")`. On the way she finds a flaky test in another module and calls `contribute(finding, "Flaky settle test", …)`.

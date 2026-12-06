@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/brickpop/foreman/agentbin"
+	"github.com/brickpop/foreman/internal/messaging"
 	"github.com/brickpop/foreman/internal/profiles"
 	"github.com/brickpop/foreman/internal/setup"
 	"github.com/brickpop/foreman/internal/store"
@@ -75,18 +76,20 @@ func TestClaudeCode(t *testing.T) {
 	c.post("/api/instances/lena@proj/line", map[string]string{"text": ""}) // Enter: the first option
 	c.waitStatus("lena@proj", "idle", 3*time.Minute)
 
-	// 4. The team tools: the lead asks the asleep member, who is woken, gets
-	// one line, reads the message and replies; the reply reaches the lead.
-	c.post("/api/instances/lena@proj/line", map[string]string{"text": "Use your ask tool to ask Milo: \"What is 2+2? Answer with your reply tool, the number only.\" Then wait for his reply and tell me what he said."})
-	reply := c.waitMessage(func(m store.TeamMessage) bool {
-		return m.Kind == "reply" && m.FromInstance == "milo@proj" && m.State == store.MessageDelivered
+	// 4. The team tools: the lead tags the asleep member in their DM, who is
+	// woken, gets one line and answers there; the answer reaches the lead.
+	c.post("/api/instances/lena@proj/line", map[string]string{"text": "Use your post tool in the topic dm:lena+milo to ask Milo: \"What is 2+2? Answer with your post tool, in this topic, the number only.\" Then wait for his answer and tell me what he said."})
+	answer := c.waitPost(func(p messaging.Post) bool {
+		return p.Author == "milo@proj" && slices.ContainsFunc(p.Tags, func(t messaging.PostTag) bool {
+			return t.Instance == "lena@proj" && t.State == store.MessageDelivered
+		})
 	}, 6*time.Minute)
-	if !strings.Contains(reply.Body, "4") {
-		t.Errorf("Milo's reply: %q", reply.Body)
+	if !strings.Contains(answer.Text, "4") {
+		t.Errorf("Milo's answer: %q", answer.Text)
 	}
 	c.saw("milo@proj", "running")
-	if n := c.toolCalls("milo", "read_message") + c.toolCalls("milo", "reply"); n < 2 {
-		t.Errorf("Milo called read_message and reply %d times together, want both", n)
+	if n := c.toolCalls("milo", "post"); n < 1 {
+		t.Errorf("Milo called post %d times, want at least once", n)
 	}
 	c.waitStatus("lena@proj", "idle", 3*time.Minute)
 	c.said("lena", "4")
@@ -311,22 +314,31 @@ func (c *claudeHome) saw(id, status string) {
 	}
 }
 
-func (c *claudeHome) waitMessage(match func(store.TeamMessage) bool, timeout time.Duration) store.TeamMessage {
+func (c *claudeHome) waitPost(match func(messaging.Post) bool, timeout time.Duration) messaging.Post {
 	c.t.Helper()
 	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
 		c.poll()
-		var list []store.TeamMessage
-		c.get("/api/messages?deployment=itest@proj", &list)
-		for _, m := range list {
-			if match(m) {
-				return m
+		for _, p := range c.posts() {
+			if match(p) {
+				return p
 			}
 		}
 	}
-	var list []store.TeamMessage
-	c.get("/api/messages?deployment=itest@proj", &list)
-	c.t.Fatalf("no such message; the traffic: %+v; statuses %v", list, c.statuses)
-	return store.TeamMessage{}
+	c.t.Fatalf("no such post; the posts: %+v; statuses %v", c.posts(), c.statuses)
+	return messaging.Post{}
+}
+
+// posts is every post of the project, as the Topics page reads them.
+func (c *claudeHome) posts() []messaging.Post {
+	var topics []messaging.Topic
+	c.get("/api/projects/proj/topics", &topics)
+	var all []messaging.Post
+	for _, t := range topics {
+		var page messaging.PostsPage
+		c.get(fmt.Sprintf("/api/projects/proj/topics/%d/posts", t.ID), &page)
+		all = append(all, page.Posts...)
+	}
+	return all
 }
 
 // transcript is an agent's conversation, as Claude Code saved it.

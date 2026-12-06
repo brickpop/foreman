@@ -12,6 +12,8 @@ epic: director
 
 Blocked by [The Director as a standing agent](./director-standing.md).
 
+**To rewrite:** written against `ask`, `reply` and `read_message`, which topics replaced: say it again with `post`, tags and `read` ([Team message](../product/models/team-message.md)).
+
 **Decided:**
 
 - **`ask_lead(project, request)`** (Director only): an `ask` to the lead of the project's active deployment, stored in **that deployment's** messages (its `msg-N`), from `director`, so the project's Activity shows it like any message. No team on the project: refused, saying so (the Director proposes a deployment or tells the CEO). The lead gets it as any delivery: `Message msg-12 from the Director (ask): …`, waking it if asleep.

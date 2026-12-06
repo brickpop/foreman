@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/brickpop/foreman/internal/events"
@@ -337,16 +336,34 @@ func writeFound(w http.ResponseWriter, v any, err error, what string) {
 // writeProject answers a request on a project or what it is made of (its
 // repos, the folders they are picked from), with v; a refusal says why.
 func writeProject(w http.ResponseWriter, v any, err error) {
-	switch {
-	case errors.Is(err, home.ErrInvalid):
-		writeError(w, http.StatusBadRequest, "INVALID", strings.TrimPrefix(err.Error(), home.ErrInvalid.Error()+": "))
-	case errors.Is(err, home.ErrExists):
-		writeError(w, http.StatusConflict, "EXISTS", strings.TrimPrefix(err.Error(), home.ErrExists.Error()+": "))
-	case errors.Is(err, home.ErrDeployed):
-		writeError(w, http.StatusConflict, "DEPLOYED", strings.TrimPrefix(err.Error(), home.ErrDeployed.Error()+": "))
-	default:
+	if !writeRefused(w, err) {
 		writeFound(w, v, err, "project")
 	}
+}
+
+// writeRefused writes err when it is a refusal (home.ErrInvalid, ErrExists,
+// ErrDeployed), its sentence as the message, with details.field when it is
+// about one field of the request (home.FieldError): the form shows it under
+// that field. It reports whether it wrote one.
+func writeRefused(w http.ResponseWriter, err error) bool {
+	var status int
+	var code string
+	switch {
+	case errors.Is(err, home.ErrInvalid):
+		status, code = http.StatusBadRequest, "INVALID"
+	case errors.Is(err, home.ErrExists):
+		status, code = http.StatusConflict, "EXISTS"
+	case errors.Is(err, home.ErrDeployed):
+		status, code = http.StatusConflict, "DEPLOYED"
+	default:
+		return false
+	}
+	body := map[string]any{"error": home.Sentence(err), "code": code}
+	if field := (*home.FieldError)(nil); errors.As(err, &field) {
+		body["details"] = map[string]string{"field": field.Field}
+	}
+	writeJSON(w, status, body)
+	return true
 }
 
 // writeError writes the API's error format

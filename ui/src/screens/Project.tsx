@@ -10,6 +10,7 @@ import { hasPanel } from "../app/sidePanel";
 import { Loading } from "../components/ui";
 import { ReviewTreeProvider } from "./project/ReviewTree";
 import { PanelToggle, SidePanel } from "./project/SidePanel";
+import { useTopicsList } from "./project/useTopicsList";
 
 // A project's page (wiki/product/features/project-page.md): a bar naming the
 // project and the section, with the section's actions at its right end
@@ -79,8 +80,9 @@ export function Project() {
 
 /** The bar heading a project's section: "<project> · <section>", and on a repo's page
  * "· <repo>" after the section, a link back to the repos, on a review's "· <title>", a
- * link back to the Inbox; at its right end the section's actions (BarActions) and, on
- * Wiki, Repos and Inbox, under 760px, the button opening the side panel. */
+ * link back to the Inbox, on Topics "· <topic>"; at its right end the section's actions
+ * (BarActions) and, on Wiki, Repos, Inbox and Topics, under 760px, the button opening the
+ * side panel. */
 export function ProjectBar({ section }: { section: Section }) {
   const { project: id } = useParams({ from: "/projects/$project" });
   const { repo, review } = useParams({ strict: false });
@@ -120,6 +122,11 @@ export function ProjectBar({ section }: { section: Section }) {
               </Link>{" "}
               · <ReviewCrumb review={review} />
             </>
+          ) : section === "topics" ? (
+            <>
+              {label}
+              <TopicCrumb />
+            </>
           ) : (
             label
           )}
@@ -129,6 +136,13 @@ export function ProjectBar({ section }: { section: Section }) {
       {hasPanel(section) && <PanelToggle section={section} />}
     </header>
   );
+}
+
+/** The topic open (or previewed), after the section: "· <title>". */
+function TopicCrumb() {
+  const view = useTopicsList();
+  const topic = view.picked ?? view.previewed;
+  return topic ? <> · {view.title(topic)}</> : null;
 }
 
 /** The review's short id, its title in the tooltip (the page shows it under the bar). */

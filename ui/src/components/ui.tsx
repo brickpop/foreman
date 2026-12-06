@@ -181,7 +181,8 @@ export type FieldInput = {
 
 /** A form field: its label, its input, then its hint and its refusal (in
  * --err), each linked to the input with aria-describedby, never inside the
- * label, so a screen reader names the field once and reads the hint after. */
+ * label, so a screen reader names the field once and reads the hint after.
+ * A refusal is read out as it appears. */
 export function Field({
   label,
   hint,
@@ -210,12 +211,27 @@ export function Field({
           {hint}
         </span>
       )}
-      {refusal && (
-        <span id={`${id}-refusal`} className="text-[12.5px] text-err [overflow-wrap:anywhere]">
-          {refusal}
-        </span>
-      )}
+      {/* Always there, so a refusal that appears is read out (a live region added with its
+          text isn't); empty, it takes no room. */}
+      <span
+        id={`${id}-refusal`}
+        aria-live="polite"
+        className="text-[12.5px] text-err [overflow-wrap:anywhere] empty:hidden"
+      >
+        {refusal}
+      </span>
     </div>
+  );
+}
+
+/** A server error that isn't about one field (git's message, a refusal of the whole request,
+ * the network), over the form's button. Read out when it appears. */
+export function ServerError({ error }: { error?: Error | null }) {
+  if (!error) return null;
+  return (
+    <p role="alert" className="m-0 text-[13px] text-err">
+      {error.message}
+    </p>
   );
 }
 
@@ -553,6 +569,17 @@ export function Tip({
         </Tooltip.Portal>
       </Tooltip.Root>
     </Tooltip.Provider>
+  );
+}
+
+/** A list's section title and its count, as a divider (the CEO, 2026-11-30): grey, a thin rule
+ * filling the row, so only the entries read as links. The Inbox's and Topics' lists. */
+export function DividerTitle({ count, children }: { count: number; children: ReactNode }) {
+  return (
+    <h2 className="m-0 flex items-center gap-1.5 px-2 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-tx3">
+      {children} <CountChip>{count}</CountChip>
+      <span aria-hidden="true" className="ml-1 h-px flex-1 bg-line" />
+    </h2>
   );
 }
 

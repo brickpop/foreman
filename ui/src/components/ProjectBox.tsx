@@ -32,6 +32,7 @@ export function ProjectBox({
 export function MarkView({ mark }: { mark: Mark }) {
   if (!mark) return null;
   if ("status" in mark) return <Dot status={mark.status} />;
+  if ("unread" in mark) return <span className="size-2 rounded-full bg-acc" />;
   return (
     <span className="rounded-[9px] bg-attn px-[5px] font-mono text-[10px] leading-[15px] font-semibold text-attnInk">
       {badgeText(mark.count)}

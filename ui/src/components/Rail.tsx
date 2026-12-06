@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "@tanstack/react-route
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { byName } from "../app/model";
 import { type Section, sectionOf, sections } from "../app/project";
-import { useInstances, useProjects, useRequests } from "../app/queries";
+import { useInstances, useProjects, useRequests, useTopics } from "../app/queries";
 import {
   cycle,
   cycleStep,
@@ -30,6 +30,7 @@ import {
   SessionIcon,
   SlidersIcon,
   TeamIcon,
+  TopicsIcon,
   WikiIcon,
 } from "./icons";
 import { MarkView, ProjectBox } from "./ProjectBox";
@@ -45,6 +46,7 @@ import { Tip } from "./ui";
 const icons: Record<Section, { Icon: (p: { size?: string }) => ReactElement; name?: string }> = {
   session: { Icon: SessionIcon },
   inbox: { Icon: InboxIcon },
+  topics: { Icon: TopicsIcon },
   board: { Icon: BoardIcon },
   repos: { Icon: RepoIcon },
   wiki: { Icon: WikiIcon },
@@ -206,6 +208,7 @@ function Scroller({ open, children }: { open?: string; children: ReactNode }) {
 
 /** The open project's sections: each icon only goes to its section. */
 function Sections({ project }: { project: RailProject }) {
+  const unread = (useTopics(project.id).data ?? []).some((t) => t.unread);
   return sections.map((s) => {
     const { Icon, name = s.label } = icons[s.path];
     const mark: Mark =
@@ -215,7 +218,9 @@ function Sections({ project }: { project: RailProject }) {
           ? { count: project.unavailable, repos: true as const }
           : s.path === "session" && project.busy
             ? { status: project.busy }
-            : undefined;
+            : s.path === "topics" && unread
+              ? { unread: true as const }
+              : undefined;
     return (
       <RailTip key={s.path} text={railTip(name, mark)}>
         <Link

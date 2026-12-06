@@ -144,8 +144,7 @@ func (w *Workflow) Answer(ctx context.Context, id, answer string) (store.Request
 	}
 	// The answer is kept first: one that can't be is an error the CEO sees,
 	// with the request still open, never a request resolved that nobody hears.
-	if _, err := w.Messages.Send(ctx, store.TeamMessage{DeploymentID: r.DeploymentID, FromInstance: "ceo", ToInstance: r.InstanceID,
-		Kind: "answer", InReplyTo: r.ID, Body: fmt.Sprintf("On your %s %q: %s", r.Kind, r.Summary, answer)}); err != nil {
+	if err := w.Messages.Answer(ctx, r.DeploymentID, r.InstanceID, r.ID, fmt.Sprintf("The CEO answered your %s %q: %s", r.Kind, r.Summary, answer)); err != nil {
 		return store.Request{}, fmt.Errorf("the answer couldn't be kept: %w", err)
 	}
 	if r, err = w.Requests.Settle(ctx, r.ID, store.RequestResolved, answer); err != nil {
@@ -178,8 +177,7 @@ func (w *Workflow) Dismiss(ctx context.Context, id string) (store.Request, error
 		if active, err := w.Teams.Active(ctx, r.DeploymentID); err != nil {
 			return store.Request{}, err
 		} else if active {
-			if _, err := w.Messages.Send(ctx, store.TeamMessage{DeploymentID: r.DeploymentID, FromInstance: "ceo", ToInstance: r.InstanceID,
-				Kind: "answer", InReplyTo: r.ID, Body: fmt.Sprintf("On your %s %q: the CEO dismissed it, without an answer.", r.Kind, r.Summary)}); err != nil {
+			if err := w.Messages.Answer(ctx, r.DeploymentID, r.InstanceID, r.ID, fmt.Sprintf("The CEO dismissed your %s %q, without an answer.", r.Kind, r.Summary)); err != nil {
 				return store.Request{}, fmt.Errorf("the lead couldn't be told: %w", err)
 			}
 		}

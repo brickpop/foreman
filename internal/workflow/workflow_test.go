@@ -20,6 +20,7 @@ import (
 	"github.com/brickpop/foreman/internal/events"
 	"github.com/brickpop/foreman/internal/git"
 	"github.com/brickpop/foreman/internal/home"
+	"github.com/brickpop/foreman/internal/messaging"
 	"github.com/brickpop/foreman/internal/store"
 	"github.com/brickpop/foreman/internal/teamtools"
 	"github.com/brickpop/foreman/internal/wiki"
@@ -77,22 +78,60 @@ func (e entries) Title(_, path string) (string, error) {
 	return "", wiki.ErrNotFound
 }
 
+// sentMessage is a message Workflow sent, in one shape for all.
+type sentMessage struct {
+	DeploymentID, FromInstance, ToInstance, Kind, InReplyTo, Body, ArtifactRef string
+}
+
 // messages records what Workflow sends.
 type messages struct {
 	mu   sync.Mutex
-	sent []store.TeamMessage
+	sent []sentMessage
 	fail error // a message that can't be kept
+	// refuse is what Contribute answers before it writes anything (a topic
+	// the caller may not post in).
+	refuse error
 }
 
-func (m *messages) Send(_ context.Context, msg store.TeamMessage) (store.TeamMessage, error) {
+// keep records a message sent, in one shape for all: from, to, its kind,
+// body and link (a hand-off's branch, a contribution's path, a notice's
+// card); an answer's request as InReplyTo.
+func (m *messages) keep(msg sentMessage) (store.Message, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.fail != nil {
-		return msg, m.fail
+		return store.Message{}, m.fail
 	}
 	m.sent = append(m.sent, msg)
-	msg.Ref = "msg-" + string(rune('0'+len(m.sent)))
-	return msg, nil
+	return store.Message{ID: int64(len(m.sent)), Kind: msg.Kind}, nil
+}
+
+func (m *messages) Notify(_ context.Context, deployment, from, to, card, text string) error {
+	_, err := m.keep(sentMessage{DeploymentID: deployment, FromInstance: from, ToInstance: to, Kind: "notice", Body: text, ArtifactRef: card})
+	return err
+}
+
+func (m *messages) Answer(_ context.Context, deployment, to, requestID, text string) error {
+	_, err := m.keep(sentMessage{DeploymentID: deployment, FromInstance: "ceo", ToInstance: to, Kind: "answer", InReplyTo: requestID, Body: text})
+	return err
+}
+
+func (m *messages) Handoff(_ context.Context, c teamtools.Caller, to, card, branch, summary string) (store.Message, error) {
+	return m.keep(sentMessage{DeploymentID: c.Deployment.ID, FromInstance: c.Instance.ID, ToInstance: to, Kind: "handoff", Body: summary, ArtifactRef: branch})
+}
+
+func (m *messages) Contribute(_ context.Context, c teamtools.Caller, topic, title string, write func() (string, error)) (store.Message, error) {
+	if m.refuse != nil {
+		return store.Message{}, m.refuse
+	}
+	path, err := write()
+	if err != nil {
+		return store.Message{}, err
+	}
+	msg, err := m.keep(sentMessage{DeploymentID: c.Deployment.ID, FromInstance: c.Instance.ID, ToInstance: c.LeadInstance(), Kind: "contribute",
+		Body: title + ", in " + path + ".", ArtifactRef: path})
+	msg.Artifact = path
+	return msg, err
 }
 
 // teams fakes the instance manager: the deployments running, those stopped,
@@ -467,7 +506,7 @@ func TestHandoffNamesACommittedBranch(t *testing.T) {
 	}
 	f.ok("tove", "commit", commits("api", "cal v0"))
 	text := f.ok("tove", "handoff", map[string]string{"teammate": "Mara", "branch": "wt/ledger/tove/LED-44", "summary": "cal v0: all 6 samples match"})
-	if text != "msg-1: wt/ledger/tove/LED-44 handed to Mara. Your part ends here." {
+	if text != "#1: wt/ledger/tove/LED-44 handed to Mara. Your part ends here." {
 		t.Errorf("%q", text)
 	}
 	if subject := f.git(f.wt("tove", "api"), "log", "-1", "--format=%s"); subject != "cal v0" {
@@ -561,6 +600,29 @@ func TestContributeNeverWritesThroughASymlink(t *testing.T) {
 	}
 }
 
+// A contribution whose topic is refused writes no draft: nobody would hear
+// of it. The lead's contributions reach no one, so a topic is refused.
+func TestARefusedContributionWritesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.m.refuse = &messaging.Refused{Result: teamtools.Refusal("not_allowed", "a contribution goes where your lead reads it, never in a DM")}
+	f.refused("tove", "contribute", map[string]string{"kind": "note", "title": "x", "body": "y", "topic": "dm:ivo+tove"}, "not_allowed")
+	if entries, _ := os.ReadDir(filepath.Join(f.root, "ledger", "files", "shared", "contributions")); len(entries) != 0 {
+		t.Errorf("a draft was written: %v", entries)
+	}
+	f.m.refuse = nil
+	f.refused("mara", "contribute", map[string]string{"kind": "note", "title": "x", "body": "y", "topic": "cal"}, "bad_args")
+	if entries, _ := os.ReadDir(filepath.Join(f.root, "ledger", "files", "shared", "contributions")); len(entries) != 0 {
+		t.Errorf("the lead's refused draft was written: %v", entries)
+	}
+}
+
+// A draft written but its post not stored is Foreman's failure, not git's.
+func TestAContributionNotStoredIsAnInternalError(t *testing.T) {
+	f := newFixture(t)
+	f.m.fail = errors.New("database is locked")
+	f.refused("tove", "contribute", map[string]string{"kind": "note", "title": "x", "body": "y"}, "internal")
+}
+
 func TestContributeRefusals(t *testing.T) {
 	f := newFixture(t)
 	f.refused("tove", "contribute", map[string]string{"kind": "rant", "title": "x", "body": "x"}, "bad_kind")
@@ -578,17 +640,6 @@ func TestContributeRefusals(t *testing.T) {
 func TestContributeFitsADesignRecord(t *testing.T) {
 	f := newFixture(t)
 	f.ok("tove", "contribute", map[string]string{"kind": "proposal", "title": strings.Repeat("→", teamtools.MaxTitle), "body": strings.Repeat("é", teamtools.MaxContribution)})
-}
-
-func TestSlug(t *testing.T) {
-	for title, want := range map[string]string{
-		"Flaky settle test!": "flaky-settle-test", "  Ünïcode & co ": "n-code-co", "../../etc/passwd": "etc-passwd",
-		"!!!": "contribution", strings.Repeat("ab ", 40): strings.TrimRight(strings.Repeat("ab-", 20), "-"),
-	} {
-		if got := slug(title); got != want {
-			t.Errorf("slug(%q) = %q, want %q", title, got, want)
-		}
-	}
 }
 
 func TestAbortMerge(t *testing.T) {
@@ -776,11 +827,10 @@ func TestWorkItemsFollowHandoffDeliveryAndIntegration(t *testing.T) {
 	}
 
 	// Delivered into mara's session: she's reviewing it. Other deliveries move nothing.
-	delivered := store.TeamMessage{DeploymentID: "atlas@ledger", Kind: "handoff", ArtifactRef: "wt/ledger/tove/LED-44", State: store.MessageDelivered}
-	f.w.Delivered(ctx, store.TeamMessage{DeploymentID: "atlas@ledger", Kind: "handoff", ArtifactRef: "wt/ledger/tove/LED-44", State: store.MessageQueued})
-	f.w.Delivered(ctx, store.TeamMessage{DeploymentID: "atlas@ledger", Kind: "ask", ArtifactRef: "wt/ledger/tove/LED-44", State: store.MessageDelivered})
+	delivered := store.Message{DeploymentID: "atlas@ledger", Kind: "handoff", Artifact: "wt/ledger/tove/LED-44"}
+	f.w.Delivered(ctx, store.Message{DeploymentID: "atlas@ledger", Kind: "post", Artifact: "wt/ledger/tove/LED-44"})
 	if f.item("wt/ledger/tove/LED-44").Stage != store.StageHanded {
-		t.Error("a queued hand-off, or an ask, moved the work item")
+		t.Error("a post moved the work item")
 	}
 	f.w.Delivered(ctx, delivered)
 	if f.item("wt/ledger/tove/LED-44").Stage != store.StageReviewing {
@@ -828,7 +878,7 @@ func TestIntegrationIsPerBranchAndInAnyLeadBranch(t *testing.T) {
 }
 
 // lastNotice is the latest notice Foreman sent, and to whom.
-func (f *fixture) lastNotice() store.TeamMessage {
+func (f *fixture) lastNotice() sentMessage {
 	f.t.Helper()
 	for i := len(f.m.sent) - 1; i >= 0; i-- {
 		if f.m.sent[i].Kind == "notice" {
@@ -836,7 +886,7 @@ func (f *fixture) lastNotice() store.TeamMessage {
 		}
 	}
 	f.t.Fatal("no notice sent")
-	return store.TeamMessage{}
+	return sentMessage{}
 }
 
 // integrated: tove's wt/ledger/tove/LED-44 (api only) handed off and merged by mara.
@@ -1632,13 +1682,9 @@ func TestRequestMergeIsKeptAsAnAction(t *testing.T) {
 	f.integrated()
 	f.ok("mara", "request_merge", integration)
 	f.refused("mara", "request_merge", map[string]string{"branch": "lead/ledger/atlas/integration", "title": "Invoices as CSV", "entry": "backlog/nope.md"}, "entry_not_found")
-	list, err := f.db.Actions().List(ctx, "atlas@ledger")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var mine []store.TeamAction
-	for _, a := range list {
-		if a.Tool == "request_merge" {
+	for _, e := range f.events {
+		if a, ok := e.Data.(store.TeamAction); ok && e.Type == "team.action" && a.Tool == "request_merge" && a.ID != 0 {
 			mine = append(mine, a)
 		}
 	}

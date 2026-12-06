@@ -92,7 +92,7 @@ func TestNewProject(t *testing.T) {
 		"dev-project": "Another project has the id dev-project already: pick another name.",
 		"a b":         "A project id is lowercase letters, digits and single hyphens, at most 63 characters (my-portfolio).",
 	} {
-		if _, _, err := h.NewProject(ctx, id, "", ""); err == nil || sentence(err) != says {
+		if _, _, err := h.NewProject(ctx, id, "", ""); err == nil || Sentence(err) != says {
 			t.Errorf("%q: %v, want %q", id, err, says)
 		}
 	}
@@ -920,6 +920,36 @@ func TestNewProjectKeepsItsName(t *testing.T) {
 	}
 }
 
+// The refusal quotes the other project as it shows, not the name typed: a
+// rename, Unicode case folding included, and a new project's id.
+func TestTheProjectRefusalNamesTheOtherProject(t *testing.T) {
+	h := loaded(t, nil)
+	for id, name := range map[string]string{"store": "", "ledger": "Ledger · EUR", "tools": ""} {
+		if _, _, err := h.NewProject(ctx, id, name, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		do   func() error
+		want string
+	}{
+		{"ſ folds to s", func() error { _, err := h.SetName(ctx, "tools", "ſtore"); return err }, "Store"},
+		{"another case", func() error { _, err := h.SetName(ctx, "tools", "LEDGER · eur"); return err }, "Ledger · EUR"},
+	} {
+		err := tc.do()
+		if want := "Another project shows as “" + tc.want + "” already: pick another name."; !errors.Is(err, ErrExists) || Sentence(err) != want {
+			t.Errorf("%s: %v, want %q", tc.name, err, want)
+		}
+	}
+	if _, err := h.SetName(ctx, "ledger", "Old Store"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h.NewProject(ctx, "old-store", "", ""); !errors.Is(err, ErrExists) || Sentence(err) != "Another project shows as “Old Store” already: pick another name." {
+		t.Errorf("a new project's id, made readable (Old store): %v", err)
+	}
+}
+
 // Two projects never read the same, in any case: a display name taken by
 // another's (or by another's id made readable) is refused, and so is a new
 // project whose id reads as another's name.
@@ -945,6 +975,17 @@ func TestProjectNamesAreUnique(t *testing.T) {
 	}
 	if _, err := h.SetName(ctx, "ledger", ""); !errors.Is(err, ErrExists) || err.Error() != "home: exists: Another project shows as “Ledger” already: pick another name." {
 		t.Errorf("back to its id, which reads as another's name: %v", err)
+	}
+	// Unicode case folding: ſ (long s) folds to s, so "ſtore" shows as "Store". JavaScript's
+	// lowercase keeps them apart: the UI leaves this to the server.
+	if _, err := h.SetName(ctx, "ledger", "Store"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.SetName(ctx, "big-ledger", "ſtore"); !errors.Is(err, ErrExists) {
+		t.Errorf("showing as another project once case-folded: %v", err)
+	}
+	if _, err := h.SetName(ctx, "ledger", "Ledger · EUR"); err != nil {
+		t.Fatal(err)
 	}
 	if _, _, err := h.NewProject(ctx, "ledger-eur", "", ""); err != nil {
 		t.Errorf("an id reading differently: %v", err)
@@ -978,7 +1019,7 @@ func TestReadable(t *testing.T) {
 	}
 }
 
-// slug follows testdata/slugs.json, the table the UI's slug is tested
+// Slug follows testdata/slugs.json, the table the UI's slug is tested
 // against too, and every id it makes is a valid repo name.
 func TestSlug(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "slugs.json"))
@@ -993,12 +1034,12 @@ func TestSlug(t *testing.T) {
 		t.Fatal("no cases")
 	}
 	for _, c := range cases {
-		got := slug(c.Words)
+		got := Slug(c.Words)
 		if got != c.Slug {
-			t.Errorf("slug(%q) = %q, want %q", c.Words, got, c.Slug)
+			t.Errorf("Slug(%q) = %q, want %q", c.Words, got, c.Slug)
 		}
 		if got != "" && !validName(got) {
-			t.Errorf("slug(%q) = %q, not a valid repo name", c.Words, got)
+			t.Errorf("Slug(%q) = %q, not a valid repo name", c.Words, got)
 		}
 	}
 }
@@ -1107,23 +1148,31 @@ func TestRepoNames(t *testing.T) {
 		t.Fatalf("an older repo: %+v", p)
 	}
 	other := codeRepo(t, "dev/other")
-	if _, err := h.AddRepo(ctx, "ledger", "Ledger API", other, ""); err == nil || sentence(err) != "Another repo shows as “Ledger API” already: pick another name." {
+	if _, err := h.AddRepo(ctx, "ledger", "Ledger API", other, ""); err == nil || Sentence(err) != "Another repo shows as “Ledger API” already: pick another name." {
 		t.Errorf("showing as an older repo: %v", err)
 	}
 	// The id the words make is named, though the older one is Web.
-	if _, err := h.AddRepo(ctx, "ledger", "web!", other, ""); err == nil || sentence(err) != "Another repo has the id web already: pick another name." {
+	if _, err := h.AddRepo(ctx, "ledger", "web!", other, ""); err == nil || Sentence(err) != "Another repo has the id web already: pick another name." {
 		t.Errorf("an older id in another case: %v", err)
+	}
+	// Unicode case folding: ſ (long s) folds to s, so "ſtore" shows as "Store", though its
+	// id is tore. JavaScript's lowercase keeps them apart: the UI leaves this to the server.
+	if _, err := h.AddRepo(ctx, "ledger", "Store", codeRepo(t, "dev/store"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.AddRepo(ctx, "ledger", "ſtore", other, ""); err == nil || Sentence(err) != "Another repo shows as “Store” already: pick another name." {
+		t.Errorf("showing as another repo once case-folded: %v", err)
 	}
 
 	old := sandboxWorktree(t, h, "ledger", "mara", "Ledger_API", api)
 	deployed := true
 	h.deployed = func(context.Context, string) bool { return deployed }
 	for _, name := range []string{"Ledger API", "Ledger_API"} {
-		if _, err := h.RenameRepo(ctx, "ledger", "Ledger_API", name); !errors.Is(err, ErrDeployed) || sentence(err) != "Stop the team on this project first to rename a repo." {
+		if _, err := h.RenameRepo(ctx, "ledger", "Ledger_API", name); !errors.Is(err, ErrDeployed) || Sentence(err) != "Stop the team on this project first to rename a repo." {
 			t.Errorf("renamed to %q while deployed: %v", name, err)
 		}
 	}
-	if _, err := h.RemoveRepo(ctx, "ledger", "Web"); !errors.Is(err, ErrDeployed) || sentence(err) != "Stop the team on this project first to remove a repo." {
+	if _, err := h.RemoveRepo(ctx, "ledger", "Web"); !errors.Is(err, ErrDeployed) || Sentence(err) != "Stop the team on this project first to remove a repo." {
 		t.Errorf("removed while deployed: %v", err)
 	}
 	deployed = false
@@ -1290,5 +1339,65 @@ func TestScaffoldNeverWritesThroughASymlink(t *testing.T) {
 	t.Logf("scaffold: %v", err)
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
 		t.Errorf("written outside the HQ: %v", entries)
+	}
+}
+
+// Each refusal of a name or an id says which request field it is about
+// (FieldError): name for a project's or a repo's name, id for a new
+// project's id, and errors.Is still finds its kind; any other refusal says
+// none.
+func TestNameRefusalsSayTheirField(t *testing.T) {
+	h := loaded(t, nil)
+	if _, _, err := h.NewProject(ctx, "ledger", "Ledger Books", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h.NewProject(ctx, "tools", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	app, web := codeRepo(t, "dev/app"), codeRepo(t, "dev/web")
+	if _, err := h.AddRepo(ctx, "ledger", "App", app, ""); err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("x", maxDisplayName+1)
+	field := func(err error) string {
+		var f *FieldError
+		if errors.As(err, &f) {
+			return f.Field
+		}
+		return ""
+	}
+	for _, tc := range []struct {
+		name  string
+		do    func() error
+		kind  error
+		field string
+	}{
+		{"a bad project id", func() error { _, _, err := h.NewProject(ctx, "Bad Id", "", ""); return err }, ErrInvalid, "id"},
+		{"a project id taken", func() error { _, _, err := h.NewProject(ctx, "ledger", "", ""); return err }, ErrExists, "id"},
+		{"a new project's name too long", func() error { _, _, err := h.NewProject(ctx, "new", long, ""); return err }, ErrInvalid, "name"},
+		{"a new project's name shown already", func() error { _, _, err := h.NewProject(ctx, "new", "ledger books", ""); return err }, ErrExists, "name"},
+		{"a new project's id shown already", func() error { _, _, err := h.NewProject(ctx, "ledger-books", "", ""); return err }, ErrExists, "id"},
+		{"a project name too long", func() error { _, err := h.SetName(ctx, "tools", long); return err }, ErrInvalid, "name"},
+		{"a project name shown already", func() error { _, err := h.SetName(ctx, "tools", "LEDGER BOOKS"); return err }, ErrExists, "name"},
+		{"a repo name with no letter", func() error { _, err := h.AddRepo(ctx, "ledger", "!!!", web, ""); return err }, ErrInvalid, "name"},
+		{"the HQ's name", func() error { _, err := h.AddRepo(ctx, "ledger", "HQ", web, ""); return err }, ErrInvalid, "name"},
+		{"a repo name taken", func() error { _, err := h.AddRepo(ctx, "ledger", "app", web, ""); return err }, ErrExists, "name"},
+		{"a new repo's name taken", func() error {
+			_, err := h.NewRepo(ctx, "ledger", "App", filepath.Join(os.Getenv("HOME"), "dev", "fresh"))
+			return err
+		}, ErrExists, "name"},
+		{"a clone's name taken", func() error {
+			_, err := h.CloneRepo(ctx, "ledger", "App", "https://example.invalid/x.git", "")
+			return err
+		}, ErrExists, "name"},
+		{"a rename to a name too long", func() error { _, err := h.RenameRepo(ctx, "ledger", "app", long); return err }, ErrInvalid, "name"},
+		// Not about a name: no field.
+		{"a path that isn't absolute", func() error { _, err := h.AddRepo(ctx, "ledger", "web", "dev/web", ""); return err }, ErrInvalid, ""},
+		{"a clone URL that's a path", func() error { _, err := h.CloneRepo(ctx, "ledger", "web", "/local/path", ""); return err }, ErrInvalid, ""},
+	} {
+		err := tc.do()
+		if !errors.Is(err, tc.kind) || field(err) != tc.field {
+			t.Errorf("%s: %v (field %q), want %v with field %q", tc.name, err, field(err), tc.kind, tc.field)
+		}
 	}
 }

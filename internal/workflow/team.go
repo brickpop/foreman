@@ -14,7 +14,7 @@ import (
 	"github.com/brickpop/foreman/internal/teamtools"
 )
 
-// The lead's team(): where each teammate stands, so it needn't ask (an ask
+// The lead's team(): where each teammate stands, so it needn't tag them (a tag
 // interrupts, and wakes an asleep member). Only what Foreman itself knows
 // crosses: the status, when the harness last reported, and each worktree's
 // branch, read on the host. Nothing from inside a teammate's sandbox

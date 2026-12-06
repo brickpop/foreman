@@ -40,3 +40,10 @@ export function asciiHost(url: string): string {
 export function shownUrl(url: string): string {
   return visible(asciiHost(url));
 }
+
+/** A text as a sentence: its full stop added only when it doesn't end with one already (a server's
+ * refusal is a sentence of its own). */
+export function sentence(text: string): string {
+  const t = text.trimEnd();
+  return /[.!?…]$/.test(t) ? t : `${t}.`;
+}

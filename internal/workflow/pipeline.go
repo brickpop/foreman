@@ -33,14 +33,14 @@ func (w *Workflow) Pipeline(ctx context.Context, project string) (Pipeline, erro
 
 // Delivered moves a hand-off's work item to "lead reviewing" once Messaging
 // has typed it into the lead's session.
-func (w *Workflow) Delivered(ctx context.Context, msg store.TeamMessage) {
-	if msg.Kind != "handoff" || msg.State != store.MessageDelivered || msg.ArtifactRef == "" {
+func (w *Workflow) Delivered(ctx context.Context, msg store.Message) {
+	if msg.Kind != "handoff" || msg.Artifact == "" {
 		return
 	}
-	item, err := w.WorkItems.Find(ctx, msg.DeploymentID, msg.ArtifactRef)
+	item, err := w.WorkItems.Find(ctx, msg.DeploymentID, msg.Artifact)
 	if err != nil {
 		if !errors.Is(err, store.ErrNotFound) {
-			slog.Warn("a hand-off's work item", "deployment", msg.DeploymentID, "branch", msg.ArtifactRef, "err", err)
+			slog.Warn("a hand-off's work item", "deployment", msg.DeploymentID, "branch", msg.Artifact, "err", err)
 		}
 		return
 	}
@@ -51,7 +51,7 @@ func (w *Workflow) Delivered(ctx context.Context, msg store.TeamMessage) {
 }
 
 // handed records a hand-off of branch: its work item, new or back at
-// "handed to lead", whatever stage it was at (a change request, a plain ask,
+// "handed to lead", whatever stage it was at (a change request, a plain post,
 // moves nothing; the next hand-off does).
 func (t tool) handed(ctx context.Context, branch string) {
 	item, err := t.w.WorkItems.Find(ctx, t.c.Deployment.ID, branch)

@@ -10,7 +10,6 @@ import (
 	"github.com/brickpop/foreman/internal/git"
 	"github.com/brickpop/foreman/internal/home"
 	"github.com/brickpop/foreman/internal/instances"
-	"github.com/brickpop/foreman/internal/store"
 )
 
 // The CEO's Fetch, Pull and Push on a repo's page (wiki/product/features/repos.md#syncing-with-origin):
@@ -124,7 +123,7 @@ func (w *Workflow) tellLead(ctx context.Context, deployment, text string) {
 	}
 	lead, err := w.Teams.Lead(ctx, deployment)
 	if err == nil {
-		_, err = w.Messages.Send(ctx, store.TeamMessage{DeploymentID: deployment, FromInstance: "foreman", ToInstance: lead, Kind: "notice", Body: text})
+		err = w.Messages.Notify(ctx, deployment, "foreman", lead, "", text)
 	}
 	if err != nil {
 		slog.Warn("telling the lead", "deployment", deployment, "err", err)

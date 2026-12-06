@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -461,133 +463,285 @@ func deployTwo(t *testing.T, db *DB) {
 	}
 }
 
-func TestMessagesAreNumberedPerDeployment(t *testing.T) {
-	db := open(t)
-	deployTwo(t, db)
-	m := db.Messages()
-	add := func(dep, from, to, kind string) TeamMessage {
-		t.Helper()
-		msg, err := m.Add(ctx, TeamMessage{DeploymentID: dep, FromInstance: from, ToInstance: to, Kind: kind, Body: "b"})
-		if err != nil {
+// deployTopics deploys atlas on ledger and relay, their projects made.
+func deployTopics(t *testing.T, db *DB) {
+	t.Helper()
+	for _, p := range []string{"ledger", "relay"} {
+		if err := db.Projects().Create(ctx, p); err != nil {
 			t.Fatal(err)
 		}
-		return msg
 	}
-	a := add("atlas@ledger", "mara@ledger", "tove@ledger", "ask")
-	b := add("atlas@ledger", "tove@ledger", "mara@ledger", "ask")
-	c := add("atlas@relay", "mara@relay", "tove@relay", "ask")
-	if a.Ref != "msg-1" || b.Ref != "msg-2" || c.Ref != "msg-1" || a.State != MessageQueued || a.CreatedAt.IsZero() {
-		t.Errorf("refs %s %s %s, state %s", a.Ref, b.Ref, c.Ref, a.State)
-	}
-	// Past nine: numbered, not sorted as text.
-	for range 9 {
-		add("atlas@ledger", "mara@ledger", "tove@ledger", "notice")
-	}
-	if last := add("atlas@ledger", "mara@ledger", "tove@ledger", "notice"); last.Ref != "msg-12" {
-		t.Errorf("after msg-11: %s", last.Ref)
-	}
-	got, err := m.Get(ctx, "atlas@ledger", "msg-2")
-	if err != nil || got.ID != b.ID || got.FromInstance != "tove@ledger" {
-		t.Errorf("get %+v %v", got, err)
-	}
-	if _, err := m.Get(ctx, "atlas@relay", "msg-2"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("another deployment's ref: %v", err)
-	}
+	deployTwo(t, db)
 }
 
-func TestConcurrentMessagesGetDistinctRefs(t *testing.T) {
-	db := open(t)
-	deployTwo(t, db)
-	var wg sync.WaitGroup
-	refs := make(chan string, 20)
-	for range 20 {
-		wg.Go(func() {
-			msg, err := db.Messages().Add(ctx, TeamMessage{DeploymentID: "atlas@ledger", FromInstance: "a", ToInstance: "b", Kind: "ask", Body: "x"})
-			if err != nil {
-				t.Error(err)
-			}
-			refs <- msg.Ref
-		})
-	}
-	wg.Wait()
-	close(refs)
-	seen := map[string]bool{}
-	for r := range refs {
-		if seen[r] {
-			t.Errorf("%s twice", r)
-		}
-		seen[r] = true
-	}
-}
-
-func TestMessageQueueRepliesAndExpiry(t *testing.T) {
-	db := open(t)
-	deployTwo(t, db)
-	m := db.Messages()
-	ask, _ := m.Add(ctx, TeamMessage{DeploymentID: "atlas@ledger", FromInstance: "mara@ledger", ToInstance: "tove@ledger", Kind: "ask", Body: "build cal"})
-	other, _ := m.Add(ctx, TeamMessage{DeploymentID: "atlas@relay", FromInstance: "mara@relay", ToInstance: "tove@relay", Kind: "ask", Body: "x"})
-	if _, err := m.ReplyTo(ctx, "atlas@ledger", ask.Ref); !errors.Is(err, ErrNotFound) {
-		t.Errorf("no reply yet: %v", err)
-	}
-	reply, _ := m.Add(ctx, TeamMessage{DeploymentID: "atlas@ledger", FromInstance: "tove@ledger", ToInstance: "mara@ledger", Kind: "reply",
-		InReplyTo: ask.Ref, Body: "done", ArtifactRef: "wt/tove/cal"})
-	if got, err := m.ReplyTo(ctx, "atlas@ledger", ask.Ref); err != nil || got.ID != reply.ID || got.ArtifactRef != "wt/tove/cal" {
-		t.Errorf("reply %+v %v", got, err)
-	}
-	if q, _ := m.Queued(ctx, "tove@ledger"); len(q) != 1 || q[0].ID != ask.ID {
-		t.Errorf("queued for tove: %+v", q)
-	}
-	if err := m.SetState(ctx, []int64{ask.ID}, MessageDelivered, ""); err != nil {
+func post(t *testing.T, m Messages, n NewMessage) Message {
+	t.Helper()
+	msg, err := m.Add(ctx, n)
+	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := m.Get(ctx, "atlas@ledger", ask.Ref)
-	if got.State != MessageDelivered || got.DeliveredAt.IsZero() {
-		t.Errorf("delivered: %+v", got)
+	return msg
+}
+
+func tagList(tags []Tag) []string {
+	var out []string
+	for _, t := range tags {
+		out = append(out, fmt.Sprintf("%s waits=%v %s", t.Instance, t.Waits, t.State))
 	}
-	if q, _ := m.Queued(ctx, "tove@ledger"); len(q) != 0 {
+	return out
+}
+
+// A message is stored with its tags, queued, and its topic made with it when
+// asked; each agent's queue is its own deployment's.
+func TestAMessageAndItsTags(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	m := db.Messages()
+	dm := &Topic{ProjectID: "ledger", DeploymentID: "atlas@ledger", Kind: TopicDM, Name: "dm:mara+tove", MemberA: "mara@ledger", MemberB: "tove@ledger", OpenedBy: "mara@ledger"}
+	ask := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "mara@ledger", Kind: "post", Body: "build cal", Back: 2,
+		Tags: []Tag{{Instance: "tove@ledger", Waits: true}}}, Open: dm})
+	if ask.TopicID == 0 || ask.TopicID != dm.ID || ask.CreatedAt.IsZero() || ask.Ref != "" {
+		t.Errorf("stored %+v", ask)
+	}
+	got, err := m.Get(ctx, ask.ID)
+	if err != nil || got.Body != "build cal" || got.Back != 2 || !slices.Equal(tagList(got.Tags), []string{"tove@ledger waits=true queued"}) {
+		t.Errorf("get %+v %v", got, err)
+	}
+	if topic, err := db.Topics().ByName(ctx, "ledger", "atlas@ledger", "dm:mara+tove"); err != nil || topic.ID != dm.ID || topic.MemberB != "tove@ledger" {
+		t.Errorf("topic %+v %v", topic, err)
+	}
+	if q, _ := m.Queued(ctx, "atlas@ledger", "tove@ledger"); len(q) != 1 || q[0].ID != ask.ID {
+		t.Errorf("queued for tove: %+v", q)
+	}
+	if q, _ := m.Queued(ctx, "atlas@relay", "tove@ledger"); len(q) != 0 {
+		t.Errorf("queued in another deployment: %+v", q)
+	}
+	if err := m.SetState(ctx, "tove@ledger", []int64{ask.ID}, MessageDelivered, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.Get(ctx, ask.ID); got.Tags[0].State != MessageDelivered || got.Tags[0].DeliveredAt.IsZero() || !got.Tags[0].Waiting() {
+		t.Errorf("delivered: %+v", got.Tags)
+	}
+	if q, _ := m.Queued(ctx, "atlas@ledger", "tove@ledger"); len(q) != 0 {
 		t.Errorf("still queued: %+v", q)
 	}
-	// Expiry ends only what waits, in that deployment.
-	expired, err := m.Expire(ctx, "atlas@ledger", "deployment_stopped")
-	if err != nil || len(expired) != 1 || expired[0].ID != reply.ID || expired[0].State != MessageExpired {
-		t.Errorf("expired %+v %v", expired, err)
+	if w, _ := m.Waiting(ctx, "atlas@ledger", "tove@ledger"); len(w) != 1 || w[0].ID != ask.ID {
+		t.Errorf("waiting on tove: %+v", w)
 	}
-	if got, _ := m.Get(ctx, "atlas@ledger", ask.Ref); got.State != MessageDelivered {
-		t.Errorf("a delivered message expired: %s", got.State)
+}
+
+// A message in a topic answers every tag its author waits on there, from its
+// own deployment only, and reaches the agents who tagged it (not the CEO),
+// with a tag that doesn't wait.
+func TestAnAnswerEndsTheTagsAndReachesTheirAuthors(t *testing.T) {
+	db := open(t)
+	if err := db.Projects().Create(ctx, "ledger"); err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := m.Get(ctx, "atlas@relay", other.Ref); got.State != MessageQueued {
-		t.Errorf("another deployment's message expired: %s", got.State)
+	for _, team := range []string{"core", "atlas"} {
+		if _, err := db.Deployments().Deploy(ctx, team, "ledger"); err != nil {
+			t.Fatal(err)
+		}
+		if team == "core" {
+			if err := db.Deployments().Stop(ctx, "core@ledger", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	if list, _ := m.List(ctx, "atlas@ledger"); len(list) != 2 || list[0].ID != ask.ID {
+	m := db.Messages()
+	card := &Topic{ProjectID: "ledger", Kind: TopicCard, Name: "cal", OpenedBy: "mara@ledger"}
+	old := post(t, m, NewMessage{Message: Message{DeploymentID: "core@ledger", From: "lena@ledger", Kind: "post", Body: "old team",
+		Tags: []Tag{{Instance: "tove@ledger", Waits: true}}}, Open: card})
+	byMara := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: card.ID, From: "mara@ledger", Kind: "post", Body: "review",
+		Tags: []Tag{{Instance: "tove@ledger", Waits: true}}}})
+	byCEO := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: card.ID, From: "ceo", Kind: "post", Body: "and this",
+		Tags: []Tag{{Instance: "tove@ledger", Waits: true}}}})
+	ans := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: card.ID, From: "tove@ledger", Kind: "post", Body: "done",
+		Tags: []Tag{{Instance: "ivo@ledger", Waits: true}}}})
+	if !slices.Equal(tagList(ans.Tags), []string{"ivo@ledger waits=true queued", "mara@ledger waits=false queued"}) {
+		t.Errorf("the answer reaches %v", tagList(ans.Tags))
+	}
+	for msg, want := range map[int64]int64{byMara.ID: ans.ID, byCEO.ID: ans.ID, old.ID: 0} {
+		if got, _ := m.Get(ctx, msg); got.Tags[0].AnsweredBy != want {
+			t.Errorf("#%d answered by %d, want %d", msg, got.Tags[0].AnsweredBy, want)
+		}
+	}
+	if w, _ := m.Waiting(ctx, "atlas@ledger", "tove@ledger"); len(w) != 0 {
+		t.Errorf("still waiting on tove: %+v", w)
+	}
+	// Answered once: a second post answers nothing and reaches no one.
+	again := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: card.ID, From: "tove@ledger", Kind: "post", Body: "also"}})
+	if len(again.Tags) != 0 {
+		t.Errorf("a post answering nothing reaches %v", tagList(again.Tags))
+	}
+	if n, _ := m.LastOwn(ctx, card.ID, "atlas@ledger", "tove@ledger"); n != again.ID {
+		t.Errorf("tove's last: %d", n)
+	}
+}
+
+// A taken name is refused; a DM's name is its deployment's, a card's or a
+// free topic's the project's.
+func TestTopicNames(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	m := db.Messages()
+	open := func(dep string, topic Topic) error {
+		_, err := m.Add(ctx, NewMessage{Message: Message{DeploymentID: dep, From: "mara@ledger", Kind: "post", Body: "x"}, Open: &topic})
+		return err
+	}
+	if err := open("atlas@ledger", Topic{ProjectID: "ledger", Kind: TopicFree, Name: "mara:plan", OpenedBy: "mara@ledger"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := open("atlas@ledger", Topic{ProjectID: "ledger", Kind: TopicFree, Name: "mara:plan", OpenedBy: "mara@ledger"}); !errors.Is(err, ErrExists) {
+		t.Errorf("a taken name: %v", err)
+	}
+	if err := open("atlas@relay", Topic{ProjectID: "relay", Kind: TopicFree, Name: "mara:plan", OpenedBy: "mara@relay"}); err != nil {
+		t.Errorf("the same name in another project: %v", err)
+	}
+	dm := Topic{ProjectID: "ledger", DeploymentID: "atlas@ledger", Kind: TopicDM, Name: "dm:mara+tove", MemberA: "mara@ledger", MemberB: "tove@ledger", OpenedBy: "mara@ledger"}
+	if err := open("atlas@ledger", dm); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Add(ctx, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "x", Kind: "post", Body: "x"}, Open: &dm}); !errors.Is(err, ErrExists) {
+		t.Errorf("a DM made twice: %v", err)
+	}
+	if _, err := db.Topics().ByName(ctx, "ledger", "", "dm:mara+tove"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a DM found among the project's topics: %v", err)
+	}
+	list, _ := db.Topics().List(ctx, "ledger")
+	if len(list) != 2 || list[0].Name != "dm:mara+tove" || list[0].Last.ID == 0 {
 		t.Errorf("list %+v", list)
 	}
 }
 
+// Stopping a team ends what waits in it: a tag still queued, and one waiting
+// for an answer, in that deployment only. A new team's agent with the same
+// id gets none of it (Audy, 2026-12-06).
+func TestExpiryEndsOneDeploymentsTags(t *testing.T) {
+	db := open(t)
+	if err := db.Projects().Create(ctx, "p"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Deployments().Deploy(ctx, "a", "p"); err != nil {
+		t.Fatal(err)
+	}
+	m := db.Messages()
+	dm := &Topic{ProjectID: "p", DeploymentID: "a@p", Kind: TopicDM, Name: "dm:archy+leady", MemberA: "archy@p", MemberB: "leady@p", OpenedBy: "leady@p"}
+	queued := post(t, m, NewMessage{Message: Message{DeploymentID: "a@p", From: "leady@p", Kind: "post", Body: "design it",
+		Tags: []Tag{{Instance: "archy@p", Waits: true}}}, Open: dm})
+	delivered := post(t, m, NewMessage{Message: Message{DeploymentID: "a@p", TopicID: dm.ID, From: "leady@p", Kind: "post", Body: "and that",
+		Tags: []Tag{{Instance: "archy@p", Waits: true}}}})
+	if err := m.SetState(ctx, "archy@p", []int64{delivered.ID}, MessageDelivered, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Deployments().Stop(ctx, "a@p", ""); err != nil {
+		t.Fatal(err)
+	}
+	expired, err := m.Expire(ctx, "a@p", "deployment_stopped")
+	if err != nil || len(expired) != 2 {
+		t.Fatalf("expired %+v %v", expired, err)
+	}
+	for _, msg := range expired {
+		if msg.Tags[0].State != MessageExpired || msg.Tags[0].Reason != "deployment_stopped" || msg.Tags[0].Waiting() {
+			t.Errorf("#%d: %+v", msg.ID, msg.Tags)
+		}
+	}
+	if _, err := db.Deployments().Deploy(ctx, "b", "p"); err != nil {
+		t.Fatal(err)
+	}
+	if q, _ := m.Queued(ctx, "b@p", "archy@p"); len(q) != 0 {
+		t.Errorf("team b's archy gets team a's tag: %+v", q)
+	}
+	if got, _ := m.Get(ctx, queued.ID); got.Tags[0].State != MessageExpired {
+		t.Errorf("team a's tag: %+v", got.Tags)
+	}
+}
+
+// Posts reads a topic newest first, through an id; Count counts between two.
+func TestPostsAndCount(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	m := db.Messages()
+	free := &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "mara:x", OpenedBy: "mara@ledger"}
+	var ids []int64
+	for i := range 5 {
+		n := NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: free.ID, From: "mara@ledger", Kind: "post", Body: fmt.Sprint(i)}}
+		if i == 0 {
+			n.Open = free
+		}
+		ids = append(ids, post(t, m, n).ID)
+	}
+	got, _ := m.Posts(ctx, free.ID, ids[3], 2)
+	if len(got) != 2 || got[0].ID != ids[2] || got[1].ID != ids[1] {
+		t.Errorf("posts before #%d: %+v", ids[3], got)
+	}
+	if got, _ := m.Posts(ctx, free.ID, ids[0], 2); len(got) != 0 {
+		t.Errorf("posts before the first: %+v", got)
+	}
+	if got, _ := m.Posts(ctx, free.ID, 0, 1); len(got) != 1 || got[0].ID != ids[4] {
+		t.Errorf("the newest: %+v", got)
+	}
+	if n, _ := m.Count(ctx, free.ID, ids[0], 0); n != 4 {
+		t.Errorf("after the first: %d", n)
+	}
+	if n, _ := m.Count(ctx, free.ID, 0, ids[2]); n != 2 {
+		t.Errorf("before the third: %d", n)
+	}
+}
+
+// Every kind is kept; only an answer has no topic; back is 0 to 10.
 func TestMessageRules(t *testing.T) {
 	db := open(t)
-	deployTwo(t, db)
-	for what, msg := range map[string]TeamMessage{
-		"unknown deployment": {DeploymentID: "nobody@ledger", FromInstance: "a", ToInstance: "b", Kind: "ask", Body: "x"},
-		"unknown kind":       {DeploymentID: "atlas@ledger", FromInstance: "a", ToInstance: "b", Kind: "gossip", Body: "x"},
+	deployTopics(t, db)
+	m := db.Messages()
+	free := &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "mara:x", OpenedBy: "mara@ledger"}
+	post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "mara@ledger", Kind: "post", Body: "x"}, Open: free})
+	for _, kind := range []string{"post", "handoff", "contribute", "notice"} {
+		if _, err := m.Add(ctx, NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: free.ID, From: "ceo", Kind: kind, Body: "x"}}); err != nil {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+	if msg, err := m.Add(ctx, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "ceo", Kind: "answer", RequestID: "req-1", Body: "x",
+		Tags: []Tag{{Instance: "mara@ledger"}}}}); err != nil || msg.TopicID != 0 || msg.RequestID != "req-1" {
+		t.Errorf("an answer: %+v %v", msg, err)
+	}
+	for what, n := range map[string]Message{
+		"a post with no topic": {DeploymentID: "atlas@ledger", From: "a", Kind: "post", Body: "x"},
+		"unknown deployment":   {DeploymentID: "nobody@ledger", TopicID: free.ID, From: "a", Kind: "post", Body: "x"},
+		"unknown kind":         {DeploymentID: "atlas@ledger", TopicID: free.ID, From: "a", Kind: "ask", Body: "x"},
+		"back over 10":         {DeploymentID: "atlas@ledger", TopicID: free.ID, From: "a", Kind: "post", Body: "x", Back: 11},
 	} {
-		if _, err := db.Messages().Add(ctx, msg); err == nil {
+		if _, err := m.Add(ctx, NewMessage{Message: n}); err == nil {
 			t.Errorf("%s accepted", what)
 		}
 	}
 }
 
-// Every kind a message is sent with is kept, the CEO's answer to an
-// escalation included: its CHECK once left it out, and every answer was lost
-// (found 2026-11-04).
-func TestEveryMessageKindIsKept(t *testing.T) {
-	db := open(t)
-	deployTwo(t, db)
-	for _, kind := range []string{"ask", "reply", "handoff", "contribute", "notice", "answer"} {
-		msg, err := db.Messages().Add(ctx, TeamMessage{DeploymentID: "atlas@ledger", FromInstance: "ceo", ToInstance: "b", Kind: kind, Body: "x"})
-		if err != nil || msg.Kind != kind {
-			t.Errorf("%s: %+v %v", kind, msg, err)
-		}
+// actionsOf is a deployment's actions, oldest first.
+func actionsOf(db *DB, deployment string) ([]TeamAction, error) {
+	rows, err := db.sql.QueryContext(ctx, "SELECT id, deployment_id, instance, tool, branch, repos, error, created_at FROM team_actions WHERE deployment_id = ? ORDER BY id", deployment)
+	if err != nil {
+		return nil, err
 	}
+	defer rows.Close()
+	list := []TeamAction{}
+	for rows.Next() {
+		var a TeamAction
+		var branch, errText, created sql.NullString
+		var repos string
+		if err := rows.Scan(&a.ID, &a.DeploymentID, &a.Instance, &a.Tool, &branch, &repos, &errText, &created); err != nil {
+			return nil, err
+		}
+		a.Branch, a.Error = branch.String, errText.String
+		if err := json.Unmarshal([]byte(repos), &a.Repos); err != nil {
+			return nil, err
+		}
+		if a.CreatedAt, err = parseTime(created); err != nil {
+			return nil, err
+		}
+		list = append(list, a)
+	}
+	return list, rows.Err()
 }
 
 func TestActions(t *testing.T) {
@@ -596,7 +750,7 @@ func TestActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := db.Actions()
-	if list, err := a.List(ctx, "atlas@ledger"); err != nil || len(list) != 0 {
+	if list, err := actionsOf(db, "atlas@ledger"); err != nil || len(list) != 0 {
 		t.Fatalf("empty: %v %v", list, err)
 	}
 	commit, err := a.Add(ctx, TeamAction{DeploymentID: "atlas@ledger", Instance: "tove@ledger", Tool: "commit",
@@ -607,7 +761,7 @@ func TestActions(t *testing.T) {
 	if _, err := a.Add(ctx, TeamAction{DeploymentID: "atlas@ledger", Instance: "tove@ledger", Tool: "switch", Branch: "main", Error: "branch_not_allowed: …"}); err != nil {
 		t.Fatal(err)
 	}
-	list, err := a.List(ctx, "atlas@ledger")
+	list, err := actionsOf(db, "atlas@ledger")
 	if err != nil || len(list) != 2 {
 		t.Fatalf("%v %v", list, err)
 	}
@@ -955,7 +1109,13 @@ func TestRemoveDeletesAProjectsHistory(t *testing.T) {
 		if err := db.Instances().Put(ctx, Instance{ID: inst, DeploymentID: dep.ID, AgentID: "mara", Status: "asleep", Harness: "fake"}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Messages().Add(ctx, TeamMessage{DeploymentID: dep.ID, FromInstance: inst, ToInstance: inst, Kind: "ask", Body: "b"}); err != nil {
+		dm := &Topic{ProjectID: id, DeploymentID: dep.ID, Kind: TopicDM, Name: "dm:mara+tove", MemberA: inst, MemberB: "tove@" + id, OpenedBy: inst}
+		if _, err := db.Messages().Add(ctx, NewMessage{Message: Message{DeploymentID: dep.ID, From: inst, Kind: "post", Body: "b",
+			Tags: []Tag{{Instance: "tove@" + id, Waits: true}}}, Open: dm}); err != nil {
+			t.Fatal(err)
+		}
+		card := &Topic{ProjectID: id, Kind: TopicCard, Name: "cal", OpenedBy: inst}
+		if _, err := db.Messages().Add(ctx, NewMessage{Message: Message{DeploymentID: dep.ID, From: inst, Kind: "post", Body: "b"}, Open: card}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Actions().Add(ctx, TeamAction{DeploymentID: dep.ID, Instance: inst, Tool: "commit"}); err != nil {
@@ -982,13 +1142,14 @@ func TestRemoveDeletesAProjectsHistory(t *testing.T) {
 	if err := p.Remove(ctx, "ledger"); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"projects", "project_repos", "deployments", "instances", "team_messages", "team_actions", "work_items", "merge_requests", "requests", "reviews", "review_comments"} {
+	for table, want := range map[string]int{"projects": 1, "project_repos": 1, "deployments": 1, "instances": 1, "team_messages": 2, "message_tags": 1, "topics": 2,
+		"team_actions": 1, "work_items": 1, "merge_requests": 1, "requests": 1, "reviews": 1, "review_comments": 1} {
 		var n int
 		if err := db.sql.QueryRowContext(ctx, "SELECT count(*) FROM "+table).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
-		if n != 1 {
-			t.Errorf("%s has %d rows, want relay's one", table, n)
+		if n != want {
+			t.Errorf("%s has %d rows, want relay's %d", table, n, want)
 		}
 	}
 	if err := p.Remove(ctx, "ledger"); !errors.Is(err, ErrNotFound) {

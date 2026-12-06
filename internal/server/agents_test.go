@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -152,40 +150,6 @@ func TestDeploymentsAreListed(t *testing.T) {
 	}
 	if w := send(h, "GET", "/api/deployments?status=gone", ""); w.Code != http.StatusBadRequest {
 		t.Errorf("a bad status: %d", w.Code)
-	}
-}
-
-// pages records what each Page was asked.
-type pages struct{ asked [][]string }
-
-func (p *pages) Page(_ context.Context, deployment, before string, limit int) (store.ActivityPage, error) {
-	if before == "bad" {
-		return store.ActivityPage{}, store.ErrBadCursor
-	}
-	p.asked = append(p.asked, []string{deployment, before, strconv.Itoa(limit)})
-	return store.ActivityPage{Items: []store.ActivityItem{}, Next: "c2"}, nil
-}
-
-// A deployment's activity, 50 at a time: the team on the project, or an older
-// session.
-func TestActivity(t *testing.T) {
-	p := &pages{}
-	h := New(Options{Guard: openGuard{}, Home: fakeHome("/home/ceo/.foreman"), Agents: &fakeAgents{}, Activity: p, UI: builtUI})
-	var page map[string]any
-	decodeBody(t, get(t, h, "/api/activity?deployment=atlas@ledger"), &page)
-	if page["next"] != "c2" {
-		t.Errorf("page %v", page)
-	}
-	decodeBody(t, get(t, h, "/api/activity?deployment=atlas@relay&before=c2"), &page)
-	want := [][]string{{"atlas@ledger", "", "50"}, {"atlas@relay", "c2", "50"}}
-	if !slices.EqualFunc(p.asked, want, slices.Equal) {
-		t.Errorf("asked %v, want %v", p.asked, want)
-	}
-	// A project no longer names it: its one team's deployment does.
-	for _, path := range []string{"/api/activity", "/api/activity?project=ledger", "/api/activity?deployment=atlas@ledger&before=bad"} {
-		if w := send(h, "GET", path, ""); w.Code != http.StatusBadRequest {
-			t.Errorf("%s: %d %s", path, w.Code, w.Body)
-		}
 	}
 }
 

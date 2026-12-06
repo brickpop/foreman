@@ -628,12 +628,12 @@ func TestFollowWaitsForTheTeamToStop(t *testing.T) {
 	gitOut(t, os.Getenv("HOME"), "clone", "--quiet", api, clone)
 	for _, path := range []string{api, clone} {
 		if _, err := h.LocateRepo(ctx, "ledger", "ledger-api", path); !errors.Is(err, ErrDeployed) ||
-			sentence(err) != "Renamed from api on another machine: stop the team here, and Foreman follows." {
+			Sentence(err) != "Renamed from api on another machine: stop the team here, and Foreman follows." {
 			t.Errorf("located at %s while deployed: %v", path, err)
 		}
 	}
 	if _, err := h.CloneMissingRepo(ctx, "ledger", "ledger-api"); !errors.Is(err, ErrDeployed) ||
-		sentence(err) != "Renamed from api on another machine: stop the team here, and Foreman follows." {
+		Sentence(err) != "Renamed from api on another machine: stop the team here, and Foreman follows." {
 		t.Errorf("cloned while deployed: %v", err)
 	}
 	deployed = false

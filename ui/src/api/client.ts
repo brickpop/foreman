@@ -19,7 +19,16 @@ import type {
   Soul,
   Team,
 } from "./types/home";
-import type { Draft } from "./types/messaging";
+import type {
+  Draft,
+  NewTopic,
+  Post,
+  PostsPage,
+  PostTag,
+  Topic,
+  TopicPostEvent,
+  TopicReadEvent,
+} from "./types/messaging";
 import type { Profile } from "./types/profiles";
 import type {
   LogPage,
@@ -30,19 +39,7 @@ import type {
 } from "./types/repos";
 import type { ImageStatus, Maintenance } from "./types/runner";
 import type { MachineSize, Step as SetupStep } from "./types/setup";
-import type {
-  ActionRepo,
-  ActivityItem,
-  ActivityPage,
-  Deployment,
-  Doing,
-  Instance,
-  MergeRequest,
-  Request,
-  TeamAction,
-  TeamMessage,
-  WorkItem,
-} from "./types/store";
+import type { Deployment, Doing, Instance, MergeRequest, Request, WorkItem } from "./types/store";
 import type { Board, Card, Entry, Field, Node, Unread } from "./types/wiki";
 import type {
   BranchPick,
@@ -64,9 +61,6 @@ import type {
 // (wiki/product/architecture/overview.md#in-the-ui).
 
 export type {
-  ActionRepo,
-  ActivityItem,
-  ActivityPage,
   Backup,
   Board,
   Branches,
@@ -94,7 +88,11 @@ export type {
   Maintenance,
   MergeRequest,
   Missing,
+  NewTopic,
   Node,
+  Post,
+  PostsPage,
+  PostTag,
   Profile,
   Project,
   Proposal,
@@ -111,8 +109,9 @@ export type {
   SetupStep,
   Soul,
   Team,
-  TeamAction,
-  TeamMessage,
+  Topic,
+  TopicPostEvent,
+  TopicReadEvent,
   TreeEntry,
   Unread,
   WorkItem,
@@ -213,7 +212,7 @@ export interface AgentsArea {
   instances(): Promise<Instance[]>;
   /** The active deployments. */
   deployments(): Promise<Deployment[]>;
-  /** The stopped deployments (a project's Activity tab lists their older sessions). */
+  /** The stopped deployments (Topics lists their teams' DMs; Team, the worktrees they left). */
   stoppedDeployments(): Promise<Deployment[]>;
   /** An instance's session prompt, exactly as composed for its harness. */
   prompt(instance: string): Promise<string>;
@@ -288,13 +287,6 @@ export interface RequestsArea {
   resolve(id: string, answer: string): Promise<void>;
   /** Closes it unanswered; an agent's escalation tells its lead so. */
   dismiss(id: string): Promise<void>;
-}
-
-export interface MessagesArea {
-  list(deployment: string): Promise<TeamMessage[]>;
-  /** A page of a deployment's team traffic, messages and git actions
-   * together, newest first; before is the previous page's next. */
-  activity(deployment: string, before?: string): Promise<ActivityPage>;
 }
 
 export type Pipeline = { workItems: WorkItem[]; mergeRequests: MergeRequest[] };
@@ -382,6 +374,25 @@ export interface ChiefOfStaffArea {
   create(id: number): Promise<Team>;
 }
 
+// A project's topics (research/topics-adr.md §6).
+export interface TopicsArea {
+  /** The project's card, free and Foreman topics, with the DMs of its active team, or of the
+   * stopped deployment given (read-only). */
+  list(project: string, deployment?: string): Promise<Topic[]>;
+  /** A page of posts: the newest, or those just before or after a post. */
+  posts(
+    project: string,
+    topic: number,
+    from?: { before: number } | { after: number },
+  ): Promise<PostsPage>;
+  /** Writes a post; tags are instance ids, one at least. */
+  post(project: string, topic: number, text: string, tags: string[]): Promise<Post>;
+  /** Opens a free topic (`title`), or a card's (`card`, its slug), with its first post. */
+  create(project: string, first: NewTopic): Promise<Topic>;
+  /** Moves the CEO's read position forward to that post. */
+  markRead(project: string, topic: number, upTo: number): Promise<void>;
+}
+
 export interface EventsArea {
   /** Follows the events until the returned function is called. */
   subscribe(handlers: EventHandlers): () => void;
@@ -435,7 +446,7 @@ export interface ForemanClient {
   maintenance: MaintenanceArea;
   setup: SetupArea;
   requests: RequestsArea;
-  messages: MessagesArea;
+  topics: TopicsArea;
   pipeline: PipelineArea;
   reviews: ReviewsArea;
   repos: ReposArea;
@@ -455,8 +466,12 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
     });
     if (!r.ok) {
       // The API's error format: {error, code}.
-      const e = (await r.json().catch(() => ({}))) as { error?: string; code?: string };
-      throw new ApiError(e.error ?? `${path}: HTTP ${r.status}`, e.code ?? "");
+      const e = (await r.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+        details?: { field?: string };
+      };
+      throw new ApiError(e.error ?? `${path}: HTTP ${r.status}`, e.code ?? "", e.details?.field);
     }
     return r;
   };
@@ -640,6 +655,29 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
           version,
         }),
     },
+    topics: {
+      list: (project, deployment) =>
+        getJSON(
+          `/api/projects/${id(project)}/topics${deployment ? `?deployment=${id(deployment)}` : ""}`,
+        ),
+      posts: (project, topic, from) => {
+        const q = from
+          ? `?${new URLSearchParams(Object.entries(from).map(([k, v]) => [k, String(v)]))}`
+          : "";
+        return getJSON(`/api/projects/${id(project)}/topics/${topic}/posts${q}`);
+      },
+      post: async (project, topic, text, tags) =>
+        (
+          await request("POST", `/api/projects/${id(project)}/topics/${topic}/posts`, {
+            text,
+            tags,
+          })
+        ).json(),
+      create: async (project, first) =>
+        (await request("POST", `/api/projects/${id(project)}/topics`, first)).json(),
+      markRead: (project, topic, upTo) =>
+        send("POST", `/api/projects/${id(project)}/topics/${topic}/read`, { upTo }),
+    },
     pipeline: {
       list: (project) => getJSON(`/api/pipeline?project=${id(project)}`),
       cleanUp: async (project, uncommitted) =>
@@ -705,14 +743,6 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
           await request("POST", `/api/projects/${id(project)}/repos/${id(repo)}/push`, { branch })
         ).json(),
     },
-    messages: {
-      list: (deployment) => getJSON(`/api/messages?deployment=${id(deployment)}`),
-      activity: (deployment, before) => {
-        const q = new URLSearchParams({ deployment });
-        if (before) q.set("before", before);
-        return getJSON(`/api/activity?${q}`);
-      },
-    },
     chiefOfStaff: {
       start: async (opener) => (await request("POST", "/api/cos", { opener })).json(),
       // keepalive: the request survives the page being closed.
@@ -732,12 +762,13 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
   };
 }
 
-/** An area the server doesn't serve yet: every call is refused with NOT_BUILT. */
-/** A refused request, with the API's machine code (CONFLICT, INVALID, …). */
+/** A refused request, with the API's machine code (CONFLICT, INVALID, …) and, for a refusal
+ * about one field of the request, that field (`details.field`: "name", "title", "tags"…). */
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly code: string,
+    readonly field?: string,
   ) {
     super(message);
   }

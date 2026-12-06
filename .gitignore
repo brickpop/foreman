@@ -1,5 +1,6 @@
 # Build output
 /bin/
+/foreman
 /dist/
 /ui/dist/app/
 

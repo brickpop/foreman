@@ -247,6 +247,19 @@ export function SessionIcon({ size = "size-[18px]" }: { size?: string }) {
   );
 }
 
+/** Two speech bubbles: a project's Topics. */
+export function TopicsIcon({ size = "size-[18px]" }: { size?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className={`${size} shrink-0`}>
+      <path
+        d="M1.5 3.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5l-2.5 2v-2a1 1 0 0 1-1-1z"
+        {...line}
+      />
+      <path d="M12.5 6h1a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1v2L11 12H8a1 1 0 0 1-1-1v-.5" {...line} />
+    </svg>
+  );
+}
+
 /** A tray: a project's Inbox. */
 export function InboxIcon({ size = "size-[18px]" }: { size?: string }) {
   return (

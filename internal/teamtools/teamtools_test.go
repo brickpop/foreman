@@ -42,7 +42,7 @@ func (config) Sandbox(string, string) string { return "" }
 // spy is a block that records the calls that reach it.
 type spy struct{ calls []string }
 
-func (s *spy) Tools() []agentlink.Tool { return []agentlink.Tool{{Name: "ask"}, {Name: "handoff"}} }
+func (s *spy) Tools() []agentlink.Tool { return []agentlink.Tool{{Name: "post"}, {Name: "handoff"}} }
 func (s *spy) Call(_ context.Context, c teamtools.Caller, name string, args json.RawMessage) agentlink.Result {
 	s.calls = append(s.calls, c.Instance.ID+" "+name+" "+string(args))
 	return agentlink.Result{Text: "done"}
@@ -101,8 +101,8 @@ func TestNoCodeRepoNoGitTools(t *testing.T) {
 		workflow.New(workflow.Deps{Config: config{}}),
 	}}
 	for id, want := range map[string][]string{
-		"mara@ledger": {"ask", "reply", "read_message", "commit", "contribute", "escalate", "team"},
-		"tove@ledger": {"ask", "reply", "read_message", "contribute"},
+		"mara@ledger": {"post", "read", "topics", "commit", "contribute", "escalate", "team"},
+		"tove@ledger": {"post", "read", "topics", "contribute"},
 	} {
 		var names []string
 		for _, tool := range r.List(id) {
@@ -151,7 +151,7 @@ func TestTheRouterChecksBeforeAnyBlock(t *testing.T) {
 	s := &spy{}
 	r := &teamtools.Router{Instances: db.Instances(), Deployments: db.Deployments(), Config: config{}, Blocks: []teamtools.Block{s}}
 	for _, tc := range []struct{ from, tool, code string }{
-		{"nobody@ledger", "ask", "unknown_caller:"},
+		{"nobody@ledger", "post", "unknown_caller:"},
 		{"mara@ledger", "handoff", "unknown_tool:"}, // a lead isn't offered handoff
 		{"tove@ledger", "rm_rf", "unknown_tool:"},
 	} {
@@ -165,7 +165,7 @@ func TestTheRouterChecksBeforeAnyBlock(t *testing.T) {
 	if err := db.Deployments().Stop(ctx, "atlas@ledger", ""); err != nil {
 		t.Fatal(err)
 	}
-	if res := r.Call(ctx, "tove@ledger", "ask", nil); !strings.HasPrefix(res.Text, "deployment_stopped:") || len(s.calls) != 1 {
+	if res := r.Call(ctx, "tove@ledger", "post", nil); !strings.HasPrefix(res.Text, "deployment_stopped:") || len(s.calls) != 1 {
 		t.Errorf("a stopped deployment: %+v", res)
 	}
 }
@@ -215,11 +215,11 @@ func TestCut(t *testing.T) {
 	}
 }
 
-// shaped is a spy whose ask has a schema, as the real blocks' tools do.
+// shaped is a spy whose post has a schema, as the real blocks' tools do.
 type shaped struct{ spy }
 
 func (s *shaped) Tools() []agentlink.Tool {
-	return []agentlink.Tool{{Name: "ask", InputSchema: json.RawMessage(`{"type":"object","properties":{"teammate":{"type":"string"},"title":{"type":"string"},"body":{"type":"string"}},"required":["teammate","title"]}`)}}
+	return []agentlink.Tool{{Name: "post", InputSchema: json.RawMessage(`{"type":"object","properties":{"teammate":{"type":"string"},"title":{"type":"string"},"body":{"type":"string"}},"required":["teammate","title"]}`)}}
 }
 
 // A session that outlived a Foreman update calls with its old arguments: it
@@ -228,13 +228,13 @@ func TestArgumentsTheToolDoesntTakeAreRefused(t *testing.T) {
 	db := newStore(t)
 	s := &shaped{}
 	r := &teamtools.Router{Instances: db.Instances(), Deployments: db.Deployments(), Config: config{}, Blocks: []teamtools.Block{s}}
-	res := r.Call(ctx, "tove@ledger", "ask", json.RawMessage(`{"teammate":"Mara","summary":"Which DB?","wait":true}`))
-	want := "unknown_arguments: ask doesn't take summary, wait. It takes: body, teammate (required), title (required)."
+	res := r.Call(ctx, "tove@ledger", "post", json.RawMessage(`{"teammate":"Mara","summary":"Which DB?","wait":true}`))
+	want := "unknown_arguments: post doesn't take summary, wait. It takes: body, teammate (required), title (required)."
 	if !res.Error || !strings.HasPrefix(res.Text, want) || !strings.Contains(res.Text, "call it again") {
 		t.Errorf("old arguments: %+v", res)
 	}
 	for _, args := range []string{`{"teammate":"Mara","title":"Which DB?"}`, `{}`, ``, `[1]`} {
-		if res := r.Call(ctx, "tove@ledger", "ask", json.RawMessage(args)); res.Error {
+		if res := r.Call(ctx, "tove@ledger", "post", json.RawMessage(args)); res.Error {
 			t.Errorf("%s: %+v", args, res) // the block checks what's missing, or a non-object
 		}
 	}

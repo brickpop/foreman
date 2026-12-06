@@ -11,6 +11,7 @@ import { Repo } from "../screens/project/Repo";
 import { Repos } from "../screens/project/Repos";
 import { Review } from "../screens/project/Review";
 import { Session } from "../screens/project/Session";
+import { Topics } from "../screens/project/Topics";
 import { Wiki } from "../screens/project/Wiki";
 import { Settings, SettingsFrame } from "../screens/Settings";
 import { Team } from "../screens/Team";
@@ -59,6 +60,16 @@ const inbox = createRoute({
   component: Inbox,
 });
 
+const topics = createRoute({
+  ...section("topics"),
+  // topic: the one open, by id; deployment: an earlier team whose DMs the list shows.
+  validateSearch: (s: Record<string, unknown>): { topic?: string; deployment?: string } => ({
+    topic: text(s.topic),
+    deployment: text(s.deployment),
+  }),
+  component: Topics,
+});
+
 const review = createRoute({
   ...section("inbox/$review"),
   // since: the change since the CEO last requested changes, instead of against its target.
@@ -101,14 +112,20 @@ const repoRoute = createRoute({
   component: Repo,
 });
 
-// The team on the project: its agents, its activity, its work in flight and
-// merged (the CEO, 2026-11-03: Deployment and Activity were two sections).
+// The team on the project: its agents, its work in flight and merged (the CEO, 2026-11-03:
+// Deployment was a section). Its Activity view became Topics: old links open Topics.
 const teamView = (v: unknown) =>
   teamViews.some((t) => t.view === v) ? (v as TeamView) : undefined;
 const teamSection = createRoute({
   ...section("team"),
   // No view in the URL: the page picks one from whether there are agents.
-  validateSearch: (s: Record<string, unknown>): { view?: TeamView } => ({ view: teamView(s.view) }),
+  validateSearch: (s: Record<string, unknown>): { view?: TeamView | "activity" } => ({
+    view: s.view === "activity" ? "activity" : teamView(s.view),
+  }),
+  beforeLoad: ({ params, search }) => {
+    if (search.view === "activity")
+      throw redirect({ to: "/projects/$project/topics", params, replace: true });
+  },
   component: ProjectTeam,
 });
 // The old sections' links open their view of it.
@@ -122,12 +139,7 @@ const oldDeployment = createRoute({
 const oldActivity = createRoute({
   ...section("activity"),
   beforeLoad: ({ params }) => {
-    throw redirect({
-      to: "/projects/$project/team",
-      params,
-      search: { view: "activity" },
-      replace: true,
-    });
+    throw redirect({ to: "/projects/$project/topics", params, replace: true });
   },
 });
 const projectSettings = createRoute({ ...section("settings"), component: ProjectSettings });
@@ -214,6 +226,7 @@ export const router = createRouter({
       projectHome,
       session,
       inbox,
+      topics,
       review,
       wiki,
       board,

@@ -430,10 +430,11 @@ func (w *Workflow) repoOf(mr store.MergeRequest) (target, dir string, err error)
 	return mr.Target, dir, nil
 }
 
-// tell delivers a notice to the merge request's lead, from Foreman or the CEO.
+// tell delivers a notice to the merge request's lead, from Foreman or the
+// CEO: in the topic of the card the request names (its entry), else in
+// foreman.
 func (w *Workflow) tell(ctx context.Context, mr store.MergeRequest, from, text string) {
-	if _, err := w.Messages.Send(ctx, store.TeamMessage{DeploymentID: mr.DeploymentID, FromInstance: from,
-		ToInstance: mr.AuthorInstance, Kind: "notice", Body: text}); err != nil {
+	if err := w.Messages.Notify(ctx, mr.DeploymentID, from, mr.AuthorInstance, mr.Entry, text); err != nil {
 		slog.Warn("telling the lead", "merge request", mr.ID, "err", err)
 	}
 }

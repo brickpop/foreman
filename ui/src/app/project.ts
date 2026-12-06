@@ -18,6 +18,7 @@ export function windowTitle(project?: string, waiting = 0): string {
 export const sections = [
   { path: "session", label: "Session" },
   { path: "inbox", label: "Inbox" },
+  { path: "topics", label: "Topics" },
   { path: "board", label: "Board" },
   { path: "repos", label: "Repos" },
   { path: "wiki", label: "Wiki" },
@@ -80,10 +81,9 @@ export function latestStopped(project: string, stopped: Deployment[]): Deploymen
     );
 }
 
-export type TeamView = "agents" | "activity" | "inflight" | "merged";
+export type TeamView = "agents" | "inflight" | "merged";
 export const teamViews: { view: TeamView; label: string }[] = [
   { view: "agents", label: "Agents" },
-  { view: "activity", label: "Activity" },
   { view: "inflight", label: "In flight" },
   { view: "merged", label: "Merged" },
 ];

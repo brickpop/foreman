@@ -18,10 +18,11 @@ Its sections are the [rail](./app-shell.md#the-rail)'s icons while the project i
 |---|---|---|
 | **Session** | `session?agent=` | The team's terminals, an agent at a time ([Sessions](./sessions.md)) |
 | **Inbox** | `inbox`, `inbox/<review>?since=1` | What waits on the CEO there, reviews first; a review opens inside it ([Reviews](./reviews.md)) |
+| **Topics** | `topics?topic=` | The team's messages, one topic per card or subject, and the CEO's posts ([Topics](./topics.md)). `/activity` and `team?view=activity` redirect here |
 | **Board** | `board` | Kanban boards over the wiki ([Board](./board.md)) |
 | **Repos** | `repos`, `repos/<repo>?branch=` | The repos, added and managed; each opens its page, its branches, files and history graph ([Repos](./repos.md)) |
 | **Wiki** | `wiki?entry=` | The project's description, then its wiki ([Wiki reader](./wiki-reader.md)) |
-| **Team** | `team?view=` | The team at work: its agents and their worktrees, its messages and git actions, the work in flight and merged; Deploy and Stop ([Project team](./project-team.md)). Deployment and Activity until 2026-11-03: `/deployment` and `/activity` redirect here |
+| **Team** | `team?view=` | The team at work: its agents and their worktrees, the work in flight and merged; Deploy and Stop ([Project team](./project-team.md)). Deployment until 2026-11-03: `/deployment` redirects here |
 | **Settings** | `settings` | The project's configuration ([Project settings](./project-settings.md)) |
 
 Each path is under `/projects/<project>/`, and each section is its own route, so the URL is the view: Back, a reload and a shared link show the same section. **`/projects/<project>`** opens **Session** while a team is on the project, **Wiki** otherwise (the URL is replaced, so Back doesn't return to it). Switching projects starts each section fresh.
@@ -40,4 +41,4 @@ Every section has the same slim sides, **24px**, and starts 24px under the proje
 
 ## Links into it
 
-Every link to a session (Dashboard, notifications, Deploy, Team page, Agent page, Deployment, the pipeline, Activity) opens the project's Session on that agent; every link to a review opens it in the project's Inbox. Under 760px the rail, and so the sections, is behind the menu button.
+Every link to a session (Dashboard, notifications, Deploy, Team page, Agent page, Deployment, the pipeline, a topic's post) opens the project's Session on that agent; every link to a review opens it in the project's Inbox. Under 760px the rail, and so the sections, is behind the menu button.

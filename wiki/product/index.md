@@ -39,7 +39,7 @@ Files Foreman reads or owns, and the runtime state it keeps.
   - [Repos](./features/repos.md)
   - [Project team](./features/project-team.md) (Team: agents, activity, in flight, merged)
   - [Project pipeline](./features/project-pipeline.md)
-  - [Project activity](./features/project-activity.md) (Team → Activity)
+  - [Topics](./features/topics.md): the team's messages, one topic per card or subject
   - [Project settings](./features/project-settings.md) (Settings)
   - [Add a project](./features/add-project.md)
 - Teams and agents

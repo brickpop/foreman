@@ -16,3 +16,117 @@ export interface Draft {
   counting: boolean; // false while the CEO types, or paused
   paused: boolean;
 }
+/**
+ * Topic is one topic as GET /api/projects/{p}/topics lists it, and as
+ * creating one answers.
+ */
+export interface Topic {
+  id: number /* int64 */;
+  name: string;
+  kind: string; // card, free, dm, foreman
+  title?: string; // a free topic's
+  cardPath?: string; // a card topic's card, backlog/<slug>.md or backlog/archive/<slug>.md, looked up when read
+  deploymentId?: string; // a DM's
+  members: string[]; // a DM's two instances; empty for the others
+  last: TopicLast;
+  unread: boolean; // the CEO hasn't read its newest post
+  readId: number /* int64 */; // the newest post the CEO has read in it
+  posts: number /* int */; // how many posts it holds
+  waiting: TopicWaiting[];
+}
+/**
+ * TopicLast is a topic's newest post, in short.
+ */
+export interface TopicLast {
+  author: string; // an instance, ceo or foreman
+  text: string; // its first 120 characters, on one line
+  at: string;
+}
+/**
+ * TopicWaiting is a tag that waits for its agent's answer in the topic.
+ */
+export interface TopicWaiting {
+  instance: string;
+  since: string;
+  messageId: number /* int64 */; // the post that tagged it
+}
+/**
+ * Post is one post of a topic, as GET …/posts returns it, posting answers it,
+ * and topic.post carries it.
+ */
+export interface Post {
+  id: number /* int64 */;
+  topicId: number /* int64 */;
+  author: string; // an instance, ceo or foreman
+  authorKind: string; // ceo, foreman, lead (of the author's own team) or member
+  deploymentId: string; // its author's team
+  kind: string; // post, handoff, contribute, notice
+  text: string;
+  back: number /* int */; // how many earlier posts its readers need
+  branch?: string;
+  wikiPath?: string;
+  requestId?: string; // the Inbox request it is about
+  at: string;
+  tags: PostTag[];
+}
+/**
+ * PostTag is one agent a post reaches.
+ */
+export interface PostTag {
+  instance: string;
+  waits: boolean; // waits for an answer; else it only delivers
+  state: string; // queued, delivered, expired, failed
+  reason?: string;
+  answeredBy?: number /* int64 */; // the post that answered it
+}
+/**
+ * PostsPage is at most 50 posts of a topic, oldest first: the newest, those
+ * after an id, or those just before one.
+ */
+export interface PostsPage {
+  posts: Post[];
+  older: boolean; // posts exist before the first one
+  newer: boolean; // posts exist after the last one
+}
+/**
+ * NewTopic is the CEO opening a topic with its first post: exactly one of
+ * Title (a free topic, ceo:<slug of the title>) and Card (a card's slug).
+ */
+export interface NewTopic {
+  title?: string;
+  card?: string;
+  text: string;
+  tags: string[];
+  back?: number /* int */;
+}
+/**
+ * NewPost is the CEO's post in a topic.
+ */
+export interface NewPost {
+  text: string;
+  tags: string[];
+  back?: number /* int */;
+}
+/**
+ * ReadUpTo moves the CEO's read position in a topic forward.
+ */
+export interface ReadUpTo {
+  upTo: number /* int64 */;
+}
+/**
+ * TopicPostEvent is the topic.post event's data: a post, as GET …/posts
+ * returns it, so the UI adds it without a fetch.
+ */
+export interface TopicPostEvent {
+  projectId: string;
+  topicId: number /* int64 */;
+  post: Post;
+}
+/**
+ * TopicReadEvent is the topic.read event's data.
+ */
+export interface TopicReadEvent {
+  projectId: string;
+  topicId: number /* int64 */;
+  readId: number /* int64 */;
+}

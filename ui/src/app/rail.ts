@@ -61,10 +61,14 @@ export function railModel(
   };
 }
 
-/** One mark per item: the needs-you badge wins over the busy dot. */
 /** A badge counts what needs the CEO: open requests, or with `repos` the repos agents
- * can't use. */
-export type Mark = { count: number; repos?: true } | { status: string } | undefined;
+ * can't use; a status is a busy dot; `unread` is Topics' dot, with no count (only the Inbox
+ * means "needs you"). */
+export type Mark =
+  | { count: number; repos?: true }
+  | { status: string }
+  | { unread: true }
+  | undefined;
 
 /** Where a project's box (or its row in More projects) opens: its Inbox while its badge counts
  * something needing the CEO (the CEO, 2026-11-30), else its Session. */
@@ -74,6 +78,7 @@ export function landingOf(
   return p.inbox > 0 ? "/projects/$project/inbox" : "/projects/$project/session";
 }
 
+/** A project's one mark: the needs-you badge wins over the busy dot. */
 export function markOf(p: RailProject): Mark {
   if (p.inbox > 0) return { count: p.inbox };
   if (p.busy) return { status: p.busy };
@@ -128,9 +133,11 @@ function needsYou(count: number): string {
   return `${count} ${count === 1 ? "request needs" : "requests need"} you`;
 }
 
-/** A mark in words, e.g. "3 requests need you", "2 repos aren't available", "running". */
+/** A mark in words, e.g. "3 requests need you", "2 repos aren't available", "running",
+ * "unread posts". */
 export function markWords(mark: NonNullable<Mark>): string {
   if ("status" in mark) return mark.status;
+  if ("unread" in mark) return "unread posts";
   return mark.repos ? unavailable(mark.count) : needsYou(mark.count);
 }
 

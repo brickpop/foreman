@@ -20,7 +20,7 @@ Table `deployments`.
 | `status` | String | yes | `active` | enum: `active`, `stopped` | |
 | `created_at` | Timestamp | yes | now | | |
 | `stopped_at` | Timestamp | | | set when stopped | |
-| `stop_reason` | String | no | `""` | | Why Foreman stopped it on its own (`ledger is gone: all its code repos are missing`); empty when the CEO stopped it, and cleared by a redeploy. Shown in the project's [Activity](../features/project-activity.md) section, under Older sessions |
+| `stop_reason` | String | no | `""` | | Why Foreman stopped it on its own (`ledger is gone: all its code repos are missing`); empty when the CEO stopped it, and cleared by a redeploy. Shown in the project's [Topics](../features/topics.md), under Earlier teams, as `by Foreman: <reason>` |
 
 ## Lifecycle
 
@@ -33,6 +33,6 @@ Table `deployments`.
 ## Invariants
 
 - At most one **active** deployment per project, so per (team, project) pair too. The store refuses a second team's deploy (`ErrProjectTaken`), and a partial unique index on `deployments (project_id) WHERE status = 'active'` holds it in the schema; the runtime's Deploy replaces the team there before writing, serialized so two deploys can't race. The Deploy dialog disables already-deployed pairs and warns before a replacement.
-- At most one row per (team, project) pair: re-deploying a stopped pair **reactivates** that row (`status: active`, `stopped_at` and `stop_reason` cleared), keeping its `msg-N` counter, team-message history and worktrees.
+- At most one row per (team, project) pair: re-deploying a stopped pair **reactivates** that row (`status: active`, `stopped_at` and `stop_reason` cleared), keeping its team-message history (its DMs and tags) and worktrees.
 - Team messaging is scoped to a deployment: `nyx@ledger` cannot message `nyx@relay`.
 - Stopping one deployment never touches another.

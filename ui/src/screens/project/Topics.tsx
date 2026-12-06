@@ -1,0 +1,259 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import type { Post, Topic } from "../../api/client";
+import { useMarkRead, useTopicPosts } from "../../app/queries";
+import { sentence } from "../../app/text";
+import { authorName, cardId, defaultTags, firstUnread, newestToRead } from "../../app/topics";
+import { Composer } from "../../components/topics/Composer";
+import { PostView } from "../../components/topics/PostView";
+import { Button, Empty, Loading } from "../../components/ui";
+import { BarActions } from "../Project";
+import { usePostContext } from "./usePostContext";
+import { useTopicsList } from "./useTopicsList";
+
+// A project's Topics (wiki/product/features/topics.md): its side panel lists them (TopicsPanel);
+// the page shows the one picked, else previews the first with unread posts.
+
+export function Topics() {
+  const view = useTopicsList();
+  const center = "flex min-h-full flex-col items-center justify-center px-6 py-8";
+  if (view.list.error)
+    return (
+      <div className={center}>
+        <div role="alert" className="flex max-w-[440px] flex-col items-center gap-3 text-center">
+          <p className="m-0 text-[13.5px] text-err">
+            {sentence(`Couldn't load topics: ${view.list.error.message}`)}
+          </p>
+          <Button variant="small" onClick={() => view.list.refetch()}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
+  if (view.list.isPending) return <Loading rows={5} className="m-6" />;
+  if (view.pickedId !== undefined && !view.picked)
+    return (
+      <div className={center}>
+        <div className="w-full max-w-[440px]">
+          <Empty>This topic is gone.</Empty>
+        </div>
+      </div>
+    );
+  const topic = view.picked ?? view.previewed;
+  if (!topic)
+    return (
+      <div className={center}>
+        <div className="w-full max-w-[440px]">
+          {view.topics.length === 0 ? (
+            <Empty title="No topics yet">
+              Your team's messages show here, one topic per card or subject.
+            </Empty>
+          ) : (
+            <Empty>All read.</Empty>
+          )}
+        </div>
+      </div>
+    );
+  // One per topic: its scroll, its pages and its composer never carry over to the next.
+  return <TopicView key={topic.id} topic={topic} />;
+}
+
+/** Who is in a topic: a DM's two agents; else the agents who wrote or were tagged in the posts
+ * loaded, each once (the server lists members for DMs only). */
+function inIt(topic: Topic, posts: Post[]): string[] {
+  if (topic.kind === "dm") return topic.members;
+  const agents = posts.flatMap((p) => [p.author, ...p.tags.map((t) => t.instance)]);
+  return [...new Set(agents.filter((a) => a !== "ceo" && a !== "foreman"))];
+}
+
+/** A topic: who is in it, its posts (oldest at the top), and the composer. */
+function TopicView({ topic }: { topic: Topic }) {
+  const view = useTopicsList();
+  const navigate = useNavigate();
+  const posts = useTopicPosts(view.project.id, topic);
+  const markRead = useMarkRead(view.project.id);
+  const ctx = usePostContext();
+  const all = posts.data?.pages.flatMap((p) => p.posts) ?? [];
+  // Where the New divider goes: fixed when the topic opens, so reading it doesn't move it.
+  const readAtOpen = useRef(topic.readId);
+  const unread = firstUnread(all, readAtOpen.current);
+  const newest = all.at(-1);
+  const toRead = newestToRead(all);
+  const card =
+    topic.kind === "card" ? view.cards.find((c) => c.path === topic.cardPath) : undefined;
+  const team = topic.deploymentId ?? view.team;
+  // An earlier team's DMs are its record; without a team on the project, nobody can be tagged.
+  const readOnly = view.earlier !== undefined && topic.kind === "dm";
+  const noTeam = readOnly
+    ? {
+        line: `${view.teams.find((t) => t.id === view.earlier?.split("@")[0])?.config.name ?? view.earlier} has stopped: this is its record.`,
+      }
+    : view.noTeam;
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const divider = useRef<HTMLDivElement>(null);
+  const placed = useRef(false);
+  const atBottom = useRef(true);
+  const heightBefore = useRef<number | undefined>(undefined);
+
+  // Opening: at the New divider when some posts are unread, else at the bottom.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (placed.current || !el || all.length === 0) return;
+    placed.current = true;
+    if (divider.current) divider.current.scrollIntoView({ block: "start" });
+    else el.scrollTop = el.scrollHeight;
+  });
+  // An older page drawn above: the posts in view stay where they are.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || heightBefore.current === undefined || posts.isFetchingPreviousPage) return;
+    el.scrollTop += el.scrollHeight - heightBefore.current;
+    heightBefore.current = undefined;
+  });
+  // A new post while at the bottom: still at the bottom.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each newest post
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && placed.current && atBottom.current) el.scrollTop = el.scrollHeight;
+  }, [newest?.id]);
+
+  // Scrolling up loads older posts; down, newer ones (when it opened at the first unread). With
+  // the newest post in view, while the CEO is looking (the window shown), the topic is read up to
+  // the newest post by someone else: posts that come while the tab is hidden stay unread.
+  const seen = useRef({ top: false, end: false });
+  const latest = useRef({ posts, toRead, readId: topic.readId, markRead });
+  latest.current = { posts, toRead, readId: topic.readId, markRead };
+  const pump = useRef(() => {});
+  pump.current = () => {
+    const l = latest.current;
+    if (seen.current.top && l.posts.hasPreviousPage && !l.posts.isFetchingPreviousPage) {
+      heightBefore.current = scroller.current?.scrollHeight;
+      l.posts.fetchPreviousPage();
+    }
+    if (!seen.current.end) return;
+    if (l.posts.hasNextPage) {
+      if (!l.posts.isFetchingNextPage) l.posts.fetchNextPage();
+    } else if (document.visibilityState === "visible" && l.toRead && l.toRead.id > l.readId)
+      l.markRead.mutate({ topic: topic.id, upTo: l.toRead.id });
+  };
+  // One observer per topic: it notes which ends are in view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per topic; it reads the rest from refs
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.target === top.current) seen.current.top = e.isIntersecting;
+        if (e.target === end.current) seen.current.end = e.isIntersecting;
+      }
+      pump.current();
+    });
+    if (top.current) observer.observe(top.current);
+    if (end.current) observer.observe(end.current);
+    const shown = () => pump.current();
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [topic.id]);
+  // A post or a page arriving while an end is still in view: load on, or read it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of what pump reads
+  useEffect(() => {
+    pump.current();
+  }, [toRead?.id, posts.hasNextPage, posts.hasPreviousPage, posts.isFetching]);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {card && (
+        <BarActions>
+          <Button
+            variant="small"
+            onClick={() =>
+              navigate({
+                to: "/projects/$project/board",
+                params: { project: view.project.id },
+                search: { card: card.path },
+              })
+            }
+          >
+            Open card
+          </Button>
+        </BarActions>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-6 py-2 text-[12px]">
+        {inIt(topic, all).map((m) => (
+          <span
+            key={m}
+            className="inline-flex items-center rounded-[5px] border border-accLine bg-accSoft px-1.5 leading-[18px] font-semibold text-tx"
+          >
+            {authorName(view.teams, team, m)}
+          </span>
+        ))}
+        {topic.kind === "card" && (
+          <span className="text-tx3">
+            {topic.cardPath ? cardId(topic.cardPath) : ""}
+            {card?.column ? ` · ${card.column}` : ""}
+          </span>
+        )}
+      </div>
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
+        className="min-h-0 flex-1 overflow-auto px-6 py-4"
+      >
+        <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
+          <div ref={top} />
+          {posts.isFetchingPreviousPage && <Loading rows={1} />}
+          {posts.error ? (
+            <div role="alert" className="flex flex-col items-start gap-2">
+              <p className="m-0 text-[13px] text-err">
+                {sentence(`Couldn't load this topic: ${posts.error.message}`)}
+              </p>
+              <Button variant="small" onClick={() => posts.refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : posts.isPending ? (
+            <Loading rows={4} />
+          ) : (
+            all.map((p) => (
+              <div key={p.id} className="flex flex-col gap-2.5">
+                {p.id === unread?.id && (
+                  <div
+                    ref={divider}
+                    className="flex items-center gap-2 text-[11px] font-semibold text-accTx uppercase"
+                  >
+                    New
+                    <span aria-hidden="true" className="h-px flex-1 bg-accLine" />
+                  </div>
+                )}
+                <PostView post={p} ctx={ctx} />
+              </div>
+            ))
+          )}
+          {posts.isFetchingNextPage && <Loading rows={1} />}
+          <div ref={end} />
+        </div>
+      </div>
+      {/* Foreman's topic holds only its own notices: nobody writes in it. */}
+      {topic.kind !== "foreman" && (
+        <div className="border-t border-line px-6 py-3">
+          <div className="mx-auto max-w-[760px]">
+            <Composer
+              project={view.project.id}
+              target={{ topic }}
+              teammates={view.teammates}
+              initialTags={defaultTags(topic, view.lead)}
+              noTeam={noTeam}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

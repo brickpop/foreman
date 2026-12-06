@@ -229,7 +229,7 @@ type HookEvent struct { Instance; Event string; Data json.RawMessage }  // → I
 type Tokens interface { Register(instance) (token string); Revoke(instance) }  // used by the Instance manager
 ```
 
-**The team-tools router** (`internal/teamtools`) sits between the agent port and the blocks: it knows the caller from its token (instance, deployment, team, lead or not), serves exactly the tools `prompt.Offered` gives the caller's role (a test with the real blocks keeps the two in step), refuses a call from a stopped deployment, and hands each call to the block that owns the tool: Messaging (`ask`, `reply`, `read_message`) or Workflow (`switch`, `commit`, `merge`, `abort_merge`, `handoff`, `contribute`).
+**The team-tools router** (`internal/teamtools`) sits between the agent port and the blocks: it knows the caller from its token (instance, deployment, team, lead or not), serves exactly the tools `prompt.Offered` gives the caller's role (a test with the real blocks keeps the two in step), refuses a call from a stopped deployment, and hands each call to the block that owns the tool: Messaging (`post`, `read`, `topics`) or Workflow (`switch`, `commit`, `merge`, `abort_merge`, `handoff`, `contribute`).
 
 Details: [Team tools](./team-tools.md#transport). Schema: [Protocol → Envelopes](./protocol.md#envelopes).
 
@@ -253,7 +253,7 @@ Details: [Agent runtime](./agent-runtime.md).
 
 ### 6. Messaging (`messaging`)
 
-Moves messages between agents, and between agents and the CEO: `ask`, `reply`, `handoff` and `contribute` notices, CEO answers. It numbers them (`msg-N` per deployment), stores them, queues them per recipient and delivers them when the recipient is idle: one plain line typed into its terminal (`Instances.Type`), then Enter after a short pause, so the harness doesn't take the Enter as part of a paste. Every harness so far takes a typed line and Enter, so there is no per-harness `Deliver` yet: an adapter gets one when its harness needs other keystrokes. Messaging hears every status change and deployment stop straight from the instance manager, not through the event bus (which drops a subscriber that falls behind), and sweeps once at startup. Built: `internal/messaging` (`ask`, `reply`, `read_message`, and `Send`, which Workflow uses for hand-offs and contributions). Every delivery also produces a **marker** for the UI (shown beside the terminal, never written into it). A message to an agent that isn't running asks the instance manager to start it. It knows nothing about git, PRs or approvals.
+Moves messages between agents, and between agents and the CEO, every one in a topic of the project ([Team message](../models/team-message.md)): posts, handoffs, contributions, Foreman's notices, and the CEO's answers (the one kind with no topic). It stores each with its tags, queues them per tagged agent in its own deployment, and delivers them when the agent is idle: one line per message typed into its terminal (`Instances.Type`), then Enter after a short pause, so the harness doesn't take the Enter as part of a paste. Every harness so far takes a typed line and Enter, so there is no per-harness `Deliver` yet: an adapter gets one when its harness needs other keystrokes. Messaging hears every status change and deployment stop straight from the instance manager, not through the event bus (which drops a subscriber that falls behind), and sweeps at startup and each minute. Built: `internal/messaging` (`post`, `read`, `topics`, and `Notify`, `Answer`, `Handoff` and `Contribute`, which Workflow uses for its notices, the CEO's answers, hand-offs and contributions). Every delivery also produces a **marker** for the UI (shown beside the terminal, never written into it). A message to an agent that isn't running asks the instance manager to start it. It knows nothing about git, PRs or approvals.
 
 ```go
 type Messaging interface {
@@ -411,16 +411,16 @@ Browser ──WS──▶ Web server ──Attach()──▶ Terminal ──▶ 
 Browser ──keys──▶ Web server ──Input()──▶ Terminal ──▶ Process (the harness's TUI)
 ```
 
-**3. An agent asks a teammate** (the run loop, epic 2)
+**3. An agent tags a teammate** (the run loop)
 
 ```
-Mara's harness   foreman-agent   Agent link   Messaging                       Instance manager        Tove's harness
- ask(tove,"…") ──▶ MCP ─────────▶ ToolCall ──▶ store msg-41; marker ─▶ Event bus ─▶ UI: "Mara asked Tove (msg-41)"
- ◀── "msg-41" ──────────────────────────────── (non-blocking: Mara keeps working)
-                                              Deliver(tove, text) ──▶ waits: Tove idle
-                                                                      types one line ──────────▶ "Message msg-41 from Mara (ask): …"
-                                                                                                    … works …
- reply(msg-41, out) ◀────────── (the same path, from Tove; delivered to Mara when she is idle) ─────┘
+Mara's harness              foreman-agent   Agent link   Messaging                       Instance manager        Tove's harness
+ post("cal", "…", [tove]) ──▶ MCP ─────────▶ ToolCall ──▶ store #1234 and its tag
+ ◀── "#1234 posted in cal" ───────────────────────────── (non-blocking: Mara keeps working)
+                                                         Deliver(tove) ──▶ waits: Tove idle
+                                                                           types one line ──────────▶ "#1234 in cal from Mara (tag): …"
+                                                                                                         read("#1234"), works …
+ "#1240 in cal from Tove (answer): …" ◀── (her post("cal", out) answers the tag, the same path back) ──┘
 ```
 
 **4. An agent needs the CEO** (approval; epic 4)

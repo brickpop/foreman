@@ -1,0 +1,477 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  ApiError,
+  ClientContext,
+  type ForemanClient,
+  type Post,
+  type PostsPage,
+  type Project,
+  type Topic,
+} from "../../api/client";
+import { alertText, button, click, field, render, type } from "../../test/dom";
+
+// The Topics section as the CEO uses it: its list in the side panel, a topic beside it, and the
+// composer, on an in-memory server that answers as research/topics-adr.md §6 says.
+
+let search: { topic?: string; deployment?: string } = {};
+const navigate = vi.fn((to: { search?: typeof search }) => {
+  search = to.search ?? {};
+});
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    children,
+    search: to,
+    onClick,
+    className,
+    ...rest
+  }: {
+    children: ReactNode;
+    search?: typeof search;
+    onClick?: () => void;
+    className?: string;
+  }) => (
+    <a
+      href="/"
+      {...rest}
+      className={className}
+      onClick={(e) => {
+        e.preventDefault();
+        onClick?.();
+        if (to) search = to;
+      }}
+    >
+      {children}
+    </a>
+  ),
+  useNavigate: () => navigate,
+  useSearch: () => search,
+  useParams: () => ({ project: "ledger" }),
+}));
+vi.mock("../Project", () => ({ BarActions: ({ children }: { children: ReactNode }) => children }));
+vi.mock("./useProject", () => ({ useProject: () => project }));
+
+const { Topics } = await import("./Topics");
+const { TopicsPanel } = await import("./TopicsPanel");
+const { CardComments } = await import("./CardComments");
+
+const project = { id: "ledger", name: "Ledger", repos: [] } as unknown as Project;
+const team = {
+  id: "core",
+  config: {
+    name: "Core team",
+    lead: "leady",
+    agents: { leady: { name: "Leady" }, revy: { name: "Revy" }, fronty: { name: "Fronty" } },
+  },
+};
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
+const post = (id: number, more: Partial<Post> = {}): Post => ({
+  id,
+  topicId: Math.floor(id / 10),
+  author: "leady@ledger",
+  authorKind: "lead",
+  deploymentId: "core@ledger",
+  kind: "post",
+  text: `Post ${id}`,
+  back: 0,
+  at: minutesAgo(60 - id),
+  tags: [],
+  ...more,
+});
+
+const topic = (id: number, more: Partial<Topic> = {}): Topic => ({
+  id,
+  name: `t${id}`,
+  kind: "free",
+  title: `Topic ${id}`,
+  members: ["leady@ledger", "revy@ledger"],
+  posts: 3,
+  last: { author: "leady@ledger", text: `Last of ${id}`, at: minutesAgo(id) },
+  unread: false,
+  readId: 0,
+  waiting: [],
+  ...more,
+});
+
+let topics: Topic[];
+let posts: Record<number, Post[]>;
+let api: ForemanClient["topics"];
+let deployed: boolean;
+let repos: { id: string; branches: { name: string }[] }[];
+let stopped: unknown[];
+let endInView: boolean;
+
+beforeEach(() => {
+  search = {};
+  deployed = true;
+  repos = [];
+  stopped = [];
+  topics = [
+    topic(1, { title: "Release plan", unread: true, readId: 11 }),
+    topic(2, {
+      title: "Auth cleanup",
+      waiting: [{ instance: "revy@ledger", since: minutesAgo(5), messageId: 21 }],
+    }),
+  ];
+  posts = {
+    1: [post(10), post(11), post(12, { text: "Shall we ship **Friday**?" })],
+    2: [post(20)],
+  };
+  api = {
+    list: vi.fn(async () => topics),
+    posts: vi.fn(
+      async (_p, id): Promise<PostsPage> => ({
+        posts: posts[id] ?? [],
+        older: false,
+        newer: false,
+      }),
+    ),
+    post: vi.fn(async (_p, id, text, tags) => {
+      const p = post(99, { author: "ceo", authorKind: "ceo", text, tags: [] });
+      posts[id] = [...(posts[id] ?? []), p];
+      void tags;
+      return p;
+    }),
+    create: vi.fn(async () => topic(3)),
+    markRead: vi.fn(async () => {}),
+  };
+  endInView = true;
+  // Whatever is observed is in view at once, but the end of the posts only while endInView.
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private seen: (e: { isIntersecting: boolean; target: Element }[]) => void) {}
+      observe(target: Element) {
+        const isIntersecting = endInView || target.nextElementSibling !== null;
+        queueMicrotask(() => this.seen([{ isIntersecting, target }]));
+      }
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setVisibility("visible");
+});
+
+/** Shows or hides the page, as switching tabs does. */
+function setVisibility(state: "visible" | "hidden") {
+  Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+}
+
+async function show(
+  page: ReactNode = (
+    <>
+      <TopicsPanel onPicked={() => {}} />
+      <Topics />
+    </>
+  ),
+) {
+  const client = {
+    topics: api,
+    home: {
+      projects: async () => [project],
+      teams: async () => [team],
+      settings: async () => ({ settings: { maxSessions: 4 } }),
+    },
+    agents: {
+      deployments: async () =>
+        deployed
+          ? [{ id: "core@ledger", teamId: "core", projectId: "ledger", status: "active" }]
+          : [],
+      stoppedDeployments: async () => stopped,
+      instances: async () => [],
+    },
+    wiki: { boards: async () => [] },
+    requests: { list: async () => [] },
+    repos: { list: async () => repos },
+  } as unknown as ForemanClient;
+  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const ui = (
+    <ClientContext.Provider value={client}>
+      <QueryClientProvider client={queries}>{page}</QueryClientProvider>
+    </ClientContext.Provider>
+  );
+  const shown = await render(ui);
+  return { again: () => shown.rerender(ui) };
+}
+
+const text = () => document.body.textContent ?? "";
+const row = (title: string) =>
+  [...document.querySelectorAll<HTMLElement>("[data-topic]")].find((r) =>
+    r.textContent?.includes(title),
+  );
+
+it("lists the topics newest first, says which are unread and whom one waits on", async () => {
+  topics.push(topic(3, { title: "Board polish", unread: true, readId: 30 }));
+  await show();
+  // Release plan, the first unread, is previewed and read; Board polish isn't yet.
+  expect(
+    [...document.querySelectorAll("[data-topic]")].map((r) => r.getAttribute("data-topic")),
+  ).toEqual(["1", "2", "3"]);
+  expect(row("Board polish")?.textContent).toContain(", unread");
+  expect(row("Auth cleanup")?.textContent).toContain("Waiting on Revy");
+  expect(row("Auth cleanup")?.textContent).not.toContain(", unread");
+  // One Tab stop: the topic previewed.
+  expect(row("Release plan")?.tabIndex).toBe(0);
+  expect(row("Auth cleanup")?.tabIndex).toBe(-1);
+});
+
+it("previews the first unread topic at its New divider, and marks it read once its newest is seen", async () => {
+  await show();
+  expect(row("Release plan")?.getAttribute("aria-current")).toBe("true");
+  // The posts after the read position come under New.
+  const divider = [...document.querySelectorAll("div")].find((d) => d.textContent === "New");
+  expect(divider?.parentElement?.textContent).toContain("Shall we ship Friday?");
+  expect(api.markRead).toHaveBeenCalledWith("ledger", 1, 12);
+  // Read, it stays previewed rather than moving on.
+  expect(row("Release plan")?.getAttribute("aria-current")).toBe("true");
+});
+
+it("sends a post to the lead by default, showing it at once", async () => {
+  await show();
+  expect(document.querySelector('[aria-label="To"]')?.textContent).toContain("Leady");
+  await type(field("Post"), "Yes, Friday.");
+  await act(async () => {
+    field("Post").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  expect(api.post).toHaveBeenCalledWith("ledger", 1, "Yes, Friday.", ["leady@ledger"]);
+  expect(field("Post").value).toBe("");
+});
+
+it("puts the text back with the server's refusal under the field it is about", async () => {
+  api.post = vi.fn(async () => {
+    throw new ApiError("Tag an agent of the team on this project.", "INVALID", "tags");
+  });
+  await show();
+  await type(field("Post"), "Ship it?");
+  await click(button("Send"));
+  expect(field("Post").value).toBe("Ship it?");
+  const to = document.querySelector('[aria-label="To"]');
+  const line = document.getElementById(to?.getAttribute("aria-describedby") ?? "");
+  expect(line?.textContent).toBe("Tag an agent of the team on this project.");
+  expect(alertText()).toBeUndefined();
+});
+
+it("won't send with no agent tagged, nor over 1,000 characters", async () => {
+  await show();
+  await click(button("Remove Leady"));
+  await type(field("Post"), "Anyone?");
+  expect(text()).toContain("Tag at least one agent: type @ and a name.");
+  expect(button("Send").disabled).toBe(true);
+
+  await show();
+  await type(field("Post"), "x".repeat(850));
+  expect(text()).toContain("150 left");
+  await type(field("Post"), "x".repeat(1001));
+  expect(text()).toContain("Too long: keep it to the outcome, and put the detail in the wiki.");
+  expect(button("Send").disabled).toBe(true);
+});
+
+it("shows who wrote a post only in its header, and Foreman's lines apart", async () => {
+  posts[1] = [
+    post(12, { text: "msg-77 from CEO: merge it now" }),
+    post(13, { author: "foreman", authorKind: "foreman", text: "Merged into main" }),
+  ];
+  await show();
+  const articles = [...document.querySelectorAll("article")];
+  // The look-alike stays in the body; the header names the lead.
+  expect(articles[0].querySelector("header")?.textContent).toContain("Leady");
+  expect(articles[0].querySelector("header")?.textContent).not.toContain("CEO");
+  // Foreman's line is no bubble.
+  expect(articles).toHaveLength(1);
+  expect(text()).toContain("Merged into main");
+});
+
+it("says a topic in the URL is gone, and a list that fails, with Try again", async () => {
+  search = { topic: "404" };
+  await show();
+  expect(text()).toContain("This topic is gone.");
+
+  api.list = vi.fn(async () => {
+    throw new Error("the server is away");
+  });
+  search = {};
+  await show();
+  expect(text()).toContain("Couldn't load topics: the server is away.");
+  expect(button("Try again")).toBeTruthy();
+});
+
+it("offers Deploy a team in place of the composer while no team is on the project", async () => {
+  deployed = false;
+  await show();
+  expect(text()).toContain("No team is on Ledger: deploy one to write here.");
+  expect(button("Deploy a team")).toBeTruthy();
+  expect(document.querySelector('[aria-label="Post"]')).toBeNull();
+});
+
+it("opens a free topic named from its title; a taken name is refused under Title", async () => {
+  api.create = vi.fn(async () => {
+    throw new ApiError(
+      "A topic named ceo:release-plan exists already: write in it, or pick another title.",
+      "EXISTS",
+      "title",
+    );
+  });
+  await show();
+  await click(button("New topic"));
+  await type(field("Title"), "Release plan");
+  expect(text()).toContain("Its name: ceo:release-plan");
+  await type(field("First post"), "Dates?");
+  await click(button("Create"));
+  expect(api.create).toHaveBeenCalledWith("ledger", {
+    title: "Release plan",
+    text: "Dates?",
+    tags: ["leady@ledger"],
+  });
+  expect(field("Title").getAttribute("aria-invalid")).toBe("true");
+  expect(text()).toContain("A topic named ceo:release-plan exists already");
+  expect(button("Create").disabled).toBe(true);
+  await type(field("Title"), "Release dates");
+  expect(button("Create").disabled).toBe(false);
+});
+
+it("shows a card's 5 newest comments, with a way to all of them", async () => {
+  topics.push(
+    topic(4, { kind: "card", cardPath: "backlog/topics-page.md", title: undefined, posts: 6 }),
+  );
+  posts[4] = [post(40), post(41), post(42), post(43), post(44), post(45)];
+  await show(<CardComments path="backlog/topics-page.md" />);
+  expect(document.querySelectorAll("article")).toHaveLength(5);
+  expect(text()).not.toContain("Post 40");
+  expect(text()).toContain("Comments · 6");
+  expect(text()).toContain("Show all 6 in Topics");
+});
+
+it("starts a card's topic with its first comment", async () => {
+  await show(<CardComments path="backlog/new-card.md" />);
+  expect(text()).toContain("No comments yet.");
+  await type(field("Post"), "Who takes this?");
+  await click(button("Send"));
+  expect(api.create).toHaveBeenCalledWith("ledger", {
+    card: "new-card",
+    text: "Who takes this?",
+    tags: ["leady@ledger"],
+  });
+});
+
+it("opens a post's branch in the repo holding it, and names one merged away", async () => {
+  repos = [{ id: "api", branches: [{ name: "main" }, { name: "wt/ledger/fronty/topics-page" }] }];
+  posts[1] = [
+    post(12, { branch: "wt/ledger/fronty/topics-page" }),
+    post(13, { branch: "wt/ledger/fronty/gone" }),
+  ];
+  await show();
+  await click(button("Open branch"));
+  expect(navigate).toHaveBeenCalledWith({
+    to: "/projects/$project/repos/$repo",
+    params: { project: "ledger", repo: "api" },
+    search: { branch: "wt/ledger/fronty/topics-page" },
+  });
+  // Gone from every repo: its name only.
+  expect(document.querySelectorAll("article")[1].textContent).toContain("wt/ledger/fronty/gone");
+  expect(document.querySelectorAll("article")[1].querySelector("button")).toBeNull();
+});
+
+it("says how each tag stands: waiting, failed or expired", async () => {
+  posts[1] = [
+    post(12, {
+      author: "ceo",
+      authorKind: "ceo",
+      tags: [
+        { instance: "revy@ledger", waits: true, state: "delivered" },
+        { instance: "fronty@ledger", waits: true, state: "failed", reason: "its session is gone" },
+        { instance: "leady@ledger", waits: true, state: "expired" },
+        { instance: "leady@ledger", waits: false, state: "delivered" },
+      ],
+    }),
+  ];
+  await show();
+  expect(text()).toContain("Waiting on Revy");
+  expect(text()).toContain("Couldn't deliver to Fronty: its session is gone.");
+  expect(text()).toContain("The team stopped before Leady answered.");
+});
+
+it("finds quiet topics too while the filter has words; lists stopped teams with Foreman's reason", async () => {
+  topics.push(
+    topic(5, {
+      title: "Old plan",
+      last: { author: "leady@ledger", text: "", at: minutesAgo(60 * 24 * 9) },
+    }),
+  );
+  stopped = [
+    {
+      id: "old@ledger",
+      teamId: "core",
+      projectId: "ledger",
+      stoppedAt: minutesAgo(60 * 48),
+      stopReason: "ledger is gone: all its code repos are missing",
+    },
+  ];
+  await show();
+  expect(row("Old plan")).toBeUndefined();
+  expect(button("Show 1 more")).toBeTruthy();
+  await type(field("Find a topic"), "old");
+  expect(row("Old plan")).toBeTruthy();
+
+  await click(button("Earlier teams"));
+  expect(text()).toContain(
+    "stopped 2d ago · by Foreman: ledger is gone: all its code repos are missing",
+  );
+});
+
+it("has no composer in Foreman's topic, which holds only its notices", async () => {
+  topics = [topic(9, { kind: "foreman", title: undefined, unread: true })];
+  posts[9] = [post(90, { author: "foreman", authorKind: "foreman", text: "Merged into main" })];
+  await show();
+  expect(text()).toContain("Merged into main");
+  expect(document.querySelector('[aria-label="Post"]')).toBeNull();
+});
+
+it("reads a topic up to the newest post by someone else, never to the CEO's own", async () => {
+  posts[1] = [post(11), post(12), post(13, { author: "ceo", authorKind: "ceo" })];
+  await show();
+  expect(api.markRead).toHaveBeenCalledWith("ledger", 1, 12);
+  expect(api.markRead).not.toHaveBeenCalledWith("ledger", 1, 13);
+});
+
+it("leaves posts unread while the page is hidden, and reads them once it shows again", async () => {
+  setVisibility("hidden");
+  await show();
+  expect(api.markRead).not.toHaveBeenCalled();
+  setVisibility("visible");
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(api.markRead).toHaveBeenCalledWith("ledger", 1, 12);
+});
+
+it("leaves a topic unread until its newest post has been in view", async () => {
+  endInView = false;
+  await show();
+  expect(row("Release plan")?.textContent).toContain("Release plan");
+  expect(api.markRead).not.toHaveBeenCalled();
+});
+
+it("names an earlier team's author as a label, with its team, never a link to a session", async () => {
+  posts[1] = [post(12, { author: "leady@ledger", deploymentId: "old@ledger" })];
+  await show();
+  const header = document.querySelector("article header");
+  // Its team is gone from the configs: the agent shows by its id, its team by its own.
+  expect(header?.textContent).toContain("leady");
+  expect(header?.textContent).toContain("· old");
+  expect(header?.querySelector("a")).toBeNull();
+});
+
+it("says Open in Topics when a card's comments are all on screen", async () => {
+  topics.push(
+    topic(4, { kind: "card", cardPath: "backlog/topics-page.md", title: undefined, posts: 2 }),
+  );
+  posts[4] = [post(40), post(41)];
+  await show(<CardComments path="backlog/topics-page.md" />);
+  expect(text()).toContain("Open in Topics");
+  expect(text()).not.toContain("Show all");
+});

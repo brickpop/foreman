@@ -159,6 +159,8 @@ func TestTeamProblems(t *testing.T) {
 		"skills":            {`skills = ["decomposition", "code review"]`, `skills = ["x", "x"]`, `"x" twice`},
 		"playbook step":     {`{ lead = "Turns the goal into cards" }`, `{ lead = "a", qa = "b" }`, "playbook"},
 		"agent id":          {`[agents.tove]`, `[agents.Tove_2]`, "agents.Tove_2: the agent id must be a slug"},
+		"the CEO's id":      {`[agents.tove]`, `[agents.ceo]`, "agents.ceo: ceo is the id of the CEO in messages"},
+		"Foreman's id":      {`[agents.tove]`, `[agents.foreman]`, "agents.foreman: foreman is the id of Foreman in messages"},
 		"unknown field":     {`purpose =`, `mission = "x"` + "\npurpose =", "mission: not a field Foreman knows"},
 		"no name":           {`name = "Atlas"`, `name = " "`, "name: required"},
 		"escalation":        {`to = "lead"`, `to = ""`, "escalate[0]"},

@@ -6,6 +6,14 @@ const project = (id: string, name = "") => ({ id, name }) as Project;
 const team = (id: string, name: string) => ({ id, config: { name } }) as Team;
 
 describe("staleKeys", () => {
+  it("refreshes a project's topics on a post or a read there", () => {
+    const post = { projectId: "ledger", topicId: 7, post: {} };
+    expect(staleKeys({ type: "topic.post", data: post })).toEqual([["topics", "ledger"]]);
+    expect(
+      staleKeys({ type: "topic.read", data: { projectId: "ledger", topicId: 7, readId: 9 } }),
+    ).toEqual([["topics", "ledger"]]);
+  });
+
   it("invalidates what each event touches", () => {
     expect(staleKeys({ type: "config.changed", data: { object: "team" } })).toEqual([
       keys.teams,
@@ -43,8 +51,7 @@ describe("staleKeys", () => {
       keys.requests,
       ["pipeline", "reviews"],
     ]);
-    expect(staleKeys({ type: "team.message", data: {} })).toEqual([keys.messages, keys.activity]);
-    expect(staleKeys({ type: "team.action", data: {} })).toEqual([keys.activity, keys.repos]);
+    expect(staleKeys({ type: "team.action", data: {} })).toEqual([keys.repos]);
     expect(staleKeys({ type: "deployment.created", data: {} })).toEqual([
       keys.instances,
       keys.deployments,
@@ -489,27 +496,9 @@ describe("byName", () => {
   });
 });
 
-import { nameTakenBy } from "./model";
-
-describe("nameTakenBy", () => {
-  const projects = [
-    { id: "ledger", name: "Ledger · EUR" },
-    { id: "big-ledger", name: "" },
-  ];
-  it("names the other project already reading so, in any case", () => {
-    expect(nameTakenBy(projects, "relay", " ledger · eur ")).toBe("Ledger · EUR");
-    expect(nameTakenBy(projects, "relay", "BIG LEDGER")).toBe("Big ledger");
-    expect(nameTakenBy(projects, "relay", "Ledger")).toBeUndefined(); // ledger shows as its name
-  });
-  it("reads an empty name as the project's own id, and never clashes with itself", () => {
-    expect(nameTakenBy(projects, "big-ledger", "")).toBeUndefined();
-    expect(nameTakenBy(projects, "ledger", "Ledger · eur")).toBeUndefined();
-    expect(nameTakenBy([...projects, { id: "x", name: "Ledger" }], "ledger", "")).toBe("Ledger");
-  });
-});
-
 import slugCases from "../../../internal/home/testdata/slugs.json";
-import { repoName, repoNameRefusal, repoTitle, slug } from "./model";
+import { ApiError } from "../api/client";
+import { nameRefusal, repoName, repoNameRefusal, repoTitle, slug } from "./model";
 
 describe("slug", () => {
   // The server's table too (internal/home): the hint never disagrees with it.
@@ -567,14 +556,10 @@ describe("repoNameRefusal", () => {
       "Another repo has the id tools already: pick another name.",
     );
   });
-  it("refuses what another repo shows as, an older id's readable name too", () => {
-    expect(repoNameRefusal(project, " handbook ")).toBe(
-      "Another repo shows as “Handbook” already: pick another name.",
-    );
-    // Ledger_web shows as "Ledger web"; these words make ledger-web, another id.
-    expect(repoNameRefusal(project, "Ledger Web")).toBe(
-      "Another repo shows as “Ledger web” already: pick another name.",
-    );
+  it("leaves what another repo shows as to the server, whose case folding differs", () => {
+    expect(repoNameRefusal(project, " handbook ")).toBeUndefined();
+    expect(repoNameRefusal(project, "Ledger Web")).toBeUndefined();
+    expect(repoNameRefusal({ repos: [{ id: "store", name: "Store" }] }, "ſtore")).toBeUndefined();
   });
   it("refuses the HQ's id", () => {
     expect(repoNameRefusal(project, "HQ")).toBe("“HQ” is the project’s HQ: pick another name.");
@@ -582,8 +567,32 @@ describe("repoNameRefusal", () => {
   });
   it("leaves out the repo being renamed, and words that make no id yet", () => {
     expect(repoNameRefusal(project, "Ledger api", "ledger-api")).toBeUndefined();
-    expect(repoNameRefusal(project, "Handbook", "docs")).toBeUndefined();
+    expect(repoNameRefusal(project, "tools", "Tools")).toBeUndefined();
     expect(repoNameRefusal(project, "!!!")).toBeUndefined();
     expect(repoNameRefusal(project, "Ledger CLI")).toBeUndefined();
+  });
+});
+
+describe("nameRefusal", () => {
+  it("takes a refusal about the name, by the field the server names", () => {
+    const taken = "Another repo shows as “Store” already: pick another name.";
+    expect(nameRefusal(new ApiError(taken, "EXISTS", "name"))).toBe(taken);
+    // A new project's name is its id and its display name: either field is the name's.
+    const id = "Another project has the id ledger already: pick another name.";
+    expect(nameRefusal(new ApiError(id, "EXISTS", "id"), ["name", "id"])).toBe(id);
+    expect(nameRefusal(new ApiError(id, "EXISTS", "id"))).toBeUndefined();
+  });
+  it("leaves every other error to the form's line over its button, whatever its words", () => {
+    for (const e of [
+      new ApiError(
+        "/home/me/worktrees/ledger/mara/api is in the way: pick another name.",
+        "EXISTS",
+      ),
+      new ApiError("Stop the team on this project first to rename a repo.", "DEPLOYED"),
+      new ApiError("/api/projects/ledger/repos: HTTP 500", ""),
+      new TypeError("Failed to fetch"),
+    ])
+      expect(nameRefusal(e), e.message).toBeUndefined();
+    expect(nameRefusal(null)).toBeUndefined();
   });
 });

@@ -40,7 +40,7 @@ type Options struct {
 	Events       Events
 	Agents       Agents
 	Messages     Messages
-	Activity     Activity
+	Topics       Topics
 	Repos        Repos
 	Pipeline     Pipeline
 	Reviews      Reviews
@@ -78,7 +78,7 @@ func New(o Options) http.Handler {
 	})
 	agentRoutes(mux, o.Agents)
 	messageRoutes(mux, o.Messages)
-	activityRoutes(mux, o.Activity)
+	topicRoutes(mux, o.Topics)
 	repoRoutes(mux, o.Repos)
 	pipelineRoutes(mux, o.Pipeline)
 	reviewRoutes(mux, o.Reviews)

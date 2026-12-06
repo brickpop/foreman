@@ -91,24 +91,6 @@ type Link struct {
 	Href  string `json:"href"`
 }
 
-// TeamMessage is one message to an instance of a deployment, from a teammate,
-// Foreman or the CEO (wiki/product/models/team-message.md).
-type TeamMessage struct {
-	ID           int64     `json:"id"`
-	DeploymentID string    `json:"deploymentId"`
-	Ref          string    `json:"ref"`          // msg-N, per deployment
-	FromInstance string    `json:"fromInstance"` // an instance, or foreman / ceo
-	ToInstance   string    `json:"toInstance"`
-	Kind         string    `json:"kind"`      // ask, reply, handoff, contribute, notice or answer (the CEO's, to a request)
-	InReplyTo    string    `json:"inReplyTo"` // a reply's ask; an answer's request
-	Body         string    `json:"body"`
-	ArtifactRef  string    `json:"artifactRef"` // a branch or a wiki path
-	State        string    `json:"state"`       // queued, delivered, expired or failed
-	Reason       string    `json:"reason"`      // why it expired or failed
-	CreatedAt    time.Time `json:"createdAt"`
-	DeliveredAt  time.Time `json:"deliveredAt"` // zero while queued
-}
-
 // TeamAction is one git tool an agent called (open, switch, commit, merge,
 // abort_merge, discard, set_submodule, request_merge, withdraw_merge) and
 // what it did (wiki/product/architecture/protocol.md#team-actions).
@@ -215,17 +197,4 @@ type ReviewComment struct {
 	State     string    `json:"state"` // draft or sent
 	CreatedAt time.Time `json:"createdAt"`
 	SentAt    time.Time `json:"sentAt"`
-}
-
-// ActivityItem is one item of a project's activity: a message or a git action.
-type ActivityItem struct {
-	Message *TeamMessage `json:"message,omitempty"`
-	Action  *TeamAction  `json:"action,omitempty"`
-}
-
-// ActivityPage is one page of a project's activity, newest first; Next is the
-// cursor of the following page, "" when there is none.
-type ActivityPage struct {
-	Items []ActivityItem `json:"items"`
-	Next  string         `json:"next"`
 }

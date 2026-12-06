@@ -16,15 +16,16 @@ import { TreeIcon } from "../../components/icons";
 import { Button } from "../../components/ui";
 import { InboxPanel } from "./InboxPanel";
 import { RepoFiles } from "./RepoFiles";
+import { TopicsPanel } from "./TopicsPanel";
 import { WikiFiles } from "./WikiFiles";
 
 // The side panel (wiki/product/features/app-shell.md#the-side-panel): 260px between
-// the rail and the page, on Wiki, Repos and Inbox only, holding their file trees and the
-// Inbox's list. Under 760px it opens over the page and closes once something is picked.
+// the rail and the page, on Wiki, Repos, Inbox and Topics only, holding their file trees and the
+// Inbox's and Topics' lists. Under 760px it opens over the page and closes once something is picked.
 
 /** The panel's name, the same on the panel and on the button opening it. */
 const panelName = (section: Section) =>
-  section === "wiki" ? "Wiki files" : section === "repos" ? "Repo files" : "Inbox";
+  ({ wiki: "Wiki files", repos: "Repo files", topics: "Topics" })[section as string] ?? "Inbox";
 
 export function SidePanel({ section }: { section: Section }) {
   const { shown, pinned, setOpen } = useSidePanel(section);
@@ -96,6 +97,8 @@ function PanelBody({ section, onPicked }: { section: Section; onPicked: () => vo
           <WikiFiles onPicked={onPicked} />
         ) : section === "repos" ? (
           <RepoFiles onPicked={onPicked} />
+        ) : section === "topics" ? (
+          <TopicsPanel onPicked={onPicked} />
         ) : (
           <InboxPanel onPicked={onPicked} />
         )}

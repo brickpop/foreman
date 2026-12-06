@@ -6,7 +6,7 @@ import { railWidth } from "./rail";
 import { narrowQuery } from "./screen";
 
 // The side panel beside the rail (wiki/product/features/app-shell.md#the-side-panel):
-// the Wiki's and the Repos' file trees, the Inbox's list. Always shown beside the page; under
+// the Wiki's and the Repos' file trees, the Inbox's and Topics' lists. Always shown beside the page; under
 // 760px it opens over the page once asked for, one state for all.
 
 /** The panel's element id, for the controls that open it (aria-controls). */
@@ -19,7 +19,8 @@ const notify = () => {
 };
 // One object, replaced on each change, so a change of any part re-renders.
 // - open: opened over the page (under 760px), where it shows only once asked for.
-// - touched: opened or closed since the page loaded (the Inbox opens with its list until then).
+// - touched: opened or closed since the page loaded (the Inbox and Topics open with their list
+//   until then).
 // - narrow: the window under 760px now, followed as it crosses the line.
 let state = { open: false, touched: false, narrow: false };
 if (typeof window !== "undefined") {
@@ -53,18 +54,20 @@ export function useSidePanel(section: Section | undefined): SidePanel {
     () => state,
   );
   const params = useParams({ strict: false });
-  const search: { request?: string } = useSearch({ strict: false });
+  const search: { request?: string; topic?: string } = useSearch({ strict: false });
   const fixed = pinned(section, now.narrow);
-  // Over the page, the Inbox opens with its list until the CEO closes the panel or picks an
-  // entry, as nothing else is on the page then.
+  // Over the page, the Inbox and Topics open with their list until the CEO closes the panel or
+  // picks something, as nothing else is on the page then.
+  const picked =
+    section === "inbox" ? inboxPicked({ ...params, ...search }) : search.topic !== undefined;
   const covering =
-    now.narrow && section === "inbox" && !now.touched && !inboxPicked({ ...params, ...search });
+    now.narrow && (section === "inbox" || section === "topics") && !now.touched && !picked;
   const shown = fixed || covering || (now.open && hasPanel(section));
   return { shown, pinned: fixed, setOpen };
 }
 
-/** Whether the panel always shows and can't be closed: on Wiki, Repos and the
- * Inbox, whose rail icons only go to their section (the CEO, 2026-11-28). Not over the page
+/** Whether the panel always shows and can't be closed: on Wiki, Repos, the Inbox and Topics,
+ * whose rail icons only go to their section (the CEO, 2026-11-28). Not over the page
  * (under 760px), where it would hide the page and the menu button for good. */
 export function pinned(section: Section | undefined, narrow: boolean): boolean {
   return hasPanel(section) && !narrow;
@@ -72,7 +75,7 @@ export function pinned(section: Section | undefined, narrow: boolean): boolean {
 
 /** The sections with a panel. */
 export function hasPanel(section: Section | undefined): boolean {
-  return section === "wiki" || section === "repos" || section === "inbox";
+  return section === "wiki" || section === "repos" || section === "inbox" || section === "topics";
 }
 
 /** The panel's width bounds, in px (the CEO, 2026-11-28): dragged within them, one width for

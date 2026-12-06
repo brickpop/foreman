@@ -65,7 +65,7 @@ func ParseRecords(data []byte) (map[string]Record, []string) {
 		}
 		ids[strings.ToLower(id)] = id
 		if _, err := displayName(id, r.DisplayName); err != nil {
-			p.add("%s.display_name: %s", id, sentence(err))
+			p.add("%s.display_name: %s", id, Sentence(err))
 		}
 		names := map[string]string{}
 		for _, name := range sortedKeys(r.Repos) {
@@ -81,7 +81,7 @@ func ParseRecords(data []byte) (map[string]Record, []string) {
 			}
 			names[strings.ToLower(name)] = name
 			if _, err := displayName(name, repo.DisplayName); err != nil {
-				p.add("%s.display_name: %s", at, sentence(err))
+				p.add("%s.display_name: %s", at, Sentence(err))
 			}
 			if !commitHash.MatchString(repo.RootCommit) {
 				p.add("%s.root_commit: a commit's full hash", at)

@@ -1,0 +1,346 @@
+package messaging
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"unicode"
+
+	"github.com/brickpop/foreman/internal/home"
+	"github.com/brickpop/foreman/internal/store"
+)
+
+// refusedField says err is a refusal of field ("" for the request as a
+// whole), 409 EXISTS when exists, in one full sentence.
+func refusedField(t *testing.T, err error, field string, exists bool) {
+	t.Helper()
+	var fe *home.FieldError
+	got := ""
+	if errors.As(err, &fe) {
+		got = fe.Field
+	}
+	kind := home.ErrInvalid
+	if exists {
+		kind = home.ErrExists
+	}
+	msg := ""
+	if err != nil {
+		msg = home.Sentence(err)
+	}
+	if !errors.Is(err, kind) || got != field || msg == "" || !unicode.IsUpper([]rune(msg)[0]) && msg[0] != '"' || !strings.HasSuffix(msg, ".") || strings.Contains(msg, "@") {
+		t.Errorf("%v: want a refusal of %q (exists %v), one sentence naming no instance id", err, field, exists)
+	}
+}
+
+// topicNamed is the listed topic named name, and whether it was listed.
+func topicNamed(list []Topic, name string) (Topic, bool) {
+	for _, t := range list {
+		if t.Name == name {
+			return t, true
+		}
+	}
+	return Topic{}, false
+}
+
+// The Topics page lists the project's topics and one deployment's DMs: the
+// active one's by default, an earlier one's when named. Each with its count,
+// last post, read position and the tags that wait in it.
+func TestTheCEOListsTopics(t *testing.T) {
+	f := newFixture(t)
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "build cal", "tags": []string{"tove"}})
+	f.posted("tove@ledger", map[string]any{"topic": "dm:mara+tove", "text": "a question\nabout \u202ecal"})
+	if err := f.db.Deployments().Stop(ctx, "atlas@ledger", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Deployments().Deploy(ctx, "beacon", "ledger"); err != nil {
+		t.Fatal(err)
+	}
+	f.setStatusIn("rhea@ledger", "beacon@ledger", "running")
+	f.setStatusIn("tove@ledger", "beacon@ledger", "running")
+	f.posted("rhea@ledger", map[string]any{"topic": "dm:rhea+tove", "text": "hello"})
+
+	list, err := f.m.ListTopics(ctx, "ledger", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].Name != "dm:rhea+tove" || list[1].Name != "cal" {
+		t.Fatalf("beacon's view %+v", list)
+	}
+	dm := list[0]
+	if dm.Kind != "dm" || dm.DeploymentID != "beacon@ledger" || fmt.Sprint(dm.Members) != "[rhea@ledger tove@ledger]" || dm.Posts != 1 ||
+		dm.Last.Author != "rhea@ledger" || dm.Last.Text != "hello" || dm.Last.At == "" || !dm.Unread || dm.ReadID != 0 || len(dm.Waiting) != 1 || dm.Waiting[0].Instance != "tove@ledger" {
+		t.Errorf("beacon's DM %+v", dm)
+	}
+	card := list[1]
+	if card.CardPath != "backlog/cal.md" || card.Members == nil || len(card.Members) != 0 || card.Title != "" || card.Waiting == nil || len(card.Waiting) != 0 {
+		t.Errorf("the card's topic %+v: atlas's tags expired with it", card)
+	}
+
+	older, err := f.m.ListTopics(ctx, "ledger", "atlas@ledger")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, ok := topicNamed(older, "dm:mara+tove")
+	if len(older) != 2 || !ok || old.Last.Text != "a question about cal" {
+		t.Errorf("atlas's view %+v: its DM, its last post flat and stripped", older)
+	}
+	for _, c := range []struct{ project, deployment string }{{"nowhere", ""}, {"ledger", "atlas@relay"}, {"ledger", "nobody@ledger"}} {
+		if _, err := f.m.ListTopics(ctx, c.project, c.deployment); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("%s %s: %v", c.project, c.deployment, err)
+		}
+	}
+}
+
+// A topic's posts come 50 at a time, always oldest first: the newest, those
+// after a post, those just before one; older and newer say what is left.
+func TestTopicPostsPages(t *testing.T) {
+	f := newFixture(t)
+	first := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "post 1", "tags": []string{"tove"}})
+	for i := 2; i <= 120; i++ {
+		f.posted("mara@ledger", map[string]any{"topic": "cal", "text": fmt.Sprintf("post %d", i)})
+	}
+	msg, _ := f.db.Messages().Get(ctx, first)
+	topic := msg.TopicID
+	ids := func(p PostsPage) string {
+		if len(p.Posts) == 0 {
+			return fmt.Sprintf("none %v %v", p.Older, p.Newer)
+		}
+		return fmt.Sprintf("%d-%d (%d) %v %v", p.Posts[0].ID-first+1, p.Posts[len(p.Posts)-1].ID-first+1, len(p.Posts), p.Older, p.Newer)
+	}
+	for _, c := range []struct {
+		after, before int64
+		want          string
+	}{
+		{0, 0, "71-120 (50) true false"},
+		{0, first + 70, "21-70 (50) true true"},
+		{0, first + 10, "1-10 (10) false true"},
+		{first + 99, 0, "101-120 (20) true false"},
+		{first + 9, 0, "11-60 (50) true true"},
+		{first + 119, 0, "none true false"},
+		{0, first, "none false true"},
+	} {
+		page, err := f.m.TopicPosts(ctx, "ledger", topic, c.after, c.before)
+		if err != nil || ids(page) != c.want {
+			t.Errorf("after %d before %d: %s %v, want %s", c.after, c.before, ids(page), err, c.want)
+		}
+	}
+	empty, err := f.m.TopicPosts(ctx, "ledger", topic, first+500, 0)
+	if err != nil || empty.Posts == nil {
+		t.Errorf("an empty page %+v %v: posts are [], never null", empty, err)
+	}
+	_, err = f.m.TopicPosts(ctx, "ledger", topic, first, first+5)
+	refusedField(t, err, "", false)
+	for _, project := range []string{"relay", "nowhere"} {
+		if _, err := f.m.TopicPosts(ctx, project, topic, 0, 0); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("a topic of ledger asked in %s: %v", project, err)
+		}
+	}
+	if _, err := f.m.TopicPosts(ctx, "ledger", topic+99, 0, 0); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("no such topic: %v", err)
+	}
+}
+
+// A post as the page shows it: who wrote it and as what, its text stripped
+// of hidden characters, its typed link, its tags and how they ended.
+func TestAPostAsThePageShowsIt(t *testing.T) {
+	f := newFixture(t)
+	ask := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "build \u200bcal", "tags": []string{"tove"}, "artifact": "spec/x.md", "back": 2})
+	answer := f.posted("tove@ledger", map[string]any{"topic": "cal", "text": "done", "artifact": "wt/ledger/tove/cal"})
+	msg, _ := f.db.Messages().Get(ctx, ask)
+	page, err := f.m.TopicPosts(ctx, "ledger", msg.TopicID, 0, 0)
+	if err != nil || len(page.Posts) != 2 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	p, a := page.Posts[0], page.Posts[1]
+	if p.ID != ask || p.Author != "mara@ledger" || p.AuthorKind != "lead" || p.DeploymentID != "atlas@ledger" || p.Kind != "post" || p.Text != "build cal" ||
+		p.Back != 2 || p.WikiPath != "spec/x.md" || p.Branch != "" || p.At == "" || len(p.Tags) != 1 {
+		t.Errorf("the lead's post %+v", p)
+	}
+	if tag := p.Tags[0]; tag.Instance != "tove@ledger" || !tag.Waits || tag.AnsweredBy != answer || tag.State == "" {
+		t.Errorf("its tag %+v", tag)
+	}
+	if a.AuthorKind != "member" || a.Branch != "wt/ledger/tove/cal" || a.WikiPath != "" || len(a.Tags) != 1 || a.Tags[0].Instance != "mara@ledger" || a.Tags[0].Waits {
+		t.Errorf("the answer %+v: it reaches the lead, without waiting", a)
+	}
+}
+
+// The CEO opens a free topic, ceo:<slug of its title>, or a card's, with its
+// first post; its tags wait for their agents, and reach them.
+func TestTheCEOOpensATopic(t *testing.T) {
+	f := newFixture(t)
+	f.setStatus("tove@ledger", "idle")
+	topic, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: " Café: the Q3 plan ", Text: "draft it", Tags: []string{"tove@ledger"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if topic.Name != "ceo:cafe-the-q3-plan" || topic.Kind != "free" || topic.Title != "Café: the Q3 plan" || topic.Posts != 1 || topic.Unread ||
+		topic.Last.Author != "ceo" || len(topic.Waiting) != 1 || topic.Waiting[0].Instance != "tove@ledger" {
+		t.Errorf("topic %+v", topic)
+	}
+	f.eventually("delivered", func() bool { return f.s.of("tove@ledger") != "" })
+	if got := f.s.of("tove@ledger"); !strings.HasPrefix(got, `#1 in ceo:cafe-the-q3-plan from the CEO (tag): "draft it"`) {
+		t.Errorf("typed %q", got)
+	}
+	_, err = f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Cafe the Q3 plan!", Text: "again", Tags: []string{"tove@ledger"}})
+	refusedField(t, err, "title", true)
+
+	card, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Card: "cal", Text: "how is it going?", Tags: []string{"mara@ledger"}})
+	if err != nil || card.Name != "cal" || card.Kind != "card" || card.CardPath != "backlog/cal.md" || card.Title != "" {
+		t.Errorf("card %+v %v", card, err)
+	}
+	_, err = f.m.OpenTopic(ctx, "ledger", NewTopic{Card: "cal", Text: "again", Tags: []string{"mara@ledger"}})
+	refusedField(t, err, "card", true)
+
+	ok := NewTopic{Title: "Plan", Text: "go", Tags: []string{"tove@ledger"}}
+	for _, c := range []struct {
+		change func(*NewTopic)
+		field  string
+	}{
+		{func(n *NewTopic) { n.Card = "cal" }, "title"},
+		{func(n *NewTopic) { n.Title = "  " }, "title"},
+		{func(n *NewTopic) { n.Title = strings.Repeat("x", 81) }, "title"},
+		{func(n *NewTopic) { n.Title = "two\nlines" }, "title"},
+		{func(n *NewTopic) { n.Title = "a \x1b[2J title" }, "title"},
+		{func(n *NewTopic) { n.Title, n.Card = "", "nope" }, "card"},
+		{func(n *NewTopic) { n.Title, n.Card = "", "../secrets" }, "card"},
+		{func(n *NewTopic) { n.Text = " " }, "text"},
+		{func(n *NewTopic) { n.Text = strings.Repeat("x", MaxPost+1) }, "text"},
+		{func(n *NewTopic) { n.Text = "ok\x15" }, "text"},
+		{func(n *NewTopic) { n.Back = 11 }, "back"},
+		{func(n *NewTopic) { n.Back = -1 }, "back"},
+		{func(n *NewTopic) { n.Tags = nil }, "tags"},
+		{func(n *NewTopic) { n.Tags = []string{"rhea@ledger"} }, "tags"},
+		{func(n *NewTopic) { n.Tags = []string{"tove"} }, "tags"},
+	} {
+		n := ok
+		c.change(&n)
+		_, err := f.m.OpenTopic(ctx, "ledger", n)
+		refusedField(t, err, c.field, false)
+	}
+	if list, _ := f.m.ListTopics(ctx, "ledger", ""); len(list) != 2 {
+		t.Errorf("a refusal opened a topic: %+v", list)
+	}
+	if _, err := f.m.OpenTopic(ctx, "nowhere", ok); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an unknown project: %v", err)
+	}
+	if len(f.published("topic.post")) != 2 {
+		t.Errorf("topic.post %+v, want one per first post", f.published("topic.post"))
+	}
+}
+
+// With 81 characters, a title is too long; with 80, it isn't; its slug is cut
+// between words.
+func TestTheCEOsTitleLength(t *testing.T) {
+	f := newFixture(t)
+	title := strings.Repeat("word ", 16) // 80 characters, with the last space
+	topic, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: title, Text: "go", Tags: []string{"tove@ledger"}})
+	if err != nil || len(topic.Name) > len("ceo:")+maxSlug || strings.HasSuffix(topic.Name, "-") {
+		t.Errorf("%+v %v", topic, err)
+	}
+}
+
+// The CEO posts in any topic of the team on the project, tagging its agents
+// (in a DM, only its two); never in foreman, where no agent may answer, nor
+// in an earlier team's DM.
+func TestTheCEOPosts(t *testing.T) {
+	f := newFixture(t)
+	f.posted("mara@ledger", map[string]any{"topic": "dm:mara+tove", "text": "build cal"})
+	if err := f.m.Notify(ctx, "atlas@ledger", "foreman", "mara@ledger", "", "the nightly build failed"); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := f.m.ListTopics(ctx, "ledger", "")
+	dm, _ := topicNamed(list, "dm:mara+tove")
+	foreman, _ := topicNamed(list, "foreman")
+
+	post, err := f.m.PostIn(ctx, "ledger", dm.ID, NewPost{Text: "status?", Tags: []string{"tove@ledger", "tove@ledger"}})
+	if err != nil || post.Author != "ceo" || post.AuthorKind != "ceo" || post.Kind != "post" || len(post.Tags) != 1 || !post.Tags[0].Waits {
+		t.Fatalf("%+v %v", post, err)
+	}
+	answer := f.posted("tove@ledger", map[string]any{"topic": "dm:mara+tove", "text": "on it"})
+	page, _ := f.m.TopicPosts(ctx, "ledger", dm.ID, 0, 0)
+	if got := page.Posts[1]; got.ID != post.ID || got.Tags[0].AnsweredBy != answer {
+		t.Errorf("the CEO's post %+v: Tove's next post answers it", got)
+	}
+	if got := page.Posts[2]; len(got.Tags) != 1 || got.Tags[0].Instance != "mara@ledger" {
+		t.Errorf("the answer %+v: it answers Mara's tag alone, nothing goes back to the CEO", got)
+	}
+
+	_, err = f.m.PostIn(ctx, "ledger", dm.ID, NewPost{Text: "and you?", Tags: []string{"ivo@ledger"}})
+	refusedField(t, err, "tags", false)
+	_, err = f.m.PostIn(ctx, "ledger", foreman.ID, NewPost{Text: "noted", Tags: []string{"mara@ledger"}})
+	refusedField(t, err, "", false)
+	if _, err := f.m.PostIn(ctx, "relay", dm.ID, NewPost{Text: "hi", Tags: []string{"tove@ledger"}}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a topic of another project: %v", err)
+	}
+
+	if err := f.db.Deployments().Stop(ctx, "atlas@ledger", ""); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.m.PostIn(ctx, "ledger", dm.ID, NewPost{Text: "still there?", Tags: []string{"tove@ledger"}})
+	refusedField(t, err, "tags", false)
+	if _, err := f.db.Deployments().Deploy(ctx, "beacon", "ledger"); err != nil {
+		t.Fatal(err)
+	}
+	f.setStatusIn("tove@ledger", "beacon@ledger", "running")
+	_, err = f.m.PostIn(ctx, "ledger", dm.ID, NewPost{Text: "still there?", Tags: []string{"tove@ledger"}})
+	refusedField(t, err, "tags", false)
+}
+
+// The read position moves forward only, never past the newest post; each
+// move is told to the UI. Only others' posts are unread: the CEO's own post
+// moves nothing.
+func TestTheCEOsReadPosition(t *testing.T) {
+	f := newFixture(t)
+	first := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "one", "tags": []string{"tove"}})
+	second := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "two"})
+	msg, _ := f.db.Messages().Get(ctx, first)
+	topic := msg.TopicID
+	readID := func() int64 {
+		list, _ := f.m.ListTopics(ctx, "ledger", "")
+		t, _ := topicNamed(list, "cal")
+		return t.ReadID
+	}
+	for _, c := range []struct{ upTo, want int64 }{{first, first}, {second + 50, second}, {first, second}, {second, second}} {
+		if err := f.m.MarkRead(ctx, "ledger", topic, c.upTo); err != nil || readID() != c.want {
+			t.Errorf("up to %d: read %d %v, want %d", c.upTo, readID(), err, c.want)
+		}
+	}
+	if got := f.published("topic.read"); len(got) != 2 || got[1].Data.(TopicReadEvent) != (TopicReadEvent{ProjectID: "ledger", TopicID: topic, ReadID: second}) {
+		t.Errorf("topic.read %+v, want one per move", got)
+	}
+	refusedField(t, f.m.MarkRead(ctx, "ledger", topic, 0), "upTo", false)
+	if err := f.m.MarkRead(ctx, "relay", topic, second); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a topic of another project: %v", err)
+	}
+	unread := func() bool {
+		list, _ := f.m.ListTopics(ctx, "ledger", "")
+		t, _ := topicNamed(list, "cal")
+		return t.Unread
+	}
+	if _, err := f.m.PostIn(ctx, "ledger", topic, NewPost{Text: "thanks", Tags: []string{"mara@ledger"}}); err != nil || readID() != second || unread() {
+		t.Errorf("after the CEO's post: read %d, unread %v, %v: its own post is never unread, and moves nothing", readID(), unread(), err)
+	}
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "three"})
+	if _, err := f.m.PostIn(ctx, "ledger", topic, NewPost{Text: "noted", Tags: []string{"mara@ledger"}}); err != nil || !unread() {
+		t.Errorf("Mara's post before the CEO's stays unread: %v %v", unread(), err)
+	}
+}
+
+// Every post stored in a topic, an agent's included, reaches the UI as
+// topic.post, the post as the page shows it.
+func TestEveryPostIsPublished(t *testing.T) {
+	f := newFixture(t)
+	id := f.posted("mara@ledger", map[string]any{"topic": "dm:mara+tove", "text": "build cal"})
+	if err := f.m.Answer(ctx, "atlas@ledger", "mara@ledger", "req-1", "yes"); err != nil {
+		t.Fatal(err)
+	}
+	got := f.published("topic.post")
+	if len(got) != 1 {
+		t.Fatalf("topic.post %+v: an answer has no topic, so no event", got)
+	}
+	e := got[0].Data.(TopicPostEvent)
+	if e.ProjectID != "ledger" || e.TopicID == 0 || e.Post.ID != id || e.Post.Text != "build cal" || e.Post.AuthorKind != "lead" || len(e.Post.Tags) != 1 {
+		t.Errorf("event %+v", e)
+	}
+}

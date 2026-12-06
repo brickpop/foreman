@@ -27,6 +27,7 @@ import (
 	"github.com/brickpop/foreman/internal/fsroot"
 	"github.com/brickpop/foreman/internal/git"
 	"github.com/brickpop/foreman/internal/home"
+	"github.com/brickpop/foreman/internal/messaging"
 	"github.com/brickpop/foreman/internal/store"
 	"github.com/brickpop/foreman/internal/teamtools"
 )
@@ -91,9 +92,19 @@ type Wiki interface {
 	Title(project, path string) (string, error)
 }
 
-// Messages sends a message to a teammate (Messaging).
+// Messages sends messages into their topics (Messaging).
 type Messages interface {
-	Send(ctx context.Context, msg store.TeamMessage) (store.TeamMessage, error)
+	// Notify posts a notice from from (foreman, ceo) to an agent: in the topic
+	// of the card card names, else in the project's foreman topic.
+	Notify(ctx context.Context, deployment, from, to, card, text string) error
+	// Answer delivers the CEO's answer to an escalation to the agent who asked.
+	Answer(ctx context.Context, deployment, to, requestID, text string) error
+	// Handoff posts a hand-off of branch to the agent to, in its card's topic
+	// or their DM.
+	Handoff(ctx context.Context, c teamtools.Caller, to, card, branch, summary string) (store.Message, error)
+	// Contribute posts a contribution for the lead, in topic or a new topic.
+	// write makes the draft and gives its path, once the topic is checked.
+	Contribute(ctx context.Context, c teamtools.Caller, topic, title string, write func() (string, error)) (store.Message, error)
 }
 
 // Teams are the deployments a dismissed review's team runs in (the instance
@@ -186,10 +197,11 @@ var definitions = []agentlink.Tool{
 		InputSchema: object(`"teammate":{"type":"string","description":"A teammate's name or id"},`+
 			`"branch":{"type":"string","description":"wt/<project>/<you>/<topic>"},`+
 			`"summary":{"type":"string","description":"The outcome: what was done, decisions, what is left open, how it was checked"}`, "teammate", "branch", "summary")},
-	{Name: "contribute", Description: "Add a finding, a proposal or a note to the project's knowledge base without writing it yourself: Foreman saves it in the project's shared files, under contributions/, and tells the lead, who files it in the wiki.",
+	{Name: "contribute", Description: "Add a finding, a proposal or a note to the project's knowledge base without writing it yourself: Foreman saves it in the project's shared files, under contributions/, and posts it for the lead, who files it in the wiki: in topic if you give one, else in a new topic of yours.",
 		InputSchema: object(`"kind":{"type":"string","enum":["finding","proposal","note"]},`+
 			`"title":{"type":"string","description":"A short title"},`+
-			`"body":{"type":"string","description":"The contribution, in Markdown"}`, "kind", "title", "body")},
+			`"body":{"type":"string","description":"The contribution, in Markdown"},`+
+			`"topic":{"type":"string","description":"Optional, for members: the topic it belongs in, where you may post (never a DM); else your own topic for this title"}`, "kind", "title", "body")},
 	{Name: "escalate", Description: "Ask the CEO: an approval (a project gate, e.g. a new dependency), a question only they can answer, or a finding. It returns at once with the request's id; the answer arrives in your session as a message. For an approval (or a question with wait), wait for it before that step, and keep working on anything else.",
 		InputSchema: object(`"kind":{"type":"string","enum":["approval","question","finding"]},`+
 			`"title":{"type":"string","description":"What you need from the CEO, in one short line (at most 120 characters), e.g. Add decimal.js for money?"},`+
@@ -230,6 +242,7 @@ func (w *Workflow) Call(ctx context.Context, c teamtools.Caller, name string, ar
 		Kind     string   `json:"kind"`
 		Title    string   `json:"title"`
 		Body     string   `json:"body"`
+		Topic    string   `json:"topic"`
 		Repo     string   `json:"repo"`
 		Path     string   `json:"path"`
 		Ref      string   `json:"ref"`
@@ -299,7 +312,7 @@ func (w *Workflow) Call(ctx context.Context, c teamtools.Caller, name string, ar
 	case "escalate":
 		return t.escalate(ctx, strings.TrimSpace(a.Kind), strings.TrimSpace(a.Title), strings.TrimSpace(a.Body), a.Options, a.Wait) // a request, not an action
 	default: // contribute
-		return t.contribute(ctx, strings.TrimSpace(a.Kind), strings.TrimSpace(a.Title), strings.TrimSpace(a.Body))
+		return t.contribute(ctx, strings.TrimSpace(a.Kind), strings.TrimSpace(a.Title), strings.TrimSpace(a.Body), strings.TrimSpace(a.Topic))
 	}
 	// The git tools (fetch too), request_merge and withdraw_merge are kept as actions, refusals included (a hand-off and a
 	// contribution are messages already).
@@ -889,8 +902,8 @@ func (t tool) handoff(ctx context.Context, teammate, branch, summary string) age
 	if summary == "" {
 		return teamtools.Refusal("empty", "give the outcome in summary")
 	}
-	if teamtools.TooLong(summary, teamtools.MaxBody) {
-		return teamtools.Refusal("too_long", "a summary is at most %d characters; put the rest in the branch or a wiki entry", teamtools.MaxBody)
+	if teamtools.TooLong(summary, messaging.MaxPost) {
+		return teamtools.Refusal("too_long", "a summary is at most %d characters: link the wiki or the branch for the rest", messaging.MaxPost)
 	}
 	// Nothing pending: what is handed off is exactly what is committed.
 	if res, ok := t.unsettled(ctx, t.worktrees(), "a hand-off is your committed work"); !ok {
@@ -910,14 +923,21 @@ func (t tool) handoff(ctx context.Context, teammate, branch, summary string) age
 	case !news:
 		return teamtools.Refusal("nothing_new", "%s changes nothing that its repos' default branch, or a branch merges went into, doesn't have", branch)
 	}
-	msg, err := t.w.Messages.Send(ctx, store.TeamMessage{DeploymentID: t.c.Deployment.ID, FromInstance: t.c.Instance.ID,
-		ToInstance: to, Kind: "handoff", Body: summary, ArtifactRef: branch})
+	card := ""
+	if item, err := t.w.WorkItems.Find(ctx, t.c.Deployment.ID, branch); err == nil {
+		card = item.CardRef
+	}
+	msg, err := t.w.Messages.Handoff(ctx, t.c, to, card, branch, summary)
+	var refused *messaging.Refused
+	if errors.As(err, &refused) {
+		return refused.Result
+	}
 	if err != nil {
 		return teamtools.Refusal("internal", "%v", err)
 	}
 	t.handed(ctx, branch)
 	name := t.c.Team.Config.Agents[strings.Split(to, "@")[0]].Name
-	return agentlink.Result{Text: fmt.Sprintf("%s: %s handed to %s. Your part ends here.", msg.Ref, branch, name)}
+	return agentlink.Result{Text: fmt.Sprintf("#%d: %s handed to %s. Your part ends here.", msg.ID, branch, name)}
 }
 
 var kinds = []string{"finding", "proposal", "note"}
@@ -926,7 +946,7 @@ var kinds = []string{"finding", "proposal", "note"}
 // writes to.
 const Contributions = "contributions"
 
-func (t tool) contribute(ctx context.Context, kind, title, body string) agentlink.Result {
+func (t tool) contribute(ctx context.Context, kind, title, body, topic string) agentlink.Result {
 	switch {
 	case !slices.Contains(kinds, kind):
 		return teamtools.Refusal("bad_kind", "kind is finding, proposal or note")
@@ -940,19 +960,39 @@ func (t tool) contribute(ctx context.Context, kind, title, body string) agentlin
 	// A draft for the lead to file in the wiki or drop, so not in git: the
 	// project's shared files, which every agent reads (the CEO, 2026-11-18).
 	shared := filepath.Join(t.project.Files, home.FilesShared)
-	dir := filepath.Join(shared, Contributions)
 	content := fmt.Sprintf("---\ntype: note\nkind: %s\nauthor: %s\ndeployment: %s\n---\n\n# %s\n\n%s\n",
 		kind, t.c.Instance.AgentID, t.c.Deployment.ID, title, body)
-	file, err := create(shared, Contributions, fmt.Sprintf("%s-%s-%s", t.w.Now().Format("2006-01-02"), t.c.Instance.AgentID, slug(title)), content)
-	if err != nil {
-		return gitError(err)
+	write := func() (string, error) {
+		file, err := create(shared, Contributions, fmt.Sprintf("%s-%s-%s", t.w.Now().Format("2006-01-02"), t.c.Instance.AgentID, messaging.SlugOf(title)), content)
+		return filepath.Join(shared, Contributions, file), err
 	}
-	path := filepath.Join(dir, file)
-	if !t.c.Lead {
-		if _, err := t.w.Messages.Send(ctx, store.TeamMessage{DeploymentID: t.c.Deployment.ID, FromInstance: t.c.Instance.ID,
-			ToInstance: t.c.LeadInstance(), Kind: "contribute", Body: title + ", in " + path + ".", ArtifactRef: path}); err != nil {
+	var path string
+	if t.c.Lead {
+		// The lead writes the wiki itself: its draft tells no one.
+		if topic != "" {
+			return teamtools.Refusal("bad_args", "topic is for members' contributions: yours reach no one, so give none")
+		}
+		var err error
+		if path, err = write(); err != nil {
+			return gitError(err)
+		}
+	} else {
+		var writeErr error
+		msg, err := t.w.Messages.Contribute(ctx, t.c, topic, title, func() (string, error) {
+			path, err := write()
+			writeErr = err
+			return path, err
+		})
+		var refused *messaging.Refused
+		switch {
+		case errors.As(err, &refused):
+			return refused.Result
+		case writeErr != nil:
+			return gitError(writeErr)
+		case err != nil:
 			return teamtools.Refusal("internal", "%v", err)
 		}
+		path = msg.Artifact
 	}
 	return agentlink.Result{Text: "Filed " + path + "."}
 }
@@ -985,25 +1025,6 @@ func create(shared, sub, base, content string) (string, error) {
 		return name, err
 	}
 	return "", fmt.Errorf("too many contributions named %s", base)
-}
-
-// slug is a title as a file name: lowercase letters and digits, hyphens
-// between words, at most 60 characters, cut between words.
-func slug(title string) string {
-	words := strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
-	})
-	s := strings.Join(words, "-")
-	if len(s) > 60 {
-		s = s[:60]
-		if i := strings.LastIndexByte(s, '-'); i > 0 {
-			s = s[:i]
-		}
-	}
-	if s == "" {
-		return "contribution"
-	}
-	return s
 }
 
 func (t tool) abortMerge(ctx context.Context) agentlink.Result {

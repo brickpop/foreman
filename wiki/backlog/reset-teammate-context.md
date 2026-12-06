@@ -8,6 +8,8 @@ epic: workflow
 
 # Let the lead reset a teammate's context
 
+**To rewrite:** written against `ask`, which topics replaced: say it again with `post` and tags ([Team message](../product/models/team-message.md)).
+
 **Why:** the CEO, 2026-10-26. A teammate's harness session lives as long as the deployment, and a restart continues the same conversation ([Agent runtime → Restarts](../product/architecture/agent-runtime.md#restarts)). So each new `ask` or hand-off lands on top of everything before it: context piles up, compaction kicks in, and old unrelated work leaks into new work. Continuing is fine when the new request follows the last one. After a long idle spell, or when the topic is new and unrelated, the teammate should start clean before the new instructions arrive.
 
 **Done when:** `ask(teammate, request, fresh: true)` restarts the teammate in a fresh session with the request as its first message, and the [Team tools](../product/architecture/team-tools.md), [Protocol](../product/architecture/protocol.md), [Agent runtime](../product/architecture/agent-runtime.md) and [Harness adapters](../product/architecture/harness-adapters.md) specs describe it.

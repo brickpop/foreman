@@ -93,25 +93,6 @@ export interface Link {
   href: string;
 }
 /**
- * TeamMessage is one message to an instance of a deployment, from a teammate,
- * Foreman or the CEO (wiki/product/models/team-message.md).
- */
-export interface TeamMessage {
-  id: number /* int64 */;
-  deploymentId: string;
-  ref: string; // msg-N, per deployment
-  fromInstance: string; // an instance, or foreman / ceo
-  toInstance: string;
-  kind: string; // ask, reply, handoff, contribute, notice or answer (the CEO's, to a request)
-  inReplyTo: string; // a reply's ask; an answer's request
-  body: string;
-  artifactRef: string; // a branch or a wiki path
-  state: string; // queued, delivered, expired or failed
-  reason: string; // why it expired or failed
-  createdAt: string /* RFC 3339 */;
-  deliveredAt: string /* RFC 3339 */; // zero while queued
-}
-/**
  * TeamAction is one git tool an agent called (open, switch, commit, merge,
  * abort_merge, discard, set_submodule, request_merge, withdraw_merge) and
  * what it did (wiki/product/architecture/protocol.md#team-actions).
@@ -232,19 +213,4 @@ export interface ReviewComment {
   state: string; // draft or sent
   createdAt: string /* RFC 3339 */;
   sentAt: string /* RFC 3339 */;
-}
-/**
- * ActivityItem is one item of a project's activity: a message or a git action.
- */
-export interface ActivityItem {
-  message?: TeamMessage;
-  action?: TeamAction;
-}
-/**
- * ActivityPage is one page of a project's activity, newest first; Next is the
- * cursor of the following page, "" when there is none.
- */
-export interface ActivityPage {
-  items: ActivityItem[];
-  next: string;
 }

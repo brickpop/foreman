@@ -58,7 +58,7 @@ Clicking a tab shows that agent, and the keyboard goes to it (the CEO, 2026-10-1
 
 ## The terminal
 
-The agent shown fills the section under its tabs. The team's messages and git actions are in the project's [Activity](./project-activity.md) section, never in the terminal.
+The agent shown fills the section under its tabs. The team's messages are in the project's [Topics](./topics.md), never in the terminal.
 
 **Queued agent** (status `queued`: every session slot is taken, idle agents included; the CEO, 2026-10-18): no terminal shows, as for an asleep one; the page says `<Name> is waiting for a session slot: N of M are taken, idle agents included. They start as soon as one frees, and get their messages then.` with a link `Raise the limit in Settings`. It starts by itself when a slot frees (an idle agent going to sleep frees one: [Agent runtime → Idle agents make room](../architecture/agent-runtime.md#idle-agents-make-room)).
 

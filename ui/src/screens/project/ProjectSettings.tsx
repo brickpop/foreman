@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { type Project, useClient } from "../../api/client";
-import { harnessLabel, nameTakenBy, onOtherProfile, projectName, readable } from "../../app/model";
+import { harnessLabel, nameRefusal, onOtherProfile, projectName, readable } from "../../app/model";
 import {
   keys,
-  useAllProjects,
   useDeployments,
   useHomeFolder,
   useInstances,
@@ -15,7 +14,7 @@ import {
 import { Confirm } from "../../components/Overlays";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toasts";
-import { Button, GroupCard } from "../../components/ui";
+import { Button, GroupCard, ServerError } from "../../components/ui";
 import { useProject } from "./useProject";
 
 // A project's Settings section (wiki/product/features/project-settings.md):
@@ -137,7 +136,7 @@ function Configuration({ project }: { project: Project }) {
             ],
             [
               "Enforced by Foreman",
-              "Routes ask, reply, handoff, contribute and escalate between sessions. Tracks handoffs (Team → In flight), wakes requesters when replies land, sends escalations to the Dashboard, and only lets the lead request merges.",
+              "Delivers posts, hand-offs and contributions to the agents they tag, in their topics, and wakes an agent when it is tagged. Tracks handoffs (Team → In flight), sends escalations to the Inbox and the Dashboard, and only lets the lead request merges.",
             ],
           ].map(([title, body]) => (
             <div key={title} className="flex flex-col gap-0.5">
@@ -181,61 +180,76 @@ function Folders({ project, folder }: { project: Project; folder: string }) {
   );
 }
 
-/** The profile this project's agents run on, a harness and its login. Kept in
- * Foreman's records, never project.toml, which the lead can write. */
-/** The project's display name: any words, how it shows everywhere; empty, it
- * shows by its id. Its id stays (folders, branches, URLs are built from it). */
-function ProjectNameField({ project }: { project: Project }) {
+/** The project's display name: any words, how it shows everywhere; empty, it shows by its id.
+ * Its id stays (folders, branches, URLs are built from it). Whether another project already
+ * shows as it is the server's call (its Unicode case folding differs from JavaScript's
+ * lowercase: "ſtore" shows as "Store"). As in the repo forms, its refusal of the name shows
+ * under the field, read out, Save off until the words change; any other error shows as an
+ * alert, Save left on to try again. */
+export function ProjectNameField({ project }: { project: Project }) {
   const client = useClient();
   const queries = useQueryClient();
-  const toast = useToast();
-  // Every project: one not on this machine still takes its name.
-  const projects = useAllProjects().data ?? [];
+  const refusalId = useId();
+  const name = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string>();
   const value = draft ?? project.name;
-  const taken = nameTakenBy(projects, project.id, value);
   const save = useMutation({
     mutationFn: () => client.home.setName(project.id, value.trim()),
     onSuccess: () => {
       setDraft(undefined);
       queries.invalidateQueries({ queryKey: keys.projects });
     },
-    onError: (e: Error) => toast({ title: "Name not saved", body: e.message, color: "var(--err)" }),
+    // Save turns off on a refusal of the name: the field keeps the focus, never the page.
+    onError: () => name.current?.focus(),
   });
   const changed = value.trim() !== project.name;
+  const refusal = changed ? nameRefusal(save.error) : undefined;
   return (
     <Block title="Name">
       <form
         className="flex items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (changed && !taken && !save.isPending) save.mutate();
+          if (changed && !refusal && !save.isPending) save.mutate();
         }}
       >
         <input
+          ref={name}
           value={value}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (save.isError) save.reset();
+          }}
           placeholder={readable(project.id)}
           aria-label="Project name"
+          aria-invalid={refusal ? true : undefined}
+          aria-describedby={refusal ? refusalId : undefined}
           maxLength={80}
           className="min-w-0 flex-1 rounded-lg border border-line2 bg-term px-3 py-1.5 text-[13.5px] text-tx"
         />
         {changed && (
           <>
-            <Button type="button" variant="small" onClick={() => setDraft(undefined)}>
+            <Button
+              type="button"
+              variant="small"
+              onClick={() => {
+                setDraft(undefined);
+                save.reset();
+              }}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="small" disabled={save.isPending || !!taken}>
+            <Button type="submit" variant="small" disabled={save.isPending || !!refusal}>
               Save
             </Button>
           </>
         )}
       </form>
-      {changed && taken && (
-        <span className="text-[13px] text-err">
-          Another project shows as {taken} already: pick another name.
-        </span>
-      )}
+      {/* Always there, so a refusal that appears is read out; empty, it takes no room. */}
+      <span id={refusalId} aria-live="polite" className="text-[13px] text-err empty:hidden">
+        {refusal}
+      </span>
+      {changed && !refusal && <ServerError error={save.error} />}
       <span className="text-[13.5px] text-tx2">
         How it shows everywhere; empty, it shows as {readable(project.id)}. Its id,{" "}
         <span className="font-mono text-[12.5px]">{project.id}</span>, stays: its folder, its
@@ -245,6 +259,8 @@ function ProjectNameField({ project }: { project: Project }) {
   );
 }
 
+/** The profile this project's agents run on, a harness and its login. Kept in
+ * Foreman's records, never project.toml, which the lead can write. */
 function ProfileChoice({ project }: { project: Project }) {
   const client = useClient();
   const queries = useQueryClient();

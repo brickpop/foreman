@@ -1,0 +1,137 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/brickpop/foreman/internal/home"
+	"github.com/brickpop/foreman/internal/messaging"
+	"github.com/brickpop/foreman/internal/store"
+)
+
+// fakeTopics records what each route asked for, and refuses with refuse.
+type fakeTopics struct {
+	asked  []string
+	refuse error
+}
+
+func (f *fakeTopics) ask(s string) error {
+	f.asked = append(f.asked, s)
+	return f.refuse
+}
+
+func (f *fakeTopics) ListTopics(_ context.Context, project, deployment string) ([]messaging.Topic, error) {
+	return []messaging.Topic{{ID: 1, Name: "led-44"}}, f.ask("list " + project + " " + deployment)
+}
+
+func (f *fakeTopics) TopicPosts(_ context.Context, project string, topic, after, before int64) (messaging.PostsPage, error) {
+	return messaging.PostsPage{Posts: []messaging.Post{}}, f.ask(strings.Join([]string{"posts", project, itoa(topic), itoa(after), itoa(before)}, " "))
+}
+
+func (f *fakeTopics) OpenTopic(_ context.Context, project string, n messaging.NewTopic) (messaging.Topic, error) {
+	return messaging.Topic{ID: 2, Name: "ceo:plan"}, f.ask("open " + project + " " + n.Title + n.Card + " " + n.Text + " " + strings.Join(n.Tags, ","))
+}
+
+func (f *fakeTopics) PostIn(_ context.Context, project string, topic int64, n messaging.NewPost) (messaging.Post, error) {
+	return messaging.Post{ID: 9}, f.ask("post " + project + " " + itoa(topic) + " " + n.Text + " " + itoa(int64(n.Back)))
+}
+
+func (f *fakeTopics) MarkRead(_ context.Context, project string, topic, upTo int64) error {
+	return f.ask("read " + project + " " + itoa(topic) + " " + itoa(upTo))
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func withTopics(t Topics) http.Handler {
+	return New(Options{Guard: openGuard{}, Home: fakeHome("/home/ceo/.foreman"), Agents: &fakeAgents{}, Topics: t, UI: builtUI})
+}
+
+func TestTopicRoutes(t *testing.T) {
+	f := &fakeTopics{}
+	h := withTopics(f)
+	for _, c := range []struct {
+		method, path, body string
+		status             int
+		asked              string
+	}{
+		{"GET", "/api/projects/ledger/topics", "", http.StatusOK, "list ledger "},
+		{"GET", "/api/projects/ledger/topics?deployment=orion@ledger", "", http.StatusOK, "list ledger orion@ledger"},
+		{"GET", "/api/projects/ledger/topics/4/posts", "", http.StatusOK, "posts ledger 4 0 0"},
+		{"GET", "/api/projects/ledger/topics/4/posts?after=7", "", http.StatusOK, "posts ledger 4 7 0"},
+		{"GET", "/api/projects/ledger/topics/4/posts?before=7", "", http.StatusOK, "posts ledger 4 0 7"},
+		{"POST", "/api/projects/ledger/topics", `{"title":"Plan","text":"Go","tags":["tove@ledger"]}`, http.StatusCreated, "open ledger Plan Go tove@ledger"},
+		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"Go","tags":["tove@ledger"],"back":2}`, http.StatusCreated, "post ledger 4 Go 2"},
+		{"POST", "/api/projects/ledger/topics/4/read", `{"upTo":8}`, http.StatusNoContent, "read ledger 4 8"},
+	} {
+		f.asked = nil
+		w := send(h, c.method, c.path, c.body)
+		if w.Code != c.status || len(f.asked) != 1 || f.asked[0] != c.asked {
+			t.Errorf("%s %s: %d %s, asked %q, want %d %q", c.method, c.path, w.Code, w.Body, f.asked, c.status, c.asked)
+		}
+	}
+}
+
+// What the routes refuse before asking Messaging: a topic id that is none,
+// a page both after and before a post, a body that isn't JSON.
+func TestTopicRoutesRefuseBadRequests(t *testing.T) {
+	f := &fakeTopics{}
+	h := withTopics(f)
+	for _, c := range []struct {
+		method, path, body string
+		status             int
+		code               string
+	}{
+		{"GET", "/api/projects/ledger/topics/x/posts", "", http.StatusNotFound, "NOT_FOUND"},
+		{"GET", "/api/projects/ledger/topics/0/posts", "", http.StatusNotFound, "NOT_FOUND"},
+		{"GET", "/api/projects/ledger/topics/4/posts?after=x", "", http.StatusBadRequest, "INVALID"},
+		{"GET", "/api/projects/ledger/topics/4/posts?before=-3", "", http.StatusBadRequest, "INVALID"},
+		{"POST", "/api/projects/ledger/topics", `{"title":`, http.StatusBadRequest, "BAD_REQUEST"},
+		{"POST", "/api/projects/ledger/topics/-1/posts", `{"text":"Go"}`, http.StatusNotFound, "NOT_FOUND"},
+		{"POST", "/api/projects/ledger/topics/4/read", `nope`, http.StatusBadRequest, "BAD_REQUEST"},
+		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"` + strings.Repeat("x", 1<<14) + `"}`, http.StatusBadRequest, "BAD_REQUEST"},
+		{"GET", "/api/activity?deployment=atlas@ledger", "", http.StatusNotFound, "NOT_FOUND"},
+	} {
+		f.asked = nil
+		w := send(h, c.method, c.path, c.body)
+		var body map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		if w.Code != c.status || body["code"] != c.code || len(f.asked) != 0 {
+			t.Errorf("%s %s: %d %v, asked %q", c.method, c.path, w.Code, body, f.asked)
+		}
+	}
+}
+
+// Messaging's refusals reach the UI as the API's errors, with the field at
+// fault in details.
+func TestTopicRefusals(t *testing.T) {
+	for _, c := range []struct {
+		refuse error
+		status int
+		code   string
+		field  any
+	}{
+		{home.OnField("tags", home.Refuse(home.ErrInvalid, "Tag at least one agent.")), http.StatusBadRequest, "INVALID", "tags"},
+		{home.OnField("title", home.Refuse(home.ErrExists, "A topic named ceo:plan exists already.")), http.StatusConflict, "EXISTS", "title"},
+		{home.Refuse(home.ErrInvalid, "Give after or before, not both."), http.StatusBadRequest, "INVALID", nil},
+		{store.ErrNotFound, http.StatusNotFound, "NOT_FOUND", nil},
+	} {
+		h := withTopics(&fakeTopics{refuse: c.refuse})
+		w := send(h, "POST", "/api/projects/ledger/topics/4/posts", `{"text":"Go","tags":["tove@ledger"]}`)
+		var body struct {
+			Error   string         `json:"error"`
+			Code    string         `json:"code"`
+			Details map[string]any `json:"details"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		if w.Code != c.status || body.Code != c.code || body.Details["field"] != c.field || body.Error == "" || strings.HasPrefix(body.Error, "invalid") || strings.HasPrefix(body.Error, "exists") {
+			t.Errorf("%v: %d %+v", c.refuse, w.Code, body)
+		}
+		if c.field == nil && body.Details != nil {
+			t.Errorf("%v: details %v, want none", c.refuse, body.Details)
+		}
+	}
+}

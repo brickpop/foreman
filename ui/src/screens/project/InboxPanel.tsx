@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Request, Review, Team } from "../../api/client";
 import { entryId, type InboxEntry } from "../../app/inbox";
 import { agentOf } from "../../app/model";
@@ -8,7 +8,7 @@ import { useRepoName, useReviews, useTeams } from "../../app/queries";
 import { statusLabel } from "../../app/reviews";
 import { firstLine } from "../../components/AgentText";
 import { BackIcon, CheckIcon } from "../../components/icons";
-import { CountChip, Loading } from "../../components/ui";
+import { DividerTitle, Loading } from "../../components/ui";
 import { FilesPane, useReviewTree } from "./ReviewTree";
 import { useInboxPreview } from "./useInboxPreview";
 import { useProject } from "./useProject";
@@ -120,7 +120,7 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys of the entries inside
     <div ref={list} className="flex flex-col" onKeyDown={move}>
-      <Heading count={needs.length}>Needs you</Heading>
+      <DividerTitle count={needs.length}>Needs you</DividerTitle>
       {needs.length === 0 ? (
         <p className="m-0 flex items-center gap-1.5 px-2 text-[12.5px] text-tx3">
           <span className="text-ok">
@@ -133,13 +133,13 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
       )}
       {groups.waiting.length > 0 && (
         <>
-          <Heading count={groups.waiting.length}>Waiting on the lead</Heading>
+          <DividerTitle count={groups.waiting.length}>Waiting on the lead</DividerTitle>
           {groups.waiting.map((review) => entry({ review }, false))}
         </>
       )}
       {groups.done.length > 0 && (
         <>
-          <Heading count={groups.done.length}>Done</Heading>
+          <DividerTitle count={groups.done.length}>Done</DividerTitle>
           {done.map((review) => entry({ review }, false))}
           {more > 0 && (
             <button
@@ -159,17 +159,6 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
         </>
       )}
     </div>
-  );
-}
-
-/** A section's title and its count, as a divider (the CEO, 2026-11-30): grey, a thin rule
- * filling the row, so only the entries read as links. */
-function Heading({ count, children }: { count: number; children: ReactNode }) {
-  return (
-    <h2 className="m-0 flex items-center gap-1.5 px-2 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-tx3">
-      {children} <CountChip>{count}</CountChip>
-      <span aria-hidden="true" className="ml-1 h-px flex-1 bg-line" />
-    </h2>
   );
 }
 

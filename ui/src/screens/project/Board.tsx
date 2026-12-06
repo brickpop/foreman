@@ -13,12 +13,14 @@ import {
   useTeams,
   useTick,
 } from "../../app/queries";
+import { isCardPath } from "../../app/topics";
 import { MoreIcon } from "../../components/icons";
 import { Drawer } from "../../components/Overlays";
 import { useToast } from "../../components/Toasts";
 import { Button, Loading, Segmented } from "../../components/ui";
 import { WikiArticle } from "../../components/WikiArticle";
 import { ScaffoldNotice, WikiSetup } from "../../components/WikiSetup";
+import { CardComments } from "./CardComments";
 import { useProject } from "./useProject";
 
 // A kanban over wiki entries (wiki/product/features/board.md). A move rewrites
@@ -499,7 +501,7 @@ function SideSheet({
         </span>
       }
     >
-      <div ref={top} className="px-[22px] pt-5 pb-8">
+      <div ref={top} className="flex flex-col gap-6 px-[22px] pt-5 pb-8">
         {entry.data && (
           <WikiArticle
             project={project}
@@ -511,6 +513,8 @@ function SideSheet({
             }
           />
         )}
+        {/* Its topic, under it, so the card itself stays short. */}
+        {path && isCardPath(path) && <CardComments key={path} path={path} />}
       </div>
     </Drawer>
   );

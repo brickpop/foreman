@@ -37,14 +37,13 @@ import {
   SectionTitle,
   Segmented,
 } from "../../components/ui";
-import { Activity } from "./Activity";
 import { InFlight, Merged } from "./Pipeline";
 import { useProject } from "./useProject";
 
 // A project's Team section (wiki/product/features/project-team.md):
 // the team on it, its agents with what they do and the branch
 // each has checked out, or the repos it has open on none (and the worktrees earlier teams left); then the work
-// on its way to its targets, and what merged; the team's activity between. Deploy (replacing the team), Reload
+// on its way to its targets, and what merged (its messages are in Topics). Deploy (replacing the team), Reload
 // (its agents left on an older prompt) and Stop.
 export function ProjectTeam() {
   const project = useProject();
@@ -161,7 +160,6 @@ export function ProjectTeam() {
           <CleanUpResults project={project.id} done={cleaned} />
         </>
       )}
-      {view === "activity" && <Activity />}
       {view === "inflight" && <InFlight project={project} />}
       {view === "merged" && (
         <div className="flex flex-col gap-3">

@@ -19,15 +19,12 @@ import {
 import {
   activeDeployments,
   agentStep,
-  applyMention,
   countdown,
   draftNotice,
   hasSession,
   isLineShortcut,
   linePlaceholder,
   lineShortcut,
-  mentionAt,
-  mentionMatches,
   rosterOrder,
   sessionAgent,
   stepAgent,
@@ -37,6 +34,7 @@ import {
 import { setUnsentLine, useUnsentLine } from "../../app/unsentLines";
 import { DeployDialog } from "../../components/DeployDialog";
 import { PlayIcon, PromptIcon, TeamIcon } from "../../components/icons";
+import { useMentions } from "../../components/Mentions";
 import { ReloadButton } from "../../components/ReloadButton";
 import { Terminal, type TerminalHandle } from "../../components/Terminal";
 import { useToast } from "../../components/Toasts";
@@ -352,18 +350,12 @@ function AgentSession({
   const teammates = Object.entries(agent?.team.config.agents ?? {})
     .filter(([id]) => id !== instance.agentId)
     .map(([, soul]) => soul.name);
-  const [mention, setMention] = useState<{ start: number; query: string; index: number } | null>(
-    null,
-  );
-  const options = mention ? mentionMatches(teammates, mention.query) : [];
-  const pick = (choice: string) => {
-    const el = lineInput.current;
-    if (!mention || !el) return;
-    const next = applyMention(line, el.selectionStart, mention.start, choice);
-    setLine(next.text);
-    setMention(null);
-    requestAnimationFrame(() => el.setSelectionRange(next.caret, next.caret));
-  };
+  const mentions = useMentions({
+    names: teammates,
+    text: line,
+    setText: setLine,
+    input: lineInput,
+  });
   const name = agent?.soul.name ?? instance.agentId;
   const isLead = instance.agentId === lead;
   return (
@@ -440,32 +432,7 @@ function AgentSession({
           // A light box with room to breathe; its 1px border brightens on focus,
           // instead of the heavier focus ring.
           <div className="relative px-3 pt-1 pb-3">
-            {options.length > 0 && mention && (
-              <div
-                role="listbox"
-                aria-label="Teammates"
-                className="absolute bottom-full left-6 z-10 mb-1 flex min-w-40 flex-col rounded-lg border border-line3 bg-panel p-1 shadow-overlay"
-              >
-                {options.map((o, i) => (
-                  <button
-                    key={o}
-                    type="button"
-                    role="option"
-                    aria-selected={i === mention.index}
-                    // mousedown, not click: the textarea keeps the keyboard.
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      pick(o);
-                    }}
-                    className={`rounded-md px-2.5 py-1.5 text-left text-[13px] font-semibold ${
-                      i === mention.index ? "bg-accSoft text-tx" : "text-tx2 hover:bg-hover"
-                    }`}
-                  >
-                    {o}
-                  </button>
-                ))}
-              </div>
-            )}
+            {mentions.list}
             <div className="flex items-start gap-2.5 rounded-lg border border-line2 bg-term px-4 py-3 focus-within:border-line3">
               <span className="font-mono text-[13px] leading-[1.6] font-medium text-accTx">❯</span>
               {/* Enter sends; Shift+Enter starts a new line, typed as the harness's newline. */}
@@ -477,29 +444,11 @@ function AgentSession({
                 rows={Math.min(line.split("\n").length, 8)}
                 onChange={(e) => {
                   setLine(e.target.value);
-                  const at = mentionAt(e.target.value, e.target.selectionStart);
-                  setMention(at && { ...at, index: 0 });
+                  mentions.changed(e.target.value, e.target.selectionStart);
                 }}
                 onKeyDown={(e) => {
-                  // While names are offered, the arrows choose, Enter or Tab takes one,
-                  // Escape closes the list (not the line).
-                  if (options.length > 0 && mention) {
-                    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-                    if (step) {
-                      e.preventDefault();
-                      const index = (mention.index + step + options.length) % options.length;
-                      setMention({ ...mention, index });
-                      return;
-                    }
-                    if (e.key === "Enter" || e.key === "Tab") {
-                      e.preventDefault();
-                      return pick(options[mention.index]);
-                    }
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      return setMention(null);
-                    }
-                  }
+                  // While names are offered, they take the arrows, Enter, Tab and Escape.
+                  if (mentions.key(e)) return;
                   if (e.key === "Escape") return closeLine();
                   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                   if (e.shiftKey) return; // the textarea adds the line

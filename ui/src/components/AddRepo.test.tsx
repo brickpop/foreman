@@ -2,7 +2,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { ClientContext, type ForemanClient, httpClient, type Project } from "../api/client";
+import {
+  ApiError,
+  ClientContext,
+  type ForemanClient,
+  httpClient,
+  type Project,
+} from "../api/client";
 import { alertText, button, click, field, render, type } from "../test/dom";
 import { AddRepo } from "./AddRepo";
 
@@ -85,4 +91,31 @@ it("clones from a URL under the name it suggests; a refusal shows until the URL 
   expect(onAdded).toHaveBeenCalledWith(project);
   // Ready for the next one.
   expect(field("URL").value).toBe("");
+});
+
+it("shows the server's refusal of the name under it, the focus kept there", async () => {
+  // Go's case folding takes "ſtore" (long s) for "Store"; the form leaves that to the server.
+  const shownAs = "Another repo shows as “Store” already: pick another name.";
+  const cloneRepo = vi.fn().mockRejectedValue(new ApiError(shownAs, "EXISTS", "name"));
+  await render(
+    <ClientContext.Provider value={{ home: { cloneRepo } } as unknown as ForemanClient}>
+      <QueryClientProvider client={new QueryClient()}>
+        <AddRepo project={project} onAdded={() => {}} />
+      </QueryClientProvider>
+    </ClientContext.Provider>,
+  );
+
+  await type(field("URL"), "git@github.com:me/store.git");
+  await type(field("Name"), "ſtore");
+  await click(button("Clone repo"));
+  const name = field("Name");
+  expect(name.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(`${name.id}-refusal`)?.textContent).toBe(shownAs);
+  expect(document.activeElement).toBe(name);
+  expect(alertText()).toBeUndefined();
+  expect(button("Clone repo").disabled).toBe(true);
+
+  await type(field("Name"), "Storage");
+  expect(name.getAttribute("aria-invalid")).toBeNull();
+  expect(button("Clone repo").disabled).toBe(false);
 });

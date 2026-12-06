@@ -54,18 +54,24 @@ func (h *Home) NewProject(ctx context.Context, id, name, clone string) (p Projec
 	h.mu.Lock()
 	defer h.unlock()
 	if !validProjectName(id) {
-		return Project{}, false, refuse(ErrInvalid, "A project id is lowercase letters, digits and single hyphens, at most 63 characters (my-portfolio).")
+		return Project{}, false, onField("id", refuse(ErrInvalid, "A project id is lowercase letters, digits and single hyphens, at most 63 characters (my-portfolio)."))
 	}
+	typed := name
 	name, err = displayName(id, name)
 	if err != nil {
-		return Project{}, false, err
+		return Project{}, false, onField("name", err)
 	}
 	if existing, ok := h.projectNamed(id); ok {
-		return Project{}, false, refuse(ErrExists, "Another project has the id %s already: pick another name.", existing)
+		return Project{}, false, onField("id", refuse(ErrExists, "Another project has the id %s already: pick another name.", existing))
 	}
 	shown := cmp.Or(name, readable(id))
-	if h.shownAs(id, shown) {
-		return Project{}, false, projectShownAs(shown)
+	if other := h.shownAs(id, shown); other != "" {
+		// It shows as its name when one was typed, else as its id.
+		field := "id"
+		if strings.TrimSpace(typed) != "" {
+			field = "name"
+		}
+		return Project{}, false, onField(field, projectShownAs(other))
 	}
 	folder := h.projectDir(id)
 	dir := filepath.Join(folder, hqDir)
@@ -125,6 +131,26 @@ func (h *Home) NewProject(ctx context.Context, id, name, clone string) (p Projec
 	return p, !takeOver, nil
 }
 
+// FieldError is a refusal about one field of the request: Field is its body
+// key (name, id), so a form shows it under that field
+// (wiki/product/architecture/api.md#error-format). errors.Is still finds the
+// refusal's kind through it.
+type FieldError struct {
+	Field string
+	Err   error
+}
+
+func (e *FieldError) Error() string { return e.Err.Error() }
+func (e *FieldError) Unwrap() error { return e.Err }
+
+// onField marks err as a refusal about field; nil stays nil.
+func onField(field string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &FieldError{Field: field, Err: err}
+}
+
 // refuse is a refusal the CEO reads as it is, in the API's error and the
 // UI: one full sentence, saying what to do when there is something to do
 // (wiki/product/architecture/api.md#error-format). kind is ErrInvalid,
@@ -159,24 +185,25 @@ func canTakeOver(dir, clone string) error {
 	return nil
 }
 
-// projectNamed finds a project named name in any case. Called with h.mu held.
-// shownAs says whether a project other than id shows as shown (its display
-// name, else its id made readable), in any case: two projects never read the
-// same (the CEO, 2026-11-04).
-func (h *Home) shownAs(id, shown string) bool {
+// shownAs returns how another project shows when it reads the same as shown,
+// in any case, or "" when none does: two projects never read the same (the
+// CEO, 2026-11-04).
+func (h *Home) shownAs(id, shown string) string {
 	for _, p := range h.snap.projects {
 		if p.ID != id && strings.EqualFold(p.Shown(), shown) {
-			return true
+			return p.Shown()
 		}
 	}
-	return false
+	return ""
 }
 
-// projectShownAs is the refusal of a project that would show as another.
-func projectShownAs(shown string) error {
-	return refuse(ErrExists, "Another project shows as “%s” already: pick another name.", shown)
+// projectShownAs refuses a name that reads the same as other, another
+// project's, quoting it as it shows.
+func projectShownAs(other string) error {
+	return refuse(ErrExists, "Another project shows as “%s” already: pick another name.", other)
 }
 
+// projectNamed finds a project named name in any case. Called with h.mu held.
 func (h *Home) projectNamed(name string) (string, bool) {
 	for id := range h.snap.projects {
 		if strings.EqualFold(id, name) {
@@ -436,7 +463,7 @@ const maxDisplayName = 80
 func (h *Home) SetName(ctx context.Context, project, name string) (Project, error) {
 	name, err := displayName(project, name)
 	if err != nil {
-		return Project{}, err
+		return Project{}, onField("name", err)
 	}
 	h.mu.Lock()
 	defer h.unlock()
@@ -444,8 +471,8 @@ func (h *Home) SetName(ctx context.Context, project, name string) (Project, erro
 		return Project{}, ErrNotFound
 	}
 	shown := cmp.Or(name, readable(project))
-	if h.shownAs(project, shown) {
-		return Project{}, projectShownAs(shown)
+	if other := h.shownAs(project, shown); other != "" {
+		return Project{}, onField("name", projectShownAs(other))
 	}
 	return h.changeRecord(ctx, project, fmt.Sprintf("Projects: name %s %q", project, name), func(r *Record) { r.DisplayName = name })
 }
@@ -701,18 +728,19 @@ func validProjectName(name string) bool {
 // and its display name (displayName). Two repos of a project never have the
 // same id, nor show the same, in any case: the id check alone misses a repo
 // added before ids were made from names (Ledger_API shows as Ledger API).
+// Every refusal of it is about the request's name (FieldError).
 func repoName(p Project, self, name string) (id, display string, err error) {
 	id = slug(name)
 	if display, err = displayName(id, name); err != nil {
-		return "", "", err
+		return "", "", onField("name", err)
 	}
 	if err := checkRepoID(p, self, id); err != nil {
-		return "", "", err
+		return "", "", onField("name", err)
 	}
 	shown := cmp.Or(display, readable(id))
 	for _, r := range p.Repos {
 		if r.ID != self && strings.EqualFold(r.Shown(), shown) {
-			return "", "", refuse(ErrExists, "Another repo shows as “%s” already: pick another name.", r.Shown())
+			return "", "", onField("name", refuse(ErrExists, "Another repo shows as “%s” already: pick another name.", r.Shown()))
 		}
 	}
 	return id, display, nil

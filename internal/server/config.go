@@ -339,9 +339,9 @@ func writeFound(w http.ResponseWriter, v any, err error, what string) {
 func writeProject(w http.ResponseWriter, v any, err error) {
 	switch {
 	case errors.Is(err, home.ErrInvalid):
-		writeError(w, http.StatusBadRequest, "INVALID", strings.TrimPrefix(err.Error(), home.ErrInvalid.Error()+": "))
+		writeRefusal(w, http.StatusBadRequest, "INVALID", strings.TrimPrefix(err.Error(), home.ErrInvalid.Error()+": "), err)
 	case errors.Is(err, home.ErrExists):
-		writeError(w, http.StatusConflict, "EXISTS", strings.TrimPrefix(err.Error(), home.ErrExists.Error()+": "))
+		writeRefusal(w, http.StatusConflict, "EXISTS", strings.TrimPrefix(err.Error(), home.ErrExists.Error()+": "), err)
 	case errors.Is(err, home.ErrDeployed):
 		writeError(w, http.StatusConflict, "DEPLOYED", strings.TrimPrefix(err.Error(), home.ErrDeployed.Error()+": "))
 	default:
@@ -353,6 +353,18 @@ func writeProject(w http.ResponseWriter, v any, err error) {
 // (wiki/product/architecture/api.md#error-format).
 func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]string{"error": message, "code": code})
+}
+
+// writeRefusal writes a refusal in the error format, with details.field when
+// err is about one field of the request (home.FieldError): the form shows it
+// under that field.
+func writeRefusal(w http.ResponseWriter, status int, code, message string, err error) {
+	var field *home.FieldError
+	if !errors.As(err, &field) {
+		writeError(w, status, code, message)
+		return
+	}
+	writeJSON(w, status, map[string]any{"error": message, "code": code, "details": map[string]string{"field": field.Field}})
 }
 
 // keepAlive is how often an idle event stream sends a comment, so proxies

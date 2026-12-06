@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
 import { expect, it, vi } from "vitest";
-import { ClientContext, type ForemanClient, type Project } from "../../api/client";
+import { ApiError, ClientContext, type ForemanClient, type Project } from "../../api/client";
 import { Toasts } from "../../components/Toasts";
-import { button, buttons, click, render } from "../../test/dom";
+import { button, buttons, click, field, render, type } from "../../test/dom";
 import { Repos } from "./Repos";
 
 // Repos brought from another machine's record (Bring here) aren't on this
@@ -21,6 +22,9 @@ const repo = (id: string, remote: string) => ({
 
 let project: Project;
 vi.mock("./useProject", () => ({ useProject: () => project }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+}));
 
 const withRepos = (repos: Project["repos"]) =>
   ({ id: "ledger", name: "Ledger", repos, config: {} }) as unknown as Project;
@@ -102,4 +106,86 @@ it("names a single clone in its toast", async () => {
   expect(document.body.textContent).toContain("1 repo isn't available here: clone or locate it");
   await click(button("Clone it"));
   expect(document.body.textContent).toContain("1 repo cloned");
+});
+
+/** Opens Rename on the Docs card of a project with Store and Docs, the server's rename given. */
+async function openRename(renameRepo: () => Promise<Project>) {
+  project = withRepos([
+    { ...repo("store", ""), name: "Store", path: "/r/store", problem: "" },
+    { ...repo("docs", ""), path: "/r/docs", problem: "" },
+  ]);
+  const client = {
+    home: { renameRepo },
+    repos: { list: async () => [] },
+    deployments: { list: async () => [] },
+  } as unknown as ForemanClient;
+  await render(
+    <ClientContext.Provider value={client}>
+      <QueryClientProvider client={new QueryClient()}>
+        <Toasts>
+          <Repos />
+        </Toasts>
+      </QueryClientProvider>
+    </ClientContext.Provider>,
+  );
+  await act(async () =>
+    button("Change Docs").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    ),
+  );
+  const rename = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+    (i) => i.textContent === "Rename…",
+  );
+  await click(rename as HTMLElement);
+}
+
+/** The text describing a field, read out as it changes: its refusal. */
+const refusalOf = (input: HTMLElement) => {
+  const ids = input.getAttribute("aria-describedby")?.split(" ") ?? [];
+  const refusal = ids
+    .map((id) => document.getElementById(id))
+    .find((el) => el?.id.endsWith("-refusal"));
+  return { text: refusal?.textContent, live: refusal?.getAttribute("aria-live") };
+};
+
+// The server decides whether another repo already shows as the new name: its Unicode case
+// folding takes "ſtore" (long s) for "Store", where JavaScript's lowercase doesn't.
+it("shows the server's refusal of the name under it, read out, the focus kept there", async () => {
+  const shownAs = "Another repo shows as “Store” already: pick another name.";
+  const renameRepo = vi.fn(async () => {
+    throw new ApiError(shownAs, "EXISTS", "name");
+  });
+  await openRename(renameRepo);
+
+  // Nothing to refuse while typing: the words make the id tore, which no repo has.
+  await type(field("Name"), "ſtore");
+  expect(field("Name").getAttribute("aria-invalid")).toBeNull();
+  await click(button("Rename"));
+  expect(renameRepo).toHaveBeenCalledWith("ledger", "docs", "ſtore");
+  expect(refusalOf(field("Name"))).toEqual({ text: shownAs, live: "polite" });
+  expect(field("Name").getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(field("Name"));
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  expect(button("Rename").disabled).toBe(true);
+
+  // Other words clear it, and can be sent.
+  await type(field("Name"), "Storage");
+  expect(document.body.textContent).not.toContain(shownAs);
+  expect(button("Rename").disabled).toBe(false);
+});
+
+it("shows any other refusal over the buttons, and Rename tries again as it is", async () => {
+  const deployed = "Stop the team on this project first to rename a repo.";
+  const renameRepo = vi.fn(async () => {
+    throw new ApiError(deployed, "DEPLOYED");
+  });
+  await openRename(renameRepo);
+
+  await type(field("Name"), "Handbook");
+  await click(button("Rename"));
+  expect(document.querySelector("[role=alert]")?.textContent).toBe(deployed);
+  expect(field("Name").getAttribute("aria-invalid")).toBeNull();
+  expect(button("Rename").disabled).toBe(false);
+  await click(button("Rename"));
+  expect(renameRepo).toHaveBeenCalledTimes(2);
 });

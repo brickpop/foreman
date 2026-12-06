@@ -152,6 +152,12 @@ func (f fakeConfig) changed(call, project, name, path string) (home.Project, err
 		return home.Project{}, fmt.Errorf("%w: ledger has a repo taken already", home.ErrExists)
 	case "busy":
 		return home.Project{}, fmt.Errorf("%w: stop the team on ledger before removing busy", home.ErrDeployed)
+	case "bad-name":
+		return home.Project{}, &home.FieldError{Field: "name", Err: fmt.Errorf("%w: A name is one line.", home.ErrInvalid)}
+	case "taken-name":
+		return home.Project{}, &home.FieldError{Field: "name", Err: fmt.Errorf("%w: Another repo shows as “Web” already: pick another name.", home.ErrExists)}
+	case "bad-id":
+		return home.Project{}, &home.FieldError{Field: "id", Err: fmt.Errorf("%w: A project id is lowercase letters.", home.ErrInvalid)}
 	}
 	return home.Project{ID: project, Problems: []string{call, name, path}}, nil
 }
@@ -516,6 +522,48 @@ func TestProjectRoutes(t *testing.T) {
 	} {
 		if w := send(tc.method, tc.path, tc.body); w.Code != tc.status || !strings.Contains(w.Body.String(), tc.want) {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, w.Code, w.Body)
+		}
+	}
+}
+
+// A refusal of a name or an id says which request field it is about
+// (details.field), on every project and repo endpoint that takes one; every
+// other refusal has no details.
+func TestNameRefusalsCarryTheirField(t *testing.T) {
+	h := withConfig(events.New())
+	type answer struct {
+		Code    string
+		Error   string
+		Details *struct{ Field string }
+	}
+	for _, tc := range []struct {
+		method, path, body string
+		status             int
+		field              string // "": no details
+	}{
+		{http.MethodPost, "/api/projects", `{"id":"bad-id"}`, http.StatusBadRequest, "id"},
+		{http.MethodPut, "/api/projects/ledger/name", `{"name":"bad-name"}`, http.StatusBadRequest, "name"},
+		{http.MethodPut, "/api/projects/ledger/name", `{"name":"taken-name"}`, http.StatusConflict, "name"},
+		{http.MethodPost, "/api/projects/ledger/repos", `{"name":"bad-name","path":"/home/ceo/dev/web"}`, http.StatusBadRequest, "name"},
+		{http.MethodPost, "/api/projects/ledger/repos", `{"name":"taken-name","path":"/home/ceo/dev/web"}`, http.StatusConflict, "name"},
+		{http.MethodPost, "/api/projects/ledger/repos", `{"name":"taken-name","path":"/home/ceo/dev/web","new":true}`, http.StatusConflict, "name"},
+		{http.MethodPost, "/api/projects/ledger/repos", `{"name":"taken-name","clone":"git@github.com:me/web.git"}`, http.StatusConflict, "name"},
+		{http.MethodPut, "/api/projects/ledger/repos/web/name", `{"name":"bad-name"}`, http.StatusBadRequest, "name"},
+		// Not about a field: no details.
+		{http.MethodPost, "/api/projects/ledger/repos", `{"name":"bad","path":"/x"}`, http.StatusBadRequest, ""},
+		{http.MethodPost, "/api/projects/ledger/repos", `{"name":"taken","path":"/x"}`, http.StatusConflict, ""},
+		{http.MethodPut, "/api/projects/ledger/repos/web/name", `{"name":"busy"}`, http.StatusConflict, ""},
+		{http.MethodPut, "/api/projects/nope/name", `{"name":"x"}`, http.StatusNotFound, ""},
+	} {
+		w := send(h, tc.method, tc.path, tc.body)
+		var a answer
+		_ = json.Unmarshal(w.Body.Bytes(), &a)
+		got := ""
+		if a.Details != nil {
+			got = a.Details.Field
+		}
+		if w.Code != tc.status || got != tc.field || (tc.field == "" && strings.Contains(w.Body.String(), "details")) {
+			t.Errorf("%s %s %s: %d %s, want %d with field %q", tc.method, tc.path, tc.body, w.Code, w.Body, tc.status, tc.field)
 		}
 	}
 }

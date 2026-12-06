@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useClient } from "../api/client";
 import { createdBody, newProjectHint } from "../app/addProject";
-import { projectName, slug } from "../app/model";
+import { nameRefusal, projectName, slug } from "../app/model";
 import { keys } from "../app/queries";
 import { Modal } from "./Overlays";
 import { useToast } from "./Toasts";
-import { Button, Field, Segmented } from "./ui";
+import { Button, Field, Segmented, ServerError } from "./ui";
 
 // The New project dialog (wiki/product/features/add-project.md): a name and
 // its HQ (New, or Cloned with the CEO's own git). Once created, the project's
@@ -35,9 +35,15 @@ function Create({ onClose }: { onClose: () => void }) {
   const id = slug(name);
   const [source, setSource] = useState<"new" | "clone">("new");
   const [clone, setClone] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
   const create = useMutation({
     mutationFn: () =>
       client.home.newProject(id, name.trim(), source === "clone" ? clone.trim() : undefined),
+    // Create turns off on a refusal of the name: the field keeps the focus, never the page.
+    // Any other error leaves the focus where it was.
+    onError: (error) => {
+      if (nameRefusal(error, ["name", "id"])) nameInput.current?.focus();
+    },
     onSuccess: ({ project: p, created }) => {
       queries.invalidateQueries({ queryKey: keys.projects });
       onClose();
@@ -49,7 +55,9 @@ function Create({ onClose }: { onClose: () => void }) {
       });
     },
   });
-  const ready = id && (source === "new" || clone.trim());
+  // The name makes the id and how it shows: a refusal of either is the name's.
+  const refusal = nameRefusal(create.error, ["name", "id"]);
+  const ready = id && (source === "new" || clone.trim()) && !refusal;
   return (
     <form
       className="flex flex-col gap-4"
@@ -58,10 +66,11 @@ function Create({ onClose }: { onClose: () => void }) {
         if (ready && !create.isPending) create.mutate();
       }}
     >
-      <Field label="Project name" hint={newProjectHint(name)}>
+      <Field label="Project name" hint={newProjectHint(name)} refusal={refusal}>
         {(input) => (
           <input
             {...input}
+            ref={nameInput}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -110,11 +119,7 @@ function Create({ onClose }: { onClose: () => void }) {
           </>
         )}
       </Field>
-      {create.error && (
-        <p role="alert" className="m-0 text-[13px] text-err">
-          {create.error.message}
-        </p>
-      )}
+      {!refusal && <ServerError error={create.error} />}
       <div className="flex justify-end gap-2">
         <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" disabled={!ready || create.isPending}>

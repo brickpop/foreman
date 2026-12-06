@@ -1,12 +1,13 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { type Project, type Repo, useClient } from "../../api/client";
 import { renameHint } from "../../app/addProject";
 import {
   agentBranch,
   byName,
+  nameRefusal,
   plural,
   projectName,
   repoName,
@@ -24,7 +25,7 @@ import { Confirm, Modal } from "../../components/Overlays";
 import { FetchAll, upstreamWords } from "../../components/RepoSync";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toasts";
-import { AddCard, Button, Card, cover, Field, Loading } from "../../components/ui";
+import { AddCard, Button, Card, cover, Field, Loading, ServerError } from "../../components/ui";
 import { BarActions } from "../Project";
 import { useProject } from "./useProject";
 
@@ -172,17 +173,7 @@ export function Repos() {
       </Modal>
       <Modal open={changing?.what === "rename"} onClose={close} title={`Rename ${shown}`}>
         {changing?.what === "rename" && (
-          <Rename
-            project={project}
-            repo={changing.repo}
-            pending={change.isPending}
-            onRename={(name) =>
-              change.mutate(() => client.home.renameRepo(project.id, changing.repo, name), {
-                onSuccess: close,
-              })
-            }
-            onClose={close}
-          />
+          <Rename project={project} repo={changing.repo} onClose={close} />
         )}
       </Modal>
       <Modal open={changing?.what === "locate"} onClose={close} title={`Locate ${shown}`}>
@@ -427,42 +418,57 @@ function Frame({
   );
 }
 
-/** The Rename form: one Name, prefilled with how the repo shows, the id it
- * makes live under it, and the clashes the server would refuse. An unchanged
- * name just closes. */
+/** The Rename form: one Name, prefilled with how the repo shows, the id it makes live under
+ * it, and its refusals under it: those the form can tell as the words are typed
+ * (repoNameRefusal), the server's after Rename, until the words change. Any other error shows
+ * over the buttons, and Rename stays on to try again. An unchanged name just closes. */
 function Rename({
   project,
   repo,
-  pending,
-  onRename,
   onClose,
 }: {
   project: Project;
   repo: string;
-  pending: boolean;
-  onRename: (name: string) => void;
   onClose: () => void;
 }) {
+  const client = useClient();
+  const queries = useQueryClient();
   const shown = repoName(project, repo);
   const [value, setValue] = useState(shown);
+  const name = useRef<HTMLInputElement>(null);
+  const rename = useMutation({
+    mutationFn: (words: string) => client.home.renameRepo(project.id, repo, words),
+    onSuccess: () => {
+      queries.invalidateQueries({ queryKey: keys.projects });
+      onClose();
+    },
+    // Rename turns off on a refusal of the name: the field keeps the focus, never the page.
+    onError: () => name.current?.focus(),
+  });
   // Unchanged words just close: no refusal, even for two older repos that read the same.
   const unchanged = value.trim() === shown;
-  const refusal = unchanged ? undefined : repoNameRefusal(project, value, repo);
+  const refusal = unchanged
+    ? undefined
+    : (repoNameRefusal(project, value, repo) ?? nameRefusal(rename.error));
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (unchanged) onClose();
-        else if (slug(value) && !refusal && !pending) onRename(value.trim());
+        else if (slug(value) && !refusal && !rename.isPending) rename.mutate(value.trim());
       }}
     >
       <Field label="Name" hint={renameHint(repo, value, shown)} refusal={refusal}>
         {(input) => (
           <input
             {...input}
+            ref={name}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => {
+              setValue(e.target.value);
+              if (rename.isError) rename.reset();
+            }}
             maxLength={80}
             spellCheck={false}
             // biome-ignore lint/a11y/noAutofocus: opened by Rename, to type the name
@@ -471,9 +477,14 @@ function Rename({
           />
         )}
       </Field>
+      {!refusal && <ServerError error={rename.error} />}
       <div className="flex justify-end gap-2">
         <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!slug(value) || !!refusal || pending}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={!slug(value) || !!refusal || rename.isPending}
+        >
           Rename
         </Button>
       </div>

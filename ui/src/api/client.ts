@@ -455,8 +455,12 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
     });
     if (!r.ok) {
       // The API's error format: {error, code}.
-      const e = (await r.json().catch(() => ({}))) as { error?: string; code?: string };
-      throw new ApiError(e.error ?? `${path}: HTTP ${r.status}`, e.code ?? "");
+      const e = (await r.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+        details?: { field?: string };
+      };
+      throw new ApiError(e.error ?? `${path}: HTTP ${r.status}`, e.code ?? "", e.details?.field);
     }
     return r;
   };
@@ -732,12 +736,13 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
   };
 }
 
-/** An area the server doesn't serve yet: every call is refused with NOT_BUILT. */
-/** A refused request, with the API's machine code (CONFLICT, INVALID, …). */
+/** A refused request, with the API's machine code (CONFLICT, INVALID, …) and, for a refusal
+ * about one field of the request, that field (`details.field`: "name" or "id"). */
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly code: string,
+    readonly field?: string,
   ) {
     super(message);
   }

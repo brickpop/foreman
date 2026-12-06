@@ -181,7 +181,8 @@ export type FieldInput = {
 
 /** A form field: its label, its input, then its hint and its refusal (in
  * --err), each linked to the input with aria-describedby, never inside the
- * label, so a screen reader names the field once and reads the hint after. */
+ * label, so a screen reader names the field once and reads the hint after.
+ * A refusal is read out as it appears. */
 export function Field({
   label,
   hint,
@@ -210,12 +211,27 @@ export function Field({
           {hint}
         </span>
       )}
-      {refusal && (
-        <span id={`${id}-refusal`} className="text-[12.5px] text-err [overflow-wrap:anywhere]">
-          {refusal}
-        </span>
-      )}
+      {/* Always there, so a refusal that appears is read out (a live region added with its
+          text isn't); empty, it takes no room. */}
+      <span
+        id={`${id}-refusal`}
+        aria-live="polite"
+        className="text-[12.5px] text-err [overflow-wrap:anywhere] empty:hidden"
+      >
+        {refusal}
+      </span>
     </div>
+  );
+}
+
+/** A server error that isn't about one field (git's message, a refusal of the whole request,
+ * the network), over the form's button. Read out when it appears. */
+export function ServerError({ error }: { error?: Error | null }) {
+  if (!error) return null;
+  return (
+    <p role="alert" className="m-0 text-[13px] text-err">
+      {error.message}
+    </p>
   );
 }
 

@@ -40,7 +40,14 @@ export function reloadLine(reload: ReturnType<typeof reloadOf>, teams: Team[]): 
   return `${runs} on an older prompt. ${name} ${why}: the change applies at each agent's next start. Reload once they're idle.`;
 }
 
-import type { Instance, MergeRequest, Project, Request, Team } from "../api/client";
+import {
+  ApiError,
+  type Instance,
+  type MergeRequest,
+  type Project,
+  type Request,
+  type Team,
+} from "../api/client";
 import type { Soul, TeamConfig } from "../api/types/home";
 
 // Pure derivations the screens share: who an instance is, how requests are
@@ -349,21 +356,6 @@ export function compareNames(a: string, b: string): number {
   return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 }
 
-/** The other project already showing as what project would show as with
- * name (its readable id when empty), in any case, which the server refuses:
- * two projects never read the same. Undefined when it is free. */
-export function nameTakenBy(
-  projects: readonly { id: string; name: string }[],
-  project: string,
-  name: string,
-): string | undefined {
-  const shown = (name.trim() || readable(project)).toLowerCase();
-  const other = projects.find(
-    (p) => p.id !== project && projectName([p], p.id).toLowerCase() === shown,
-  );
-  return other && projectName([other], other.id);
-}
-
 /** How a project shows: the name the CEO gave it, else its id made readable
  * (an id not among projects, too: a stale row, the list not read yet). */
 export function projectName(
@@ -406,11 +398,13 @@ export function repoTitle(project: Repos, id: string): string {
   return `${repoName(project, id)} · ${id}`;
 }
 
-/** Why the server would refuse words as a repo's name, in its own words
- * (spec/repo-display-names.md#refusals): its id is the HQ's or another repo's,
- * or another repo already shows as it, case aside. except is the repo being
- * renamed. Undefined while the words make no id (the form then just waits),
- * or when they are free. */
+/** The refusals of words as a repo's name that the form can tell as they are typed, in the
+ * server's words (spec/repo-display-names.md#refusals): their id is the HQ's or another
+ * repo's, case aside. Ids are ASCII and both sides make them with slug, so these always agree
+ * with the server. Whether another repo already shows as the words is left to the server: its
+ * Unicode case folding ("ſtore" shows as "Store") differs from JavaScript's lowercase, and the
+ * form shows its refusal. except is the repo being renamed. Undefined while the words make no
+ * id (the form then just waits), or when they are free. */
 export function repoNameRefusal(
   project: Repos,
   words: string,
@@ -422,12 +416,20 @@ export function repoNameRefusal(
   const others = (project?.repos ?? []).filter((r) => r.id !== except);
   if (others.some((r) => r.id.toLowerCase() === id))
     return `Another repo has the id ${id} already: pick another name.`;
-  const shown = (words.trim() || readable(id)).toLowerCase();
-  const look = [hq.name, ...others.map((r) => repoName(project, r.id))].find(
-    (n) => n.toLowerCase() === shown,
-  );
-  if (look) return `Another repo shows as “${look}” already: pick another name.`;
   return undefined;
+}
+
+/** The server's refusal of a name, when error is one: a refusal whose `details.field` is one
+ * of `fields` (wiki/product/architecture/api.md#error-format: "name" for a repo's or a
+ * project's name, "id" for a new project's). Undefined for any other error (a team deployed, a
+ * folder in the way, a path, git, the network): the form shows those over its button. */
+export function nameRefusal(
+  error: Error | null | undefined,
+  fields: readonly string[] = ["name"],
+): string | undefined {
+  return error instanceof ApiError && error.field && fields.includes(error.field)
+    ? error.message
+    : undefined;
 }
 
 /** Whether an agent's name already says it leads ("Lead", "Tech lead"),

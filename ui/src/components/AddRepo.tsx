@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type Project, useClient } from "../api/client";
 import {
   anyWords,
@@ -9,11 +9,11 @@ import {
   nameFromFolder,
   repoIdLine,
 } from "../app/addProject";
-import { repoName, repoNameRefusal, slug } from "../app/model";
+import { nameRefusal, repoName, repoNameRefusal, slug } from "../app/model";
 import { keys, useBranches } from "../app/queries";
 import { FolderBrowser, useFolderBrowser } from "./FolderBrowser";
 import { Select } from "./Select";
-import { Button, Field, Segmented } from "./ui";
+import { Button, Field, Segmented, ServerError } from "./ui";
 
 // Adds a code repo to a project (wiki/product/features/add-project.md#picking-repos):
 // from a folder, in one step (the folder the browser shows is the pick: a git
@@ -55,9 +55,14 @@ function FromClone({ project, onAdded }: Props) {
   const [typed, setTyped] = useState<string>();
   const value = typed ?? cloneName(url);
   const id = slug(value);
-  const refusal = repoNameRefusal(project, value);
+  const name = useRef<HTMLInputElement>(null);
   const add = useMutation({
     mutationFn: () => client.home.cloneRepo(project.id, value.trim(), url.trim()),
+    // Clone repo turns off on a refusal of the name: the field keeps the focus, never the page.
+    // Any other error leaves the focus where it was.
+    onError: (error) => {
+      if (nameRefusal(error)) name.current?.focus();
+    },
     onSuccess: (p) => {
       queries.invalidateQueries({ queryKey: keys.projects });
       setUrl("");
@@ -65,6 +70,7 @@ function FromClone({ project, onAdded }: Props) {
       onAdded(p);
     },
   });
+  const refusal = repoNameRefusal(project, value) ?? nameRefusal(add.error);
   const changed = () => add.isError && add.reset();
   return (
     <div className="flex flex-col gap-3">
@@ -90,6 +96,7 @@ function FromClone({ project, onAdded }: Props) {
         {(input) => (
           <input
             {...input}
+            ref={name}
             value={value}
             onChange={(e) => {
               setTyped(e.target.value);
@@ -101,7 +108,7 @@ function FromClone({ project, onAdded }: Props) {
           />
         )}
       </Field>
-      <ServerError error={add.error} />
+      {!refusal && <ServerError error={add.error} />}
       <div className="flex justify-end">
         <Button
           variant="primary"
@@ -142,13 +149,18 @@ function FromFolder({ project, onAdded }: Props) {
   const id = slug(value);
   // A new repo's folder is named by its id.
   const path = folder && (existing ? folder.path : id && inside(folder.path, id));
-  const refusal = added || reserved ? undefined : repoNameRefusal(project, value);
+  const name = useRef<HTMLInputElement>(null);
   // The folder each Add was for: its refusal shows only while that folder is shown.
   const add = useMutation({
     mutationFn: (_folder: string) =>
       existing
         ? client.home.addRepo(project.id, value.trim(), path || "", defaultBranch)
         : client.home.newRepo(project.id, value.trim(), path || ""),
+    // The button turns off on a refusal of the name: the field keeps the focus, never the page.
+    // Any other error leaves the focus where it was.
+    onError: (error) => {
+      if (nameRefusal(error)) name.current?.focus();
+    },
     onSuccess: (p) => {
       queries.invalidateQueries({ queryKey: keys.projects });
       setTyped(undefined);
@@ -156,6 +168,9 @@ function FromFolder({ project, onAdded }: Props) {
       onAdded(p);
     },
   });
+  const failed = add.variables === folder?.path ? add.error : null;
+  const refusal =
+    added || reserved ? undefined : (repoNameRefusal(project, value) ?? nameRefusal(failed));
   const line = repoIdLine(value);
   const hint = reserved
     ? `This is ${reserved}, Foreman's own: open another folder.`
@@ -173,6 +188,7 @@ function FromFolder({ project, onAdded }: Props) {
         {(input) => (
           <input
             {...input}
+            ref={name}
             value={value}
             onChange={(e) => {
               setTyped({ value: e.target.value, repo: existing });
@@ -201,7 +217,7 @@ function FromFolder({ project, onAdded }: Props) {
           )}
         </Field>
       )}
-      <ServerError error={(add.variables === folder?.path ? add.error : null) ?? branches.error} />
+      <ServerError error={(refusal ? null : failed) ?? branches.error} />
       <div className="flex justify-end">
         <Button
           variant="primary"
@@ -214,15 +230,5 @@ function FromFolder({ project, onAdded }: Props) {
         </Button>
       </div>
     </div>
-  );
-}
-
-/** A refusal from the server, over the form's button. */
-function ServerError({ error }: { error: Error | null }) {
-  if (!error) return null;
-  return (
-    <p role="alert" className="m-0 text-[13px] text-err">
-      {error.message}
-    </p>
   );
 }

@@ -11,6 +11,17 @@ const names: Record<string, string> = { ledger: "Ledger", payroll: "Payroll app"
 const link = (href: string) =>
   appLink(href, { origin: own, project: "ledger", projectName: (id) => names[id] ?? id }, router);
 
+describe("a topic's address", () => {
+  it("names the topic by its plain number: ?topic=6, never quoted", () => {
+    const at = router.buildLocation({
+      to: "/projects/$project/topics",
+      params: { project: "ledger" },
+      search: { topic: 6 },
+    });
+    expect(at.href).toBe("/projects/ledger/topics?topic=6");
+  });
+});
+
 describe("a Foreman address", () => {
   it("is a link only to a page a route matches in full, the Chief of Staff's refused", () => {
     for (const p of [
@@ -41,6 +52,9 @@ describe("a Foreman address", () => {
       "/projects/ledger/team?view=merged",
     );
     expect(link(`${own}/projects/ledger/board?z=1`)?.to).toBe("/projects/ledger/board");
+    expect(link(`${own}/projects/ledger/topics?topic=12&x=1`)?.to).toBe(
+      "/projects/ledger/topics?topic=12",
+    );
   });
 
   it("says where in the app's words: the section's label, and what the page opens", () => {
@@ -50,6 +64,9 @@ describe("a Foreman address", () => {
       "Repos › api › wt/x › README.md",
     );
     expect(note("/projects/ledger/inbox/rev-7")).toBe("Inbox › rev-7");
+    // A topic's id is a number, and names the topic it opens; an old link's quoted one too.
+    expect(note("/projects/ledger/topics?topic=12")).toBe("Topics › 12");
+    expect(note("/projects/ledger/topics?topic=%2212%22")).toBe("Topics › 12");
     // A value that only sets how the page looks isn't named.
     expect(note("/projects/ledger/team?view=merged")).toBe("Team");
     expect(note("/projects/ledger")).toBe("Ledger");

@@ -19,7 +19,7 @@ import { cosSearch } from "./chiefOfStaff";
 import { type TeamTab, teamTabs } from "./model";
 import { type TeamView, teamViews } from "./project";
 import { Shell } from "./Shell";
-import { flag, text } from "./search";
+import { flag, numberId, text } from "./search";
 import { settingsTab } from "./settings";
 
 // One route per screen (wiki/product/features/app-shell.md), and one per
@@ -63,8 +63,8 @@ const inbox = createRoute({
 const topics = createRoute({
   ...section("topics"),
   // topic: the one open, by id; deployment: an earlier team whose DMs the list shows.
-  validateSearch: (s: Record<string, unknown>): { topic?: string; deployment?: string } => ({
-    topic: text(s.topic),
+  validateSearch: (s: Record<string, unknown>): { topic?: number; deployment?: string } => ({
+    topic: numberId(s.topic),
     deployment: text(s.deployment),
   }),
   component: Topics,

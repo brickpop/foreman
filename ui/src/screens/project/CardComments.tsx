@@ -43,7 +43,7 @@ export function CardComments({ path }: { path: string }) {
           <Link
             to="/projects/$project/topics"
             params={{ project: project.id }}
-            search={{ topic: String(topic.id) }}
+            search={{ topic: topic.id }}
             className="self-start text-[12.5px]"
           >
             {topic.posts > shown ? `Show all ${topic.posts} in Topics` : "Open in Topics"}

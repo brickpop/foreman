@@ -21,7 +21,7 @@ export function holdPreview(project: string, id: number) {
 export function useTopicsList() {
   const people = useTopicTeam();
   const { project, teams, team } = people;
-  const search: { topic?: string; deployment?: string } = useSearch({ strict: false });
+  const search: { topic?: number; deployment?: string } = useSearch({ strict: false });
   const earlier = search.deployment;
   const list = useTopics(project.id, earlier);
   const cards = (useBoards(project.id).data ?? []).flatMap((b) => b.cards);
@@ -35,7 +35,7 @@ export function useTopicsList() {
   const topics = list.data ?? [];
   const sections = topicSections(topics, new Date());
   const ordered = [...sections.topics, ...sections.direct, ...sections.earlier];
-  const pickedId = search.topic === undefined ? undefined : Number(search.topic);
+  const pickedId = search.topic;
   const picked = pickedId === undefined ? undefined : topics.find((t) => t.id === pickedId);
   // Nothing picked: the one held, else the first with unread posts.
   const previewed =

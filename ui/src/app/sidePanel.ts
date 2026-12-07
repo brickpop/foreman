@@ -54,7 +54,7 @@ export function useSidePanel(section: Section | undefined): SidePanel {
     () => state,
   );
   const params = useParams({ strict: false });
-  const search: { request?: string; topic?: string } = useSearch({ strict: false });
+  const search: { request?: string; topic?: number } = useSearch({ strict: false });
   const fixed = pinned(section, now.narrow);
   // Over the page, the Inbox and Topics open with their list until the CEO closes the panel or
   // picks something, as nothing else is on the page then.

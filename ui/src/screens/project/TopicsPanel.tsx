@@ -184,7 +184,7 @@ function Row({
     <Link
       to="/projects/$project/topics"
       params={{ project: view.project.id }}
-      search={{ topic: String(t.id), deployment: view.earlier }}
+      search={{ topic: t.id, deployment: view.earlier }}
       aria-current={current}
       data-topic={t.id}
       tabIndex={stop ? 0 : -1}

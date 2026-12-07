@@ -59,7 +59,7 @@ export function NewTopicDialog({ onClose }: { onClose: () => void }) {
                 navigate({
                   to: "/projects/$project/topics",
                   params: { project: view.project.id },
-                  search: { topic: String(t.id) },
+                  search: { topic: t.id },
                 });
               },
               // A title refused turns Create off until it changes: the field keeps the focus.

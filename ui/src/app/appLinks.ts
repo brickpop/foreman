@@ -92,7 +92,11 @@ function noteOf(
         ? params[s.slice(1)]
         : (sections.find((x) => x.path === s)?.label ?? s[0].toUpperCase() + s.slice(1)),
     );
-  const values = opens.flatMap((key) => (typeof read[key] === "string" ? [read[key]] : []));
+  // A string, or a number the page reads as one (a topic's id).
+  const values = opens.flatMap((key) => {
+    const v = read[key];
+    return typeof v === "string" || typeof v === "number" ? [String(v)] : [];
+  });
   return shortened((page.length > 0 ? page : ["Home"]).map(visible), values.map(visible));
 }
 

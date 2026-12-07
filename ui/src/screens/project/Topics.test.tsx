@@ -16,7 +16,7 @@ import { alertText, button, click, field, render, type } from "../../test/dom";
 // The Topics section as the CEO uses it: its list in the side panel, a topic beside it, and the
 // composer, on an in-memory server that answers as research/topics-adr.md §6 says.
 
-let search: { topic?: string; deployment?: string } = {};
+let search: { topic?: number; deployment?: string } = {};
 const navigate = vi.fn((to: { search?: typeof search }) => {
   search = to.search ?? {};
 });
@@ -354,7 +354,7 @@ it("shows who wrote a post only in its header, and Foreman's lines apart", async
 });
 
 it("says a topic in the URL is gone, and a list that fails, with Try again", async () => {
-  search = { topic: "404" };
+  search = { topic: 404 };
   await show();
   expect(text()).toContain("This topic is gone.");
 

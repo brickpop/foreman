@@ -12,7 +12,7 @@ Where the CEO follows and writes the team's messages, one topic per card or subj
 
 ## Where it lives
 
-**Topics** is a project section after Inbox, with its own rail icon (two speech bubbles): `/projects/<project>/topics?topic=<id>`. Its list sits in the [side panel](./app-shell.md#the-side-panel), which always shows and can't be closed; under 760px the list covers the page until a topic is picked. The rail icon shows a small accent dot (no count) while some topic has posts the CEO hasn't read: the count badge stays the Inbox's, the only one meaning "needs you". `/activity` and `team?view=activity` open Topics.
+**Topics** is a project section after Inbox, with its own rail icon (two speech bubbles): `/projects/<project>/topics?topic=<id>`, the id a plain number (`?topic=6`); an old link's quoted `?topic="6"` opens it too. Its list sits in the [side panel](./app-shell.md#the-side-panel), which always shows and can't be closed; under 760px the list covers the page until a topic is picked. The rail icon shows a small accent dot (no count) while some topic has posts the CEO hasn't read: the count badge stays the Inbox's, the only one meaning "needs you". `/activity` and `team?view=activity` open Topics.
 
 Every way from Topics to another page is a real link (a row, `← Topics`, an author's name, **Open card**, a post's in-app links): a plain click opens it in place, a Ctrl/Cmd or middle click in a new tab.
 

@@ -6,13 +6,14 @@ tags: [feature, ui, home, config, security]
 
 # Settings screen
 
-The **Settings** screen (the rail's gear), in **tabs by topic** (the CEO, 2026-10-20: the old `Workspace | Global` split, the workspace being the folder Foreman once ran on, said nothing, both being machine-wide). Each tab is a path, `/settings/teams|agents|look|system` (the CEO, 2026-11-02, replacing `/settings?tab=`); `/settings` opens **Teams**, the first, and so does any other tab name, the old `workspace` and `global` included; an old `/settings?tab=<tab>` link opens that tab. The same tab bar as a project's.
+The **Settings** screen (the rail's gear), in **tabs by topic** (the CEO, 2026-10-20: the old `Workspace | Global` split, the workspace being the folder Foreman once ran on, said nothing, both being machine-wide). Each tab is a path, `/settings/teams|agents|look|keyboard|system` (the CEO, 2026-11-02, replacing `/settings?tab=`); `/settings` opens **Teams**, the first, and so does any other tab name, the old `workspace` and `global` included; an old `/settings?tab=<tab>` link opens that tab. The same tab bar as a project's.
 
 | Tab | Sections |
 |---|---|
 | **Teams** | [Teams](#teams) |
 | **Agents** | [Profiles](#profiles), [Instructions for every agent](#instructions-for-every-agent), [Running agents](#running-agents) |
 | **Notifications & look** | [Notifications](#notifications), [Appearance](#appearance) |
+| **Keyboard** | [Keyboard](#keyboard) |
 | **System** | [Folders](#folders), [Maintenance](#maintenance) |
 
 **Each section says where it is kept**, after its title, in its card's header band (`--tx4`): **Foreman's HQ** (the [instructions](#instructions-for-every-agent), `hq/instructions.md`, the only setting that travels between machines; the CEO, 2026-11-15) or **This machine** (everything else: `~/.foreman/settings.toml`, [Global settings](../models/global-settings.md), a plain file outside git; profiles and image builds, in the home). When `settings.toml` has problems, a red banner lists them above every tab.
@@ -100,3 +101,7 @@ On **Notifications & look**, kept on this machine. `Theme`: segmented `System` /
 `Accent` (the CEO, 2026-11-02): a swatch per [accent](../design/design-system.md#accents), each a 16px dot in its own color in a 26px ring, the chosen one ringed in it: **blue** (the default), green, purple, teal, orange, pink, amber; named in their tooltips and for screen readers. It colors primary buttons, selection, links and focus; what needs the CEO keeps its own amber (`--attn`). A setting like the theme (`accent`), shown at once, put back if refused, and copied in the browser for the first frame. A value in the file that isn't one of them reads as blue.
 
 `Terminal font`: a font and a size, for every agent terminal, also settings (`terminal_font`, `terminal_font_size`; the CEO, 2026-10-19). Fonts: **JetBrains Mono** (the default; the setting is the terminals' only, the rest of the UI keeps Geist Mono, the CEO, 2026-10-21), **Fira Code**, **Source Code Pro**, all shipped with Foreman (it works offline), and **System monospace** (SF Mono or Menlo on the Mac, nothing to download). A shipped font is fetched only once picked. Sizes 10 to 24 px, default 13. Open terminals switch at once, once the font has loaded (the terminal measures its cells on the font it has). A value in the file that can't be kept (an unknown theme or accent, an unknown font, a size out of range) reads as its default and is reported as a problem; the other values stay. Geist Mono and IBM Plex Mono are no terminal fonts (the CEO, 2026-10-20: fewer fonts, a lighter app), so a file naming them reads as JetBrains Mono.
+
+## Keyboard
+
+On **Keyboard** (the CEO, 2026-12-07; Dessy's design): Foreman's shortcuts, nothing to set. Its title, `Keyboard shortcuts`, then `These work on this computer. Shortcuts with ⌘ use Ctrl on Windows and Linux.` (off a Mac: `Shortcuts with Ctrl use ⌘ on a Mac.`), then the shortcuts in four groups under [divider titles](../design/design-system.md), as the Inbox's: **Anywhere**, **In a session**, **In the Inbox and Topics lists**, **When writing (Topics, Line)**. A row (36px at least, up to 560px wide) has its label (13px `--tx`) and its keys on the right (under it below 480px), each a `<kbd>` chip (Mono 12px `--tx2` on `--raised`, 1px `--line2`, radius 4): only this computer's keys, symbols on a Mac (`⌘ ⌥ ⇧`), words joined by `+` elsewhere (`Ctrl+Alt+↓`); a pair `↓ / ↑`, a click `⌘ + click`. Screen readers hear words (`Command Option Down arrow or Up arrow`), the chips hidden from them. The rows come from the one list of shortcuts ([App shell](./app-shell.md)), so the page is always what the keys do.

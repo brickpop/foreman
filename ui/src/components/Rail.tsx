@@ -6,7 +6,6 @@ import { type Section, sectionOf, sections } from "../app/project";
 import { useInstances, useProjects, useRequests, useTopics } from "../app/queries";
 import {
   cycle,
-  cycleStep,
   groupMark,
   landingOf,
   type Mark,
@@ -21,8 +20,8 @@ import {
   railTip,
   railWidth,
   sectionKeysFree,
-  sectionStep,
 } from "../app/rail";
+import { step as keyStep } from "../app/shortcuts";
 import {
   BoardIcon,
   Chevron,
@@ -224,7 +223,7 @@ function Sections({ project }: { project: RailProject }) {
   // project is open, as its sections are. The window's capture phase runs before the terminal.
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
-    const step = sectionStep(e);
+    const step = keyStep("cycleSection", e);
     if (step === 0 || overlayUp() || !sectionKeysFree(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -295,7 +294,7 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
   // The window's capture phase runs before the terminal, so the agent never gets the keys.
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
-    const step = cycleStep(e);
+    const step = keyStep("cycleProject", e);
     if (step === 0 || overlayUp()) return;
     e.preventDefault();
     e.stopPropagation();

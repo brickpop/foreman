@@ -1,11 +1,12 @@
 // The Settings screen's tabs (wiki/product/features/settings.md), by topic.
 
-export type SettingsTab = "teams" | "agents" | "look" | "system";
+export type SettingsTab = "teams" | "agents" | "look" | "keyboard" | "system";
 
 export const settingsTabs: { tab: SettingsTab; label: string }[] = [
   { tab: "teams", label: "Teams" },
   { tab: "agents", label: "Agents" },
   { tab: "look", label: "Notifications & look" },
+  { tab: "keyboard", label: "Keyboard" },
   { tab: "system", label: "System" },
 ];
 

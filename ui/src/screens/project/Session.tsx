@@ -22,15 +22,14 @@ import {
   countdown,
   draftNotice,
   hasSession,
-  isLineShortcut,
   linePlaceholder,
-  lineShortcut,
   rosterOrder,
   sessionAgent,
   stepAgent,
   stoppedLine,
   waitingOnYou,
 } from "../../app/sessions";
+import { keyLabel, matches } from "../../app/shortcuts";
 import { setUnsentLine, useUnsentLine } from "../../app/unsentLines";
 import { DeployDialog } from "../../components/DeployDialog";
 import { PlayIcon, PromptIcon, TeamIcon } from "../../components/icons";
@@ -324,7 +323,7 @@ function AgentSession({
   toggle.current = toggleLine;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isLineShortcut(e)) return;
+      if (!matches("line", e)) return;
       e.preventDefault();
       e.stopPropagation();
       toggle.current();
@@ -374,7 +373,7 @@ function AgentSession({
               <IconButton
                 onClick={() => (lineMode ? closeLine() : setLineMode(true))}
                 pressed={lineMode}
-                label={`Line input (${lineShortcut()})`}
+                label={`Line input (${keyLabel("line")})`}
               >
                 <PromptIcon />
               </IconButton>

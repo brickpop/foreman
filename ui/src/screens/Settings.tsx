@@ -4,6 +4,7 @@ import { settingsTab, settingsTabs } from "../app/settings";
 import { TeamGrid } from "../components/TeamGrid";
 import { PageTitle } from "../components/ui";
 import { AgentsTab } from "./settings/AgentsTab";
+import { KeyboardTab } from "./settings/KeyboardTab";
 import { LookTab } from "./settings/LookTab";
 import { SystemTab } from "./settings/SystemTab";
 
@@ -52,6 +53,7 @@ export function Settings() {
       {tab === "teams" && <TeamGrid />}
       {tab === "agents" && <AgentsTab settings={s} />}
       {tab === "look" && <LookTab settings={s} />}
+      {tab === "keyboard" && <KeyboardTab />}
       {tab === "system" && <SystemTab />}
     </>
   );

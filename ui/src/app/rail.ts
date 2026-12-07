@@ -2,7 +2,7 @@ import type { Instance, Project, Request } from "../api/client";
 import { openRequests } from "./inbox";
 import { projectName } from "./model";
 import { type Section, sections } from "./project";
-import { deploymentStatus, foremanKeys, isMac } from "./sessions";
+import { deploymentStatus } from "./sessions";
 import type { Accent } from "./theme";
 
 // What the rail and the project switcher show (wiki/product/features/app-shell.md#the-rail):
@@ -169,35 +169,6 @@ export function cycle(
   const at = open === undefined ? -1 : ids.indexOf(open);
   if (at < 0) return ids[0];
   return ids[(at + step + ids.length) % ids.length];
-}
-
-type Keys = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
-
-// By key position (e.code), so any layout works, and Alt's special characters on a Mac too.
-
-/** The next and previous project keys' modifiers: Cmd+Alt on a Mac, Ctrl+Alt elsewhere (the
- * CEO, 2026-11-28). */
-const projectKeys = (e: Keys, mac: boolean) =>
-  (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey && !e.shiftKey;
-
-/** Cmd+Shift+K on a Mac, Ctrl+Shift+K elsewhere, opens the project switcher from anywhere
- * (the CEO, 2026-11-28: some macOS browsers take Cmd+Alt+P and Cmd+Shift+P in their own bar). */
-export function isSwitcherShortcut(e: Keys, mac = isMac): boolean {
-  return foremanKeys(e, mac) && e.code === "KeyK";
-}
-
-/** Cmd+Alt+↓ / ↑ on a Mac, Ctrl+Alt+↓ / ↑ elsewhere, cycles to the next (1) or previous (-1)
- * project; 0 for any other key. */
-export function cycleStep(e: Keys, mac = isMac): 1 | -1 | 0 {
-  if (!projectKeys(e, mac)) return 0;
-  return e.code === "ArrowDown" ? 1 : e.code === "ArrowUp" ? -1 : 0;
-}
-
-/** Option+↓ / ↑ on a Mac, Alt+↓ / ↑ elsewhere, moves to the next (1) or previous (-1) section of
- * the open project (the CEO, 2026-12-07); 0 for any other key. */
-export function sectionStep(e: Keys): 1 | -1 | 0 {
-  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return 0;
-  return e.code === "ArrowDown" ? 1 : e.code === "ArrowUp" ? -1 : 0;
 }
 
 /** The section `step` moves to from `at`, in the rail's order, round the ends; from the

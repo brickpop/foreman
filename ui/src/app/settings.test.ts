@@ -3,7 +3,7 @@ import { settingsTab, withCurrent } from "./settings";
 
 describe("settingsTab", () => {
   it("keeps a topic tab", () => {
-    for (const tab of ["teams", "agents", "look", "system"]) {
+    for (const tab of ["teams", "agents", "look", "keyboard", "system"]) {
       expect(settingsTab(tab)).toBe(tab);
     }
   });

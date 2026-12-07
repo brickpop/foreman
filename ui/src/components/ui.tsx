@@ -582,10 +582,10 @@ export function Tip({
 
 /** A list's section title and its count, as a divider (the CEO, 2026-11-30): grey, a thin rule
  * filling the row, so only the entries read as links. The Inbox's and Topics' lists. */
-export function DividerTitle({ count, children }: { count: number; children: ReactNode }) {
+export function DividerTitle({ count, children }: { count?: number; children: ReactNode }) {
   return (
     <h2 className="m-0 flex items-center gap-1.5 px-2 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-tx3">
-      {children} <CountChip>{count}</CountChip>
+      {children} {count !== undefined && <CountChip>{count}</CountChip>}
       <span aria-hidden="true" className="ml-1 h-px flex-1 bg-line" />
     </h2>
   );

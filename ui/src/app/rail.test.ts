@@ -3,10 +3,8 @@ import type { Instance, Project, Request } from "../api/client";
 import {
   badgeText,
   cycle,
-  cycleStep,
   groupMark,
   hueOf,
-  isSwitcherShortcut,
   landingOf,
   markLabel,
   markOf,
@@ -16,8 +14,8 @@ import {
   type RailProject,
   railModel,
   railTip,
-  sectionStep,
 } from "./rail";
+import { matches, step } from "./shortcuts";
 
 const project = (id: string, name = "", repos: Project["repos"] = []) =>
   ({ id, name, repos }) as Project;
@@ -173,30 +171,30 @@ describe("the project keys", () => {
   it("opens the switcher on Ctrl+Shift+K, Cmd+Shift+K on a Mac, by key position", () => {
     const ctrlShift = { ...none, code: "KeyK", ctrlKey: true, shiftKey: true };
     const cmdShift = { ...none, code: "KeyK", metaKey: true, shiftKey: true };
-    expect(isSwitcherShortcut(ctrlShift, false)).toBe(true);
-    expect(isSwitcherShortcut(cmdShift, true)).toBe(true);
+    expect(matches("findProject", ctrlShift, false)).toBe(true);
+    expect(matches("findProject", cmdShift, true)).toBe(true);
     // Ctrl+K alone is the shells'; Alt or the other platform's key isn't it.
-    expect(isSwitcherShortcut({ ...ctrlShift, shiftKey: false }, false)).toBe(false);
-    expect(isSwitcherShortcut({ ...ctrlShift, altKey: true }, false)).toBe(false);
-    expect(isSwitcherShortcut(ctrlShift, true)).toBe(false);
-    expect(isSwitcherShortcut(cmdShift, false)).toBe(false);
-    expect(isSwitcherShortcut({ ...ctrlShift, code: "KeyP" }, false)).toBe(false);
+    expect(matches("findProject", { ...ctrlShift, shiftKey: false }, false)).toBe(false);
+    expect(matches("findProject", { ...ctrlShift, altKey: true }, false)).toBe(false);
+    expect(matches("findProject", ctrlShift, true)).toBe(false);
+    expect(matches("findProject", cmdShift, false)).toBe(false);
+    expect(matches("findProject", { ...ctrlShift, code: "KeyP" }, false)).toBe(false);
     // The old keys no longer open it.
-    expect(isSwitcherShortcut({ ...ctrlAlt, code: "KeyP" }, false)).toBe(false);
+    expect(matches("findProject", { ...ctrlAlt, code: "KeyP" }, false)).toBe(false);
   });
 
   it("cycles on Ctrl+Alt+↓ / ↑, Cmd+Alt on a Mac, and leaves other keys alone", () => {
-    expect(cycleStep({ ...ctrlAlt, code: "ArrowDown" }, false)).toBe(1);
-    expect(cycleStep({ ...ctrlAlt, code: "ArrowUp" }, false)).toBe(-1);
-    expect(cycleStep({ ...ctrlAlt, code: "ArrowLeft" }, false)).toBe(0);
-    expect(cycleStep({ ...none, ctrlKey: true, code: "ArrowDown" }, false)).toBe(0);
-    expect(cycleStep({ ...ctrlAlt, shiftKey: true, code: "ArrowDown" }, false)).toBe(0);
+    expect(step("cycleProject", { ...ctrlAlt, code: "ArrowDown" }, false)).toBe(1);
+    expect(step("cycleProject", { ...ctrlAlt, code: "ArrowUp" }, false)).toBe(-1);
+    expect(step("cycleProject", { ...ctrlAlt, code: "ArrowLeft" }, false)).toBe(0);
+    expect(step("cycleProject", { ...none, ctrlKey: true, code: "ArrowDown" }, false)).toBe(0);
+    expect(step("cycleProject", { ...ctrlAlt, shiftKey: true, code: "ArrowDown" }, false)).toBe(0);
     const cmdAlt = { ...none, metaKey: true, altKey: true };
-    expect(cycleStep({ ...cmdAlt, code: "ArrowDown" }, true)).toBe(1);
-    expect(cycleStep({ ...cmdAlt, code: "ArrowUp" }, true)).toBe(-1);
+    expect(step("cycleProject", { ...cmdAlt, code: "ArrowDown" }, true)).toBe(1);
+    expect(step("cycleProject", { ...cmdAlt, code: "ArrowUp" }, true)).toBe(-1);
     // On a Mac, Ctrl+Alt is the terminal's; elsewhere, Cmd (the Windows key) isn't Foreman's.
-    expect(cycleStep({ ...ctrlAlt, code: "ArrowDown" }, true)).toBe(0);
-    expect(cycleStep({ ...cmdAlt, code: "ArrowDown" }, false)).toBe(0);
+    expect(step("cycleProject", { ...ctrlAlt, code: "ArrowDown" }, true)).toBe(0);
+    expect(step("cycleProject", { ...cmdAlt, code: "ArrowDown" }, false)).toBe(0);
   });
 });
 
@@ -245,14 +243,14 @@ describe("the section keys", () => {
   const alt = { ...none, altKey: true };
 
   it("are Alt+↓ / ↑ (Option on a Mac) alone, by key position", () => {
-    expect(sectionStep({ ...alt, code: "ArrowDown" })).toBe(1);
-    expect(sectionStep({ ...alt, code: "ArrowUp" })).toBe(-1);
-    expect(sectionStep({ ...alt, code: "ArrowLeft" })).toBe(0);
-    expect(sectionStep({ ...none, code: "ArrowDown" })).toBe(0);
+    expect(step("cycleSection", { ...alt, code: "ArrowDown" })).toBe(1);
+    expect(step("cycleSection", { ...alt, code: "ArrowUp" })).toBe(-1);
+    expect(step("cycleSection", { ...alt, code: "ArrowLeft" })).toBe(0);
+    expect(step("cycleSection", { ...none, code: "ArrowDown" })).toBe(0);
     // The project keys (Ctrl+Alt, Cmd+Alt) and Shift+Alt aren't these.
-    expect(sectionStep({ ...alt, ctrlKey: true, code: "ArrowDown" })).toBe(0);
-    expect(sectionStep({ ...alt, metaKey: true, code: "ArrowDown" })).toBe(0);
-    expect(sectionStep({ ...alt, shiftKey: true, code: "ArrowDown" })).toBe(0);
+    expect(step("cycleSection", { ...alt, ctrlKey: true, code: "ArrowDown" })).toBe(0);
+    expect(step("cycleSection", { ...alt, metaKey: true, code: "ArrowDown" })).toBe(0);
+    expect(step("cycleSection", { ...alt, shiftKey: true, code: "ArrowDown" })).toBe(0);
   });
 
   it("move in the rail's order, round the ends; from the project's own page, to an end", () => {

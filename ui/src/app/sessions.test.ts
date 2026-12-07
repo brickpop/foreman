@@ -11,9 +11,7 @@ import {
   deploymentStatus,
   draftNotice,
   hasSession,
-  isLineShortcut,
   linePlaceholder,
-  lineShortcut,
   mentionAt,
   mentionMatches,
   rosterOrder,
@@ -24,6 +22,7 @@ import {
   waitingOnYou,
   withDoing,
 } from "./sessions";
+import { keyLabel, matches } from "./shortcuts";
 
 const inst = (id: string, deploymentId: string) =>
   ({ id, deploymentId, agentId: id.split("@")[0] }) as Instance;
@@ -138,22 +137,22 @@ describe("the line input's shortcut", () => {
   const cmd = { ...none, metaKey: true };
 
   it("is Ctrl+Shift+L on a PC and Cmd+Shift+L on a Mac, by key position (any layout)", () => {
-    expect(isLineShortcut(ctrl, false)).toBe(true);
-    expect(isLineShortcut(cmd, true)).toBe(true);
-    expect(lineShortcut(false)).toBe("Ctrl+Shift+L");
-    expect(lineShortcut(true)).toBe("⌘⇧L");
+    expect(matches("line", ctrl, false)).toBe(true);
+    expect(matches("line", cmd, true)).toBe(true);
+    expect(keyLabel("line", false)).toBe("Ctrl+Shift+L");
+    expect(keyLabel("line", true)).toBe("⌘⇧L");
   });
 
   it("leaves the agent its own keys", () => {
     // The other platform's combination, and Ctrl+Shift+L on a Mac (a terminal key there).
-    expect(isLineShortcut(cmd, false)).toBe(false);
-    expect(isLineShortcut(ctrl, true)).toBe(false);
+    expect(matches("line", cmd, false)).toBe(false);
+    expect(matches("line", ctrl, true)).toBe(false);
     for (const mac of [false, true]) {
       const mod = mac ? cmd : ctrl;
-      expect(isLineShortcut({ ...mod, shiftKey: false }, mac)).toBe(false); // Ctrl+L / Cmd+L
-      expect(isLineShortcut({ ...mod, altKey: true }, mac)).toBe(false);
-      expect(isLineShortcut({ ...mod, code: "KeyK" }, mac)).toBe(false);
-      expect(isLineShortcut({ ...mod, ctrlKey: true, metaKey: true }, mac)).toBe(false);
+      expect(matches("line", { ...mod, shiftKey: false }, mac)).toBe(false); // Ctrl+L / Cmd+L
+      expect(matches("line", { ...mod, altKey: true }, mac)).toBe(false);
+      expect(matches("line", { ...mod, code: "KeyK" }, mac)).toBe(false);
+      expect(matches("line", { ...mod, ctrlKey: true, metaKey: true }, mac)).toBe(false);
     }
   });
 });

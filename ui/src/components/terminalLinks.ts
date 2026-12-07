@@ -1,4 +1,4 @@
-import { isMac } from "../app/sessions";
+import { isMac } from "../app/shortcuts";
 import { shownUrl } from "../app/text";
 
 // Links in the session terminal, plain URLs and OSC 8 hyperlinks alike, open only with

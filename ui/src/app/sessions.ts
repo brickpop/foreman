@@ -1,5 +1,6 @@
 import type { Doing, Instance, Request, Team } from "../api/client";
 import { roster } from "./model";
+import { isMac, step } from "./shortcuts";
 
 // A project's Session section's logic (wiki/product/features/sessions.md),
 // apart from its components so it can be tested.
@@ -123,39 +124,17 @@ export function countdown(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
-/** Whether this is a Mac, where shortcuts use Cmd instead of Ctrl. */
-export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** The line input's shortcut: Cmd+Shift+L on a Mac, Ctrl+Shift+L elsewhere.
- * Ctrl+L alone (and on a Mac, every Ctrl key) still reaches the agent. */
-export function lineShortcut(mac = isMac): string {
-  return mac ? "⌘⇧L" : "Ctrl+Shift+L";
-}
-
-type Keys = {
-  code: string;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-  metaKey: boolean;
-};
-
-/** Foreman's own keys (a session's, the project switcher's): Cmd+Shift on a Mac, Ctrl+Shift
- * elsewhere (on a Mac, Ctrl is the terminal's). */
-export const foremanKeys = (e: Keys, mac: boolean) =>
-  (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.shiftKey && !e.altKey;
-
-export function isLineShortcut(e: Keys, mac = isMac): boolean {
-  return e.code === "KeyL" && foremanKeys(e, mac);
-}
-
-/** The agent tab a key moves to: Cmd+Shift+← / → (Ctrl+Shift off a Mac) the
- * previous / next one (the CEO, 2026-10-30), 0 for any other key. While the
+/** The agent tab a key moves to (shortcuts cycleAgent): the previous (-1) or next (1) one, 0 for
+ * any other key. While the
  * Line input holds text, 0 too: the keys do what the system makes them do,
  * selecting in a text box (the CEO, 2026-11-05). */
-export function agentStep(e: Keys, lineHeld: boolean, mac = isMac): -1 | 0 | 1 {
-  if (lineHeld || !foremanKeys(e, mac)) return 0;
-  return e.code === "ArrowLeft" ? -1 : e.code === "ArrowRight" ? 1 : 0;
+export function agentStep(
+  e: Parameters<typeof step>[1],
+  lineHeld: boolean,
+  mac = isMac,
+): -1 | 0 | 1 {
+  return lineHeld ? 0 : step("cycleAgent", e, mac);
 }
 
 /** The agent `step` tabs away from `shown`, round the ends. */

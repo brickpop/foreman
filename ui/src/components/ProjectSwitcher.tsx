@@ -1,7 +1,8 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
-import { isSwitcherShortcut, markOf, markWords, type RailModel } from "../app/rail";
+import { markOf, markWords, type RailModel } from "../app/rail";
+import { matches } from "../app/shortcuts";
 import { firstPick, type SwitcherRow, switcherRows } from "../app/switcher";
 import { MarkView, ProjectBox } from "./ProjectBox";
 
@@ -18,7 +19,7 @@ export function ProjectSwitcher({ model, open }: { model: RailModel; open?: stri
   // The window's capture phase runs before the terminal, so the agent never gets the keys.
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
-    if (!isSwitcherShortcut(e)) return;
+    if (!matches("findProject", e)) return;
     e.preventDefault();
     e.stopPropagation();
     if (!shown) back.current = document.activeElement as HTMLElement | null;

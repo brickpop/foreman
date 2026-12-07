@@ -2,8 +2,8 @@ import { useParams, useSearch } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { inboxPicked } from "./inbox";
 import type { Section } from "./project";
-import { railWidth } from "./rail";
 import { narrowQuery } from "./screen";
+import type { Widths } from "./widths";
 
 // The side panel beside the rail (wiki/product/features/app-shell.md#the-side-panel):
 // the Wiki's and the Repos' file trees, the Inbox's and Topics' lists. Always shown beside the page; under
@@ -78,43 +78,14 @@ export function hasPanel(section: Section | undefined): boolean {
   return section === "wiki" || section === "repos" || section === "inbox" || section === "topics";
 }
 
-/** The panel's width bounds, in px (the CEO, 2026-11-28): dragged within them, one width for
- * every section's panel, remembered in this browser. */
-export const panelWidths = { min: 180, max: 560, start: 260 };
-
-const widthKey = "foreman.sidePanelWidth";
-
-/** The widest the panel goes in a window this wide: the page beside it keeps 480px at least,
- * the rail aside (Dessy, 2026-11-28); never under the narrowest. */
-export function widestPanel(windowWidth: number): number {
-  return Math.max(panelWidths.min, Math.min(panelWidths.max, windowWidth - railWidth - 480));
-}
-
-/** A width for the panel, from a drag or a stored value: within the bounds (up to `max`), the
- * start width when it isn't a number (nothing stored, or something else). */
-export function panelWidth(px: number | string | null, max = panelWidths.max): number {
-  const n = typeof px === "string" ? Number.parseFloat(px) : px;
-  if (n === null || !Number.isFinite(n)) return Math.min(panelWidths.start, max);
-  return Math.round(Math.min(max, Math.max(panelWidths.min, n)));
-}
-
-/** The width kept in this browser. */
-export function storedWidth(): number {
-  try {
-    return panelWidth(localStorage.getItem(widthKey));
-  } catch {
-    return panelWidths.start; // Storage blocked: the start width.
-  }
-}
-
-/** Keeps the width the CEO set, for the next page and the next visit. */
-export function keepWidth(px: number) {
-  try {
-    localStorage.setItem(widthKey, String(px));
-  } catch {
-    // Storage blocked: the start width next time.
-  }
-}
+/** The panel's width (the CEO, 2026-11-28): dragged within these bounds, one width for every
+ * section's panel, remembered in this browser (app/widths). */
+export const panelWidths: Widths = {
+  min: 180,
+  max: 560,
+  start: 260,
+  key: "foreman.sidePanelWidth",
+};
 
 /** A click that opens a link elsewhere (a new tab or window, a download) and leaves this page as
  * it is, as the router's links do: a pick that does so doesn't close the panel either. */

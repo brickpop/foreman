@@ -94,7 +94,7 @@ Between the rail and the page, 260px at first (`--side`, a `--line` right border
 
 | Overlay | Geometry | Layer |
 |---|---|---|
-| Side sheet (board card) | Fixed right, `min(460px, 100vw)` wide, full height, `--panel`, `--line2` left border | 44 |
+| Side sheet (board card) | Fixed right, 460px wide to start, its left edge dragged wider ([Board](./board.md#side-sheet)), never past `100vw`, full height, `--panel`, `--line2` left border | 44 |
 | Modals ([Deploy](./deploy-team.md), [Add project](./add-project.md)) | Centered panel `min(520px, 100%)`, at most the window's height less the backdrop padding (it scrolls past that), padding 24, radius 14, on a `rgba(5,6,7,0.55)` backdrop with 20px padding; its title with a close `×` at the right (the CEO, 2026-11-04), as drawers have | 50 |
 | Toasts | Fixed 10px below the [project's bar](./project-page.md#the-projects-bar) and the Session's header (both `--barH`, 42px), never over their buttons (the CEO, 2026-11-28); right 20px, 320px wide, gap 8 | 60 |
 

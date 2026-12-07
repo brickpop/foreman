@@ -1,19 +1,12 @@
 import { useParams } from "@tanstack/react-router";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import type { Section } from "../../app/project";
 import { isNarrow } from "../../app/screen";
-import {
-  keepWidth,
-  panelWidth,
-  panelWidths,
-  sidePanelId,
-  sidePanelToggleId,
-  storedWidth,
-  useSidePanel,
-  widestPanel,
-} from "../../app/sidePanel";
+import { panelWidths, sidePanelId, sidePanelToggleId, useSidePanel } from "../../app/sidePanel";
+import { useDraggedWidth } from "../../app/widths";
 import { TreeIcon } from "../../components/icons";
 import { Button } from "../../components/ui";
+import { WidthHandle } from "../../components/WidthHandle";
 import { InboxPanel } from "./InboxPanel";
 import { RepoFiles } from "./RepoFiles";
 import { TopicsPanel } from "./TopicsPanel";
@@ -58,10 +51,7 @@ export function SidePanel({ section }: { section: Section }) {
  * selected row (else the first) as it opens, and back to its toggle as it closes. */
 function PanelBody({ section, onPicked }: { section: Section; onPicked: () => void }) {
   const panel = useRef<HTMLElement>(null);
-  const [stored, setWidth] = useState(storedWidth);
-  // A narrower window holds it narrower, the stored width kept for a wider one.
-  const max = widestPanel(useWindowWidth());
-  const width = Math.min(stored, max);
+  const { width, max, setWidth } = useDraggedWidth(panelWidths);
   // On a review, the Inbox's panel holds its changed files.
   const review = useParams({ strict: false }).review;
   useEffect(() => {
@@ -103,63 +93,16 @@ function PanelBody({ section, onPicked }: { section: Section; onPicked: () => vo
           <InboxPanel onPicked={onPicked} />
         )}
       </section>
-      <WidthHandle width={width} max={max} onWidth={setWidth} />
+      <WidthHandle
+        widths={panelWidths}
+        width={width}
+        max={max}
+        side="right"
+        label="The side panel's width"
+        controls={sidePanelId}
+        onWidth={setWidth}
+      />
     </div>
-  );
-}
-
-/** The panel's right border, dragged (or moved 16px by the arrow keys) to set its width within
- * panelWidths, up to `max`, kept in this browser. Not over the page (under 760px). */
-function WidthHandle({
-  width,
-  max,
-  onWidth,
-}: {
-  width: number;
-  max: number;
-  onWidth: (px: number) => void;
-}) {
-  // Where the drag started, and the width it reached (none until it moves).
-  const drag = useRef<{ x: number; width: number; to?: number }>(undefined);
-  const set = (px: number) => {
-    onWidth(px);
-    keepWidth(px);
-  };
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA splitter; an <hr> can't be one
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="The side panel's width"
-      aria-controls={sidePanelId}
-      aria-valuenow={width}
-      aria-valuemin={panelWidths.min}
-      aria-valuemax={max}
-      tabIndex={0}
-      onPointerDown={(e) => {
-        e.preventDefault(); // no text selected while dragging
-        e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { x: e.clientX, width };
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (!d) return;
-        d.to = panelWidth(d.width + e.clientX - d.x, max);
-        onWidth(d.to);
-      }}
-      onLostPointerCapture={() => {
-        // A click alone keeps nothing.
-        if (drag.current?.to !== undefined) keepWidth(drag.current.to);
-        drag.current = undefined;
-      }}
-      onKeyDown={(e) => {
-        const by = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
-        if (by === undefined) return;
-        e.preventDefault();
-        set(panelWidth(width + by, max));
-      }}
-      className="absolute inset-y-0 -right-[3px] z-20 w-[6px] cursor-col-resize touch-none hover:bg-acc/40 focus-visible:bg-acc/60 focus-visible:outline-none max-[760px]:hidden"
-    />
   );
 }
 
@@ -184,16 +127,5 @@ export function PanelToggle({ section }: { section: Section }) {
         </span>
       </Button>
     </span>
-  );
-}
-
-/** The window's width, followed as it changes. */
-function useWindowWidth(): number {
-  return useSyncExternalStore(
-    (changed) => {
-      window.addEventListener("resize", changed);
-      return () => window.removeEventListener("resize", changed);
-    },
-    () => window.innerWidth,
   );
 }

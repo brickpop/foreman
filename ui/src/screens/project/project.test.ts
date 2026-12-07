@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { Board, Card, MergeRequest, Node, Request } from "../../api/client";
 import { agentBranch, linkLine } from "../../app/model";
-import { cellLook, columnLabel, laneLabel, lanesShown, moveOf, revealBy } from "./Board";
+import { railWidth } from "../../app/rail";
+import { widest, within } from "../../app/widths";
+import {
+  cellLook,
+  columnLabel,
+  laneLabel,
+  lanesShown,
+  moveOf,
+  revealBy,
+  sheetWidths,
+} from "./Board";
 import { sourceLabel } from "./Pipeline";
 import { treeLabel } from "./WikiFiles";
 
@@ -59,10 +69,22 @@ describe("Board", () => {
 
   it("scrolls an opened card out from under the sheet, 16px clear of it", () => {
     // A 1600px window: the 460px sheet leaves 1124px, so a card may end at 1124.
-    expect(revealBy(1000, 1600)).toBe(0); // already beside it
-    expect(revealBy(1124, 1600)).toBe(0); // exactly at the edge
-    expect(revealBy(1400, 1600)).toBe(276); // under it
-    expect(revealBy(1400.2, 1600)).toBe(277); // never short of a pixel
+    expect(revealBy(1000, 1600, 460)).toBe(0); // already beside it
+    expect(revealBy(1124, 1600, 460)).toBe(0); // exactly at the edge
+    expect(revealBy(1400, 1600, 460)).toBe(276); // under it
+    expect(revealBy(1400.2, 1600, 460)).toBe(277); // never short of a pixel
+    // A sheet dragged to 700px: a card may end at 884.
+    expect(revealBy(884, 1600, 700)).toBe(0);
+    expect(revealBy(1000, 1600, 700)).toBe(116);
+  });
+
+  it("drags the sheet from 460px up to what leaves the board 480px", () => {
+    expect(within(sheetWidths, null)).toBe(460);
+    expect(within(sheetWidths, 300)).toBe(460);
+    expect(widest(sheetWidths, 1600)).toBe(1600 - railWidth - 480);
+    expect(within(sheetWidths, 5000, widest(sheetWidths, 1600))).toBe(1600 - railWidth - 480);
+    // A window too narrow for both: the sheet keeps its 460px.
+    expect(widest(sheetWidths, 900)).toBe(460);
   });
 });
 

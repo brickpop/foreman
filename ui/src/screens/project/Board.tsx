@@ -1,6 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { type DragEvent, useEffect, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Board as BoardData, Card, Unread } from "../../api/client";
 import { agentOf, plural } from "../../app/model";
 import {
@@ -14,10 +14,12 @@ import {
   useTick,
 } from "../../app/queries";
 import { isCardPath } from "../../app/topics";
+import { shownWidth, useDraggedWidth, type Widths } from "../../app/widths";
 import { MoreIcon } from "../../components/icons";
 import { Drawer } from "../../components/Overlays";
 import { useToast } from "../../components/Toasts";
 import { Button, Loading, Segmented } from "../../components/ui";
+import { WidthHandle } from "../../components/WidthHandle";
 import { WikiArticle } from "../../components/WikiArticle";
 import { ScaffoldNotice, WikiSetup } from "../../components/WikiSetup";
 import { CardComments } from "./CardComments";
@@ -30,17 +32,23 @@ import { useProject } from "./useProject";
 // stretched one on a wide screen; the board scrolls sideways when it must.
 const columnTrack = "minmax(240px, 320px)";
 
-// The side sheet's width. While it is open the board gets as much room on its
-// right (the CEO, 2026-10-21), so any column can be scrolled out from under
-// the sheet to sit beside it.
-const sheetWidth = 460;
+// The side sheet's width: 460px, dragged wider by its left edge up to what leaves the board
+// 480px, remembered in this browser (the CEO, 2026-12-07). While it is open the board gets as
+// much room on its right (the CEO, 2026-10-21), so any column can be scrolled out from under the
+// sheet to sit beside it.
+export const sheetWidths: Widths = {
+  min: 460,
+  max: Number.POSITIVE_INFINITY,
+  start: 460,
+  key: "foreman.cardSheetWidth",
+};
 
 /**
  * How far to scroll the board right so an opened card sits beside the sheet,
  * 16px clear of it: 0 when it already does. Measured on the screen: the
  * card's right edge, and the window's width the sheet takes its share of.
  */
-export function revealBy(cardRight: number, windowWidth: number): number {
+export function revealBy(cardRight: number, windowWidth: number, sheetWidth: number): number {
   return Math.max(0, Math.ceil(cardRight - (windowWidth - sheetWidth - 16)));
 }
 
@@ -181,13 +189,18 @@ export function Board() {
   if (!board) return <p className="px-6 pt-6 text-tx3">No board is declared in wiki.toml.</p>;
   const { columns, lanes } = board;
 
-  const open = (path: string, card: HTMLElement) => {
-    show({ board: chosen, card: path });
-    // Next frame: the room beside the sheet is laid out by then.
+  // Brings a card out from under a sheet this wide. Next frame: the room beside the sheet is laid
+  // out by then.
+  const reveal = (card: Element | null | undefined, px: number) =>
     requestAnimationFrame(() => {
-      const by = revealBy(card.getBoundingClientRect().right, window.innerWidth);
+      if (!card) return;
+      const by = revealBy(card.getBoundingClientRect().right, window.innerWidth, px);
       if (by > 0) scroller.current?.scrollBy({ left: by, behavior: "smooth" });
     });
+
+  const open = (path: string, card: HTMLElement) => {
+    show({ board: chosen, card: path });
+    reveal(card, shownWidth(sheetWidths, window.innerWidth));
   };
 
   const drop = (card: Card, column: string, lane: string) => {
@@ -236,15 +249,7 @@ export function Board() {
       )}
       {/* Columns reach down to the footer note, all as tall as the tallest (the CEO, 2026-10-21). */}
       <div ref={scroller} className="flex flex-1 flex-col overflow-x-auto">
-        <div
-          className="grid min-w-fit flex-1 gap-2"
-          style={{
-            gridTemplateColumns: `repeat(${columns.length}, ${columnTrack})`,
-            // As wide again as the sheet, so the columns keep their width.
-            width: sheet ? `calc(100% + ${sheetWidth}px)` : undefined,
-            paddingRight: sheet ? sheetWidth : 0,
-          }}
-        >
+        <Columns count={columns.length} sheet={sheet !== undefined}>
           {columns.map((column) => {
             const cards = board.cards.filter((x) => x.column === column);
             const cell = (lane: string, label?: string) => (
@@ -280,13 +285,24 @@ export function Board() {
               </div>
             );
           })}
-        </div>
+        </Columns>
       </div>
       <p className="text-[12.5px] text-tx4">
         Drag a card to change its status (and its lane). Only those lines of the task's frontmatter
         are rewritten.
       </p>
-      <SideSheet project={project} path={sheet} onClose={() => show({ board: chosen })} />
+      <SideSheet
+        project={project}
+        path={sheet}
+        // Made wider, the sheet may cover its card: it comes out again.
+        onResized={(px) =>
+          reveal(
+            sheet ? scroller.current?.querySelector(`[data-card="${CSS.escape(sheet)}"]`) : null,
+            px,
+          )
+        }
+        onClose={() => show({ board: chosen })}
+      />
     </div>
   );
 }
@@ -351,7 +367,7 @@ function Cell({
           <div
             key={card.path}
             // Clicking another card while the sheet is open shows that card in it.
-            data-card
+            data-card={card.path}
             // The whole card drags and opens (the CEO, 2026-10-21); only the
             // cursor tells them apart: a grab on its top row, a pointer below.
             draggable
@@ -445,14 +461,87 @@ function MoveMenu({
   );
 }
 
+const sheetId = "card-sheet";
+
+/** The columns' grid. While the sheet is open, the board is as wide again as the sheet, so the
+ * columns keep their width and any can be scrolled out from under it. It alone follows a drag of
+ * the sheet's width, not the cards it holds. */
+function Columns({
+  count,
+  sheet,
+  children,
+}: {
+  count: number;
+  sheet: boolean;
+  children: ReactNode;
+}) {
+  const { width } = useDraggedWidth(sheetWidths);
+  return (
+    <div
+      className="grid min-w-fit flex-1 gap-2"
+      style={{
+        gridTemplateColumns: `repeat(${count}, ${columnTrack})`,
+        width: sheet ? `calc(100% + ${width}px)` : undefined,
+        paddingRight: sheet ? width : 0,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The sheet's drawer and its dragged edge. It alone follows a drag, not the card's entry in it. */
+function SheetFrame({
+  open,
+  onClose,
+  onResized,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onResized: (px: number) => void;
+  title: ReactNode;
+  children: ReactNode;
+}) {
+  const { width, max, setWidth } = useDraggedWidth(sheetWidths);
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      width={width}
+      id={sheetId}
+      edge={
+        <WidthHandle
+          widths={sheetWidths}
+          width={width}
+          max={max}
+          side="left"
+          label="The card sheet's width"
+          controls={sheetId}
+          onWidth={setWidth}
+          onKept={onResized}
+        />
+      }
+      keepOpenOn="[data-card]"
+      title={title}
+    >
+      {children}
+    </Drawer>
+  );
+}
+
 /** A card's entry, beside the board (wiki/product/features/board.md#side-sheet). */
 function SideSheet({
   project,
   path,
+  onResized,
   onClose,
 }: {
   project: string;
   path?: string;
+  /** Its width is kept, after a drag or a key move. */
+  onResized: (px: number) => void;
   onClose: () => void;
 }) {
   const repo = useProjectHQ(project);
@@ -478,11 +567,10 @@ function SideSheet({
     });
   };
   return (
-    <Drawer
+    <SheetFrame
       open={path !== undefined}
       onClose={onClose}
-      width={sheetWidth}
-      keepOpenOn="[data-card]"
+      onResized={onResized}
       title={
         <span className="flex min-w-0 items-center gap-3">
           <span
@@ -516,6 +604,6 @@ function SideSheet({
         {/* Its topic, under it, so the card itself stays short. */}
         {path && isCardPath(path) && <CardComments key={path} path={path} />}
       </div>
-    </Drawer>
+    </SheetFrame>
   );
 }

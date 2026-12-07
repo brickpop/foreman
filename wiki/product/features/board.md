@@ -49,7 +49,7 @@ Body padding `24px 24px 48px`, like every project section. Boards are declared i
 
 ## Side sheet
 
-Fixed right, `min(460px, 100vw)` ([App shell](./app-shell.md#overlays)).
+Fixed right, 460px to start ([App shell](./app-shell.md#overlays)). **Its width** (the CEO, 2026-12-07): its left edge drags it wider and back, or the arrow keys move it 16px once focused (a separator, `The card sheet's width`, as the [side panel's](./app-shell.md#the-side-panel) edge), from 460px up to what leaves the board 480px beside the rail; the width is kept in this browser, and a narrower window holds it narrower. The board's room on its right and the scroll that brings an opened card beside it follow the width, and when a drag or a key move ends, the opened card is scrolled out from under the sheet again. Under 760px it stays 460px (the whole screen when narrower), with no edge to drag. The edge is the sheet's last Tab stop: opening a card focuses the sheet's own controls.
 
 - Header: the entry's path on disk, `<hq>/<path>` (Mono 12.5px `--tx3`; cut with an ellipsis when long, whole on hover), **`Open in wiki`** (small outline, never wrapped or squeezed; opens the entry in the [Wiki reader](./wiki-reader.md)) and `×`.
 - Body (padding `20px 22px 32px`, gap 12): the [frontmatter](./wiki-reader.md#frontmatter), then the rendered entry at sheet sizes (H1 22px, H2 15px, paragraphs 14.5px). Checkboxes are tickable, exactly as in the reader. Under it, a card's [comments](./topics.md#comments-on-a-card).

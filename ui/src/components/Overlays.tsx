@@ -65,12 +65,17 @@ export function Drawer({
   width,
   children,
   keepOpenOn,
+  id,
+  edge,
 }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   width: number;
   children: ReactNode;
+  id?: string;
+  /** On its left edge: a WidthHandle, when its width can be dragged. */
+  edge?: ReactNode;
   /** A selector for what a click outside may land on without closing it: on
    * the board, another card, which the drawer then shows. */
   keepOpenOn?: string;
@@ -79,6 +84,7 @@ export function Drawer({
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()} modal={false}>
       <Dialog.Portal>
         <Dialog.Content
+          id={id}
           aria-describedby={undefined}
           // Non-modal: the page behind it stays usable, its keys too (app/rail.ts overlayUp).
           aria-modal="false"
@@ -101,6 +107,9 @@ export function Drawer({
             </Dialog.Close>
           </header>
           <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+          {/* Last, so opening focuses the sheet's own first control, and the edge is its last
+              Tab stop, as the side panel's is; drawn where it sits all the same. */}
+          {edge}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -196,5 +196,12 @@ export function Terminal({
     };
   }, []);
 
-  return <div ref={host} className="h-full w-full opacity-0 transition-opacity duration-150" />;
+  // data-terminal: keys pressed in it are the agent's, unless Foreman takes them (app/rail.ts).
+  return (
+    <div
+      ref={host}
+      data-terminal=""
+      className="h-full w-full opacity-0 transition-opacity duration-150"
+    />
+  );
 }

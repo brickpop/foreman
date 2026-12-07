@@ -9,6 +9,8 @@ import { render } from "../test/dom";
 let outlet: ReactNode = null;
 let pathname = "/projects/ledger/repos";
 let requests: unknown[] = [];
+// The location's history state: set when the section or project keys moved here.
+let byKey = false;
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
   Navigate: () => null,
@@ -16,6 +18,8 @@ vi.mock("@tanstack/react-router", () => ({
   useLocation: ({ select }: { select: (l: { pathname: string }) => string }) =>
     select({ pathname }),
   useParams: () => ({ project: "ledger" }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { href: pathname, state: { byKey } } }),
 }));
 vi.mock("../app/queries", () => ({
   useProjects: () => ({ isPending: false, data: [{ id: "ledger", name: "Ledger", repos: [] }] }),
@@ -119,4 +123,32 @@ it("says in the tab how many things wait on the CEO in the project, as they come
   requests = [];
   await rerender(<Project />);
   expect(document.title).toBe("Ledger · Foreman");
+});
+
+it("gives the focus to the new section after a key moved there, unless it stayed elsewhere", async () => {
+  pathname = "/projects/ledger/session";
+  outlet = <textarea aria-label="Terminal input" />;
+  const { rerender } = await render(<Project />);
+  document.querySelector("textarea")?.focus();
+  // Alt+↓: Session's content goes, and the focus with it.
+  byKey = true;
+  pathname = "/projects/ledger/inbox";
+  outlet = <p>inbox</p>;
+  await rerender(<Project />);
+  const area = document.querySelector('section[aria-label="Inbox"]');
+  expect(document.activeElement).toBe(area);
+  // Focus still on something that stayed (a rail link): left there.
+  const rail = document.body.appendChild(document.createElement("button"));
+  rail.focus();
+  pathname = "/projects/ledger/wiki";
+  outlet = <p>wiki</p>;
+  await rerender(<Project />);
+  expect(document.activeElement).toBe(rail);
+  // A move that wasn't by a key (a click): nothing taken.
+  byKey = false;
+  rail.remove();
+  pathname = "/projects/ledger/board";
+  await rerender(<Project />);
+  expect(document.activeElement).toBe(document.body);
+  rail.remove();
 });

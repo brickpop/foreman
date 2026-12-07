@@ -252,5 +252,7 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     /** A question picked by the keyboard in the Inbox: its answer box takes the focus. */
     answer?: boolean;
+    /** Moved here by the section or project keys: the section takes the focus (Project). */
+    byKey?: boolean;
   }
 }

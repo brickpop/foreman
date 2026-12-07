@@ -12,12 +12,16 @@ import {
   type Mark,
   markLabel,
   markOf,
+  nextSection,
+  overlayUp,
   type RailModel,
   type RailProject,
   railItemWidth,
   railModel,
   railTip,
   railWidth,
+  sectionKeysFree,
+  sectionStep,
 } from "../app/rail";
 import {
   BoardIcon,
@@ -133,7 +137,12 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
           </button>
         </RailTip>
         <RailTip text="Foreman settings">
-          <Link to="/settings" aria-label="Foreman settings" className={`${railItem} ${iconPad}`}>
+          <Link
+            to="/settings"
+            aria-label="Foreman settings"
+            draggable={false}
+            className={`${railItem} ${iconPad}`}
+          >
             <GearIcon size={iconSize} />
             <span className={narrowOnly}>Foreman settings</span>
           </Link>
@@ -209,6 +218,29 @@ function Scroller({ open, children }: { open?: string; children: ReactNode }) {
 /** The open project's sections: each icon only goes to its section. */
 function Sections({ project }: { project: RailProject }) {
   const unread = (useTopics(project.id).data ?? []).some((t) => t.unread);
+  const navigate = useNavigate();
+  const pathname = useLocation({ select: (l) => l.pathname });
+  // Alt+↓ / ↑ (Option on a Mac) to the next or previous section, round the ends: only while a
+  // project is open, as its sections are. The window's capture phase runs before the terminal.
+  const keys = useRef<(e: KeyboardEvent) => void>(undefined);
+  keys.current = (e) => {
+    const step = sectionStep(e);
+    if (step === 0 || overlayUp() || !sectionKeysFree(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const to = nextSection(sectionOf(pathname)?.path, step);
+    // byKey: the new section takes the focus (Project), the old one's going with it.
+    navigate({
+      to: `/projects/$project/${to}`,
+      params: { project: project.id },
+      state: { byKey: true },
+    });
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current?.(e);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   return sections.map((s) => {
     const { Icon, name = s.label } = icons[s.path];
     const mark: Mark =
@@ -224,6 +256,7 @@ function Sections({ project }: { project: RailProject }) {
     return (
       <RailTip key={s.path} text={railTip(name, mark)}>
         <Link
+          draggable={false}
           to={`/projects/$project/${s.path}`}
           params={{ project: project.id }}
           aria-label={`${name}${markLabel(mark)}`}
@@ -263,7 +296,7 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
     const step = cycleStep(e);
-    if (step === 0) return;
+    if (step === 0 || overlayUp()) return;
     e.preventDefault();
     e.stopPropagation();
     const to = cycle(model, open, step);
@@ -271,8 +304,8 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
     const section = sectionOf(pathname)?.path;
     navigate(
       section
-        ? { to: `/projects/$project/${section}`, params: { project: to } }
-        : { to: "/projects/$project", params: { project: to } },
+        ? { to: `/projects/$project/${section}`, params: { project: to }, state: { byKey: true } }
+        : { to: "/projects/$project", params: { project: to }, state: { byKey: true } },
     );
   };
   useEffect(() => {
@@ -284,6 +317,7 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
   return (
     <RailTip text="Dashboard">
       <Link
+        draggable={false}
         to="/"
         aria-label="Foreman, Dashboard"
         activeOptions={{ exact: true }}
@@ -306,6 +340,7 @@ function ProjectItem({ project: p, open = false }: { project: RailProject; open?
   return (
     <RailTip text={railTip(p.name, mark)}>
       <Link
+        draggable={false}
         // The open one, whose marks show on its icons, opens its Session.
         to={open ? "/projects/$project/session" : landingOf(p)}
         params={{ project: p.id }}
@@ -353,6 +388,7 @@ function HiddenMenu({ projects }: { projects: RailProject[] }) {
             return (
               <Menu.Item key={p.id} asChild>
                 <Link
+                  draggable={false}
                   to={landingOf(p)}
                   params={{ project: p.id }}
                   aria-label={`${p.name}${markLabel(m)}`}

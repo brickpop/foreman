@@ -10,11 +10,13 @@ import {
   landingOf,
   markLabel,
   markOf,
+  nextSection,
   projectHues,
   projectInitials,
   type RailProject,
   railModel,
   railTip,
+  sectionStep,
 } from "./rail";
 
 const project = (id: string, name = "", repos: Project["repos"] = []) =>
@@ -235,5 +237,30 @@ describe("landingOf", () => {
     expect(landingOf(row("a", 1))).toBe("/projects/$project/inbox");
     expect(landingOf(row("a", 0, "running"))).toBe("/projects/$project/session");
     expect(landingOf(row("a"))).toBe("/projects/$project/session");
+  });
+});
+
+describe("the section keys", () => {
+  const none = { code: "KeyP", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
+  const alt = { ...none, altKey: true };
+
+  it("are Alt+↓ / ↑ (Option on a Mac) alone, by key position", () => {
+    expect(sectionStep({ ...alt, code: "ArrowDown" })).toBe(1);
+    expect(sectionStep({ ...alt, code: "ArrowUp" })).toBe(-1);
+    expect(sectionStep({ ...alt, code: "ArrowLeft" })).toBe(0);
+    expect(sectionStep({ ...none, code: "ArrowDown" })).toBe(0);
+    // The project keys (Ctrl+Alt, Cmd+Alt) and Shift+Alt aren't these.
+    expect(sectionStep({ ...alt, ctrlKey: true, code: "ArrowDown" })).toBe(0);
+    expect(sectionStep({ ...alt, metaKey: true, code: "ArrowDown" })).toBe(0);
+    expect(sectionStep({ ...alt, shiftKey: true, code: "ArrowDown" })).toBe(0);
+  });
+
+  it("move in the rail's order, round the ends; from the project's own page, to an end", () => {
+    expect(nextSection("session", 1)).toBe("inbox");
+    expect(nextSection("inbox", -1)).toBe("session");
+    expect(nextSection("settings", 1)).toBe("session");
+    expect(nextSection("session", -1)).toBe("settings");
+    expect(nextSection(undefined, 1)).toBe("session");
+    expect(nextSection(undefined, -1)).toBe("settings");
   });
 });

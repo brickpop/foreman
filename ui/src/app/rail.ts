@@ -1,6 +1,7 @@
 import type { Instance, Project, Request } from "../api/client";
 import { openRequests } from "./inbox";
 import { projectName } from "./model";
+import { type Section, sections } from "./project";
 import { deploymentStatus, foremanKeys, isMac } from "./sessions";
 import type { Accent } from "./theme";
 
@@ -190,4 +191,54 @@ export function isSwitcherShortcut(e: Keys, mac = isMac): boolean {
 export function cycleStep(e: Keys, mac = isMac): 1 | -1 | 0 {
   if (!projectKeys(e, mac)) return 0;
   return e.code === "ArrowDown" ? 1 : e.code === "ArrowUp" ? -1 : 0;
+}
+
+/** Option+↓ / ↑ on a Mac, Alt+↓ / ↑ elsewhere, moves to the next (1) or previous (-1) section of
+ * the open project (the CEO, 2026-12-07); 0 for any other key. */
+export function sectionStep(e: Keys): 1 | -1 | 0 {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return 0;
+  return e.code === "ArrowDown" ? 1 : e.code === "ArrowUp" ? -1 : 0;
+}
+
+/** The section `step` moves to from `at`, in the rail's order, round the ends; from the
+ * project's own page (no section), the first or the last. */
+export function nextSection(at: Section | undefined, step: 1 | -1): Section {
+  const paths = sections.map((s) => s.path);
+  const i = at === undefined ? (step === 1 ? -1 : paths.length) : paths.indexOf(at);
+  return paths[(i + step + paths.length) % paths.length];
+}
+
+/** Inputs that hold text: one with text keeps the section keys (they move its cursor). Any other
+ * (a checkbox, a radio) lets them switch. */
+const textInputs = new Set(["text", "search", "email", "url", "password", "number"]);
+
+/** Where Alt+↓ / ↑ is the platform's own key: it opens a list (a combobox, a menu button, a
+ * select) or moves in one. */
+const lists = '[role="combobox"], [aria-haspopup], [role="listbox"], [role="menu"], select';
+
+/** Whether a section key pressed where `target` is goes to Foreman: in a terminal (every one, the
+ * Session's and the login's), yes, so it never reaches the agent (the CEO, 2026-12-07; Claude
+ * Code scrolls /diff's file list with Ctrl+↑/↓ too); in a list or what opens one, no; in a text
+ * field, only while it is empty. */
+export function sectionKeysFree(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return true;
+  if (target.closest("[data-terminal]")) return true;
+  if (target.closest(lists)) return false;
+  if (target instanceof HTMLTextAreaElement) return target.value === "";
+  if (target instanceof HTMLInputElement && textInputs.has(target.type)) return target.value === "";
+  if (target instanceof HTMLElement && target.isContentEditable)
+    return (target.textContent ?? "") === "";
+  return true;
+}
+
+/** Whether a modal, a dialog or an open menu is in the page: the page's own keys (the section and
+ * project keys) wait while it is, so what is open there never loses its context. A non-modal
+ * sheet (aria-modal="false", the board's card) lets them through, as a rail click does; Radix's
+ * modal dialogs set no aria-modal, so role=dialog catches them. */
+export function overlayUp(): boolean {
+  return (
+    document.querySelector(
+      '[aria-modal="true"], [role="dialog"]:not([aria-modal="false"]), [role="menu"]',
+    ) !== null
+  );
 }

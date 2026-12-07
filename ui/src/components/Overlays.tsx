@@ -80,6 +80,8 @@ export function Drawer({
       <Dialog.Portal>
         <Dialog.Content
           aria-describedby={undefined}
+          // Non-modal: the page behind it stays usable, its keys too (app/rail.ts overlayUp).
+          aria-modal="false"
           onInteractOutside={(e) => {
             const at = e.target instanceof Element ? e.target : null;
             if (keepOpenOn && at?.closest(keepOpenOn)) e.preventDefault();

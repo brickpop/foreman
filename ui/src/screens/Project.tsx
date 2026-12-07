@@ -1,5 +1,20 @@
-import { Link, Navigate, Outlet, useLocation, useParams } from "@tanstack/react-router";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useParams,
+  useRouterState,
+} from "@tanstack/react-router";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { openRequests } from "../app/inbox";
 import { projectName, repoName, repoTitle } from "../app/model";
@@ -35,6 +50,16 @@ export function Project() {
   const name = projectName(projects.data, id);
   const section = sectionOf(useLocation({ select: (l) => l.pathname }));
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // After the section or project keys moved here: the focus, lost with the section it was in,
+  // goes to the new one's area; not when it is still on something that stayed (a rail link).
+  const area = useRef<HTMLElement>(null);
+  const byKey = useRouterState({
+    select: (s) => (s.location.state.byKey === true ? s.location.href : undefined),
+  });
+  useEffect(() => {
+    const at = document.activeElement;
+    if (byKey && (!at || at === document.body || !at.isConnected)) area.current?.focus();
+  }, [byKey]);
   // Two bars can be up at once while the router moves between sections (Session without a
   // team draws its own, and may leave after the project's bar came): one leaving gives the
   // slot up only if it is still its own, never the bar that stays.
@@ -68,9 +93,16 @@ export function Project() {
           {section && <SidePanel section={section.path} />}
           <div className="flex min-w-0 flex-1 flex-col">
             {section && section.path !== "session" && <ProjectBar section={section.path} />}
-            <div className="min-h-0 flex-1 overflow-auto">
+            {/* The section's area: after a key moved here, it takes the focus, read out by its
+                name, the next Tab starting in it. */}
+            <section
+              ref={area}
+              tabIndex={-1}
+              aria-label={section?.label ?? name}
+              className="min-h-0 flex-1 overflow-auto outline-none"
+            >
               <Outlet />
-            </div>
+            </section>
           </div>
         </div>
       </BarSlot.Provider>

@@ -182,6 +182,11 @@ describe("the palettes", () => {
       for (const accent of accents) {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
         expect(contrast(own.accTx[i], root.bg[i]), `${accent} text`).toBeGreaterThanOrEqual(4.5);
+        // The Inbox's and Topics' titles, in the side panel (a hovered or picked row turns --tx).
+        expect(
+          contrast(own.accTx[i], root.side[i]),
+          `${accent} text on side`,
+        ).toBeGreaterThanOrEqual(4.5);
         expect(contrast(own.accInk[i], own.acc[i]), `${accent} ink`).toBeGreaterThanOrEqual(4.5);
         // Home's tile, hovered: a large icon, so 3:1 (WCAG's non-text contrast).
         expect(

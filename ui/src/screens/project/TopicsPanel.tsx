@@ -189,19 +189,19 @@ function Row({
       data-topic={t.id}
       tabIndex={stop ? 0 : -1}
       onClick={(e) => isNewTabClick(e) || onPicked()}
-      className={`flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
+      className={`group flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
         selected ? "bg-raised" : "hover:bg-hover"
       }`}
     >
       <span className="flex min-w-0 items-baseline gap-2">
         <span
-          className={`min-w-0 flex-1 truncate text-[13.5px] ${t.unread ? "font-semibold text-tx" : selected ? "font-medium text-tx" : "font-medium text-tx2"}`}
+          className={`min-w-0 flex-1 truncate text-[13.5px] font-semibold ${selected ? "text-tx" : "text-accTx group-hover:text-tx"}`}
         >
           {view.title(t)}
         </span>
         {t.unread && <span className="sr-only">, unread</span>}
         <span
-          className={`shrink-0 text-[11.5px] ${t.unread && !selected ? "font-semibold text-accTx" : muted}`}
+          className={`shrink-0 text-[11.5px] ${t.unread && !selected ? "font-semibold text-accTx group-hover:text-tx" : muted}`}
         >
           {ago(t.last.at)}
         </span>

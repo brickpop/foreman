@@ -83,14 +83,14 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
     ...done.map((review) => ({ review })),
   ];
   const stop = search.request ?? shown ?? (all[0] && entryId(all[0]));
-  const entry = (e: InboxEntry, strong: boolean) => {
+  const entry = (e: InboxEntry, needsYou: boolean) => {
     const id = entryId(e);
     return (
       <Entry
         key={id}
         entry={e}
         teams={teams}
-        strong={strong}
+        needsYou={needsYou}
         current={
           search.request
             ? id === search.request
@@ -167,15 +167,15 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
 function Entry({
   entry: e,
   teams,
-  strong,
+  needsYou,
   current,
   stop,
   onPicked,
 }: {
   entry: InboxEntry;
   teams: Team[];
-  /** In Needs you: its title stands out. */
-  strong: boolean;
+  /** In Needs you: its second line says what it asks (Merge request), not its status. */
+  needsYou: boolean;
   /** Shown in the body: picked ("page", in the URL) or previewed ("true"). */
   current?: "page" | "true";
   /** The list's one Tab stop. */
@@ -186,7 +186,7 @@ function Entry({
   const project = useProject();
   const repoName = useRepoName(project.id);
   const navigate = useNavigate();
-  const look = `flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
+  const look = `group flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
     selected ? "bg-raised" : "hover:bg-hover"
   }`;
   const at = (title: string) => ({
@@ -200,9 +200,10 @@ function Entry({
   const lines = (title: string, about: string) => (
     <>
       <span
-        // In the accent colour, the line under it neutral (the CEO, 2026-11-28); picked, --tx and
-        // --tx2, the only text on --raised (design-system.md).
-        className={`truncate text-[13px] ${selected ? "text-tx" : "text-accTx"} ${strong ? "font-medium" : ""}`}
+        // 600 in the accent colour in every group, as a topic's title, the line under it neutral
+        // (the CEO, 2026-11-28 and 2026-12-07); picked, --tx and --tx2, the only text on --raised;
+        // hovered, the title --tx, as the accent falls short on --hover (design-system.md).
+        className={`truncate text-[13px] font-semibold ${selected ? "text-tx" : "text-accTx group-hover:text-tx"}`}
       >
         {title}
       </span>
@@ -225,7 +226,7 @@ function Entry({
     const lead = agentOf(teams, v.deploymentId, v.lead)?.soul.name ?? v.lead;
     const repos = v.mergeRequests.map((m) => repoName.name(m.repo)).join(", ");
     const title = v.title || v.branch;
-    const what = strong ? "Merge request" : statusLabel(v.status);
+    const what = needsYou ? "Merge request" : statusLabel(v.status);
     return (
       <Link {...reviewOf(v.projectId, v.id)} {...at(title)}>
         {lines(title, `${what} · ${lead} · ${repos}`)}

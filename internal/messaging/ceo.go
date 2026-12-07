@@ -73,12 +73,13 @@ func (m *Messenger) ListTopics(ctx context.Context, project, deployment string) 
 }
 
 // TopicPosts is a page of a topic's posts, oldest first: the newest, those
-// after the post after, or those just before the post before.
-func (m *Messenger) TopicPosts(ctx context.Context, project string, topic, after, before int64) (PostsPage, error) {
+// after the post after (from the first post when after is 0), or those just
+// before the post before. A nil after and a 0 before are left out.
+func (m *Messenger) TopicPosts(ctx context.Context, project string, topic int64, after *int64, before int64) (PostsPage, error) {
 	switch {
-	case after != 0 && before != 0:
+	case after != nil && before != 0:
 		return PostsPage{}, invalid("", "Give after or before, not both.")
-	case after < 0 || before < 0:
+	case after != nil && *after < 0 || before < 0:
 		return PostsPage{}, invalid("", "After and before are the ids of posts.")
 	}
 	t, err := m.topicIn(ctx, project, topic)
@@ -86,8 +87,8 @@ func (m *Messenger) TopicPosts(ctx context.Context, project string, topic, after
 		return PostsPage{}, err
 	}
 	var list []store.Message
-	if after != 0 {
-		list, err = m.Messages.After(ctx, t.ID, after, PostsPerPage)
+	if after != nil {
+		list, err = m.Messages.After(ctx, t.ID, *after, PostsPerPage)
 	} else {
 		list, err = m.Messages.Posts(ctx, t.ID, before, PostsPerPage)
 		slices.Reverse(list)
@@ -105,8 +106,8 @@ func (m *Messenger) TopicPosts(ctx context.Context, project string, topic, after
 		if page.Older, err = exists(0, list[0].ID); err == nil {
 			page.Newer, err = exists(list[len(list)-1].ID, 0)
 		}
-	case after != 0:
-		page.Older, err = exists(0, after+1)
+	case after != nil:
+		page.Older, err = exists(0, *after+1)
 	case before != 0:
 		page.Newer, err = exists(before-1, 0)
 	}

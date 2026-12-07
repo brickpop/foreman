@@ -123,11 +123,12 @@ func (s *sessions) clear(id string) {
 }
 
 type fixture struct {
-	t  *testing.T
-	db *store.DB
-	s  *sessions
-	m  *Messenger
-	r  *teamtools.Router // the tools as agents reach them
+	t      *testing.T
+	db     *store.DB
+	dbPath string
+	s      *sessions
+	m      *Messenger
+	r      *teamtools.Router // the tools as agents reach them
 
 	mu     sync.Mutex
 	events []events.Event // what the messenger published
@@ -151,7 +152,8 @@ func (f *fixture) published(typ string) []events.Event {
 // the wiki entry spec/x.md are links a post may carry.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	dbPath := filepath.Join(t.TempDir(), "state.db")
+	db, err := store.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +171,7 @@ func newFixture(t *testing.T) *fixture {
 	if err := os.WriteFile(filepath.Join(hq, "backlog", "cal.md"), []byte("---\ntype: task\n---\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t: t, db: db, s: &sessions{typed: map[string]string{}}}
+	f := &fixture{t: t, db: db, dbPath: dbPath, s: &sessions{typed: map[string]string{}}}
 	for agent, status := range map[string]string{"mara": "idle", "tove": "running", "ivo": "asleep"} {
 		f.setStatus(agent+"@ledger", status)
 	}

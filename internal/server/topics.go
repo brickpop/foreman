@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/brickpop/foreman/internal/messaging"
@@ -16,7 +18,7 @@ import (
 // refusal is home's (home.ErrInvalid, ErrExists, with home.FieldError).
 type Topics interface {
 	ListTopics(ctx context.Context, project, deployment string) ([]messaging.Topic, error)
-	TopicPosts(ctx context.Context, project string, topic, after, before int64) (messaging.PostsPage, error)
+	TopicPosts(ctx context.Context, project string, topic int64, after *int64, before int64) (messaging.PostsPage, error)
 	OpenTopic(ctx context.Context, project string, n messaging.NewTopic) (messaging.Topic, error)
 	PostIn(ctx context.Context, project string, topic int64, n messaging.NewPost) (messaging.Post, error)
 	MarkRead(ctx context.Context, project string, topic, upTo int64) error
@@ -35,13 +37,17 @@ func topicRoutes(mux *http.ServeMux, t Topics) {
 			return
 		}
 		q := r.URL.Query()
-		after, err1 := optionalID(q.Get("after"))
-		before, err2 := optionalID(q.Get("before"))
+		after, err1 := postID(q, "after", 0)
+		before, err2 := postID(q, "before", 1)
 		if err1 != nil || err2 != nil {
 			writeError(w, http.StatusBadRequest, "INVALID", "After and before are the ids of posts.")
 			return
 		}
-		page, err := t.TopicPosts(r.Context(), r.PathValue("p"), id, after, before)
+		var beforeID int64 // 0: left out
+		if before != nil {
+			beforeID = *before
+		}
+		page, err := t.TopicPosts(r.Context(), r.PathValue("p"), id, after, beforeID)
 		writeTopics(w, http.StatusOK, page, err)
 	})
 	mux.HandleFunc("POST /api/projects/{p}/topics", func(w http.ResponseWriter, r *http.Request) {
@@ -86,16 +92,21 @@ func topicID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
-// optionalID is a query's post id: 0 when it is left out.
-func optionalID(s string) (int64, error) {
-	if s == "" {
-		return 0, nil
+// postID is the post id a query names as key: nil when it is left out, an
+// error when it is empty, not a number or below least (after may be 0, before
+// the first post; before is never 0).
+func postID(q url.Values, key string, least int64) (*int64, error) {
+	if !q.Has(key) {
+		return nil, nil
 	}
-	id, err := strconv.ParseInt(s, 10, 64)
-	if err == nil && id <= 0 {
-		err = strconv.ErrRange
+	id, err := strconv.ParseInt(q.Get(key), 10, 64)
+	if err != nil {
+		return nil, err
 	}
-	return id, err
+	if id < least {
+		return nil, fmt.Errorf("%s %d is below %d", key, id, least)
+	}
+	return &id, nil
 }
 
 // readBody decodes a request's JSON body into v: at most 16 KiB, enough for

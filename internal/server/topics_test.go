@@ -28,8 +28,12 @@ func (f *fakeTopics) ListTopics(_ context.Context, project, deployment string) (
 	return []messaging.Topic{{ID: 1, Name: "led-44"}}, f.ask("list " + project + " " + deployment)
 }
 
-func (f *fakeTopics) TopicPosts(_ context.Context, project string, topic, after, before int64) (messaging.PostsPage, error) {
-	return messaging.PostsPage{Posts: []messaging.Post{}}, f.ask(strings.Join([]string{"posts", project, itoa(topic), itoa(after), itoa(before)}, " "))
+func (f *fakeTopics) TopicPosts(_ context.Context, project string, topic int64, after *int64, before int64) (messaging.PostsPage, error) {
+	a := "-"
+	if after != nil {
+		a = itoa(*after)
+	}
+	return messaging.PostsPage{Posts: []messaging.Post{}}, f.ask(strings.Join([]string{"posts", project, itoa(topic), a, itoa(before)}, " "))
 }
 
 func (f *fakeTopics) OpenTopic(_ context.Context, project string, n messaging.NewTopic) (messaging.Topic, error) {
@@ -60,9 +64,10 @@ func TestTopicRoutes(t *testing.T) {
 	}{
 		{"GET", "/api/projects/ledger/topics", "", http.StatusOK, "list ledger "},
 		{"GET", "/api/projects/ledger/topics?deployment=orion@ledger", "", http.StatusOK, "list ledger orion@ledger"},
-		{"GET", "/api/projects/ledger/topics/4/posts", "", http.StatusOK, "posts ledger 4 0 0"},
+		{"GET", "/api/projects/ledger/topics/4/posts", "", http.StatusOK, "posts ledger 4 - 0"},
 		{"GET", "/api/projects/ledger/topics/4/posts?after=7", "", http.StatusOK, "posts ledger 4 7 0"},
-		{"GET", "/api/projects/ledger/topics/4/posts?before=7", "", http.StatusOK, "posts ledger 4 0 7"},
+		{"GET", "/api/projects/ledger/topics/4/posts?after=0", "", http.StatusOK, "posts ledger 4 0 0"},
+		{"GET", "/api/projects/ledger/topics/4/posts?before=7", "", http.StatusOK, "posts ledger 4 - 7"},
 		{"POST", "/api/projects/ledger/topics", `{"title":"Plan","text":"Go","tags":["tove@ledger"]}`, http.StatusCreated, "open ledger Plan Go tove@ledger"},
 		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"Go","tags":["tove@ledger"],"back":2}`, http.StatusCreated, "post ledger 4 Go 2"},
 		{"POST", "/api/projects/ledger/topics/4/read", `{"upTo":8}`, http.StatusNoContent, "read ledger 4 8"},
@@ -89,6 +94,11 @@ func TestTopicRoutesRefuseBadRequests(t *testing.T) {
 		{"GET", "/api/projects/ledger/topics/0/posts", "", http.StatusNotFound, "NOT_FOUND"},
 		{"GET", "/api/projects/ledger/topics/4/posts?after=x", "", http.StatusBadRequest, "INVALID"},
 		{"GET", "/api/projects/ledger/topics/4/posts?before=-3", "", http.StatusBadRequest, "INVALID"},
+		{"GET", "/api/projects/ledger/topics/4/posts?before=0", "", http.StatusBadRequest, "INVALID"},
+		{"GET", "/api/projects/ledger/topics/4/posts?after=-1", "", http.StatusBadRequest, "INVALID"},
+		{"GET", "/api/projects/ledger/topics/4/posts?after=", "", http.StatusBadRequest, "INVALID"},
+		{"GET", "/api/projects/ledger/topics/4/posts?before=", "", http.StatusBadRequest, "INVALID"},
+		{"GET", "/api/projects/ledger/topics/4/posts?before=x", "", http.StatusBadRequest, "INVALID"},
 		{"POST", "/api/projects/ledger/topics", `{"title":`, http.StatusBadRequest, "BAD_REQUEST"},
 		{"POST", "/api/projects/ledger/topics/-1/posts", `{"text":"Go"}`, http.StatusNotFound, "NOT_FOUND"},
 		{"POST", "/api/projects/ledger/topics/4/read", `nope`, http.StatusBadRequest, "BAD_REQUEST"},

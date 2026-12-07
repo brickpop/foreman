@@ -1,6 +1,7 @@
 package messaging
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -32,6 +33,9 @@ func refusedField(t *testing.T, err error, field string, exists bool) {
 		t.Errorf("%v: want a refusal of %q (exists %v), one sentence naming no instance id", err, field, exists)
 	}
 }
+
+// at is a post id given as after.
+func at(id int64) *int64 { return &id }
 
 // topicNamed is the listed topic named name, and whether it was listed.
 func topicNamed(list []Topic, name string) (Topic, bool) {
@@ -109,36 +113,66 @@ func TestTopicPostsPages(t *testing.T) {
 		return fmt.Sprintf("%d-%d (%d) %v %v", p.Posts[0].ID-first+1, p.Posts[len(p.Posts)-1].ID-first+1, len(p.Posts), p.Older, p.Newer)
 	}
 	for _, c := range []struct {
-		after, before int64
-		want          string
+		after  *int64
+		before int64
+		want   string
 	}{
-		{0, 0, "71-120 (50) true false"},
-		{0, first + 70, "21-70 (50) true true"},
-		{0, first + 10, "1-10 (10) false true"},
-		{first + 99, 0, "101-120 (20) true false"},
-		{first + 9, 0, "11-60 (50) true true"},
-		{first + 119, 0, "none true false"},
-		{0, first, "none false true"},
+		{nil, 0, "71-120 (50) true false"},
+		{nil, first + 70, "21-70 (50) true true"},
+		{nil, first + 10, "1-10 (10) false true"},
+		{at(0), 0, "1-50 (50) false true"}, // a topic never read opens at its first post
+		{at(first + 99), 0, "101-120 (20) true false"},
+		{at(first + 9), 0, "11-60 (50) true true"},
+		{at(first + 119), 0, "none true false"},
+		{nil, first, "none false true"},
 	} {
 		page, err := f.m.TopicPosts(ctx, "ledger", topic, c.after, c.before)
 		if err != nil || ids(page) != c.want {
-			t.Errorf("after %d before %d: %s %v, want %s", c.after, c.before, ids(page), err, c.want)
+			t.Errorf("after %v before %d: %s %v, want %s", c.after, c.before, ids(page), err, c.want)
 		}
 	}
-	empty, err := f.m.TopicPosts(ctx, "ledger", topic, first+500, 0)
+	empty, err := f.m.TopicPosts(ctx, "ledger", topic, at(first+500), 0)
 	if err != nil || empty.Posts == nil {
 		t.Errorf("an empty page %+v %v: posts are [], never null", empty, err)
 	}
-	_, err = f.m.TopicPosts(ctx, "ledger", topic, first, first+5)
+	_, err = f.m.TopicPosts(ctx, "ledger", topic, at(first), first+5)
+	refusedField(t, err, "", false)
+	_, err = f.m.TopicPosts(ctx, "ledger", topic, at(0), first+5)
+	refusedField(t, err, "", false)
+	_, err = f.m.TopicPosts(ctx, "ledger", topic, at(-1), 0)
 	refusedField(t, err, "", false)
 	for _, project := range []string{"relay", "nowhere"} {
-		if _, err := f.m.TopicPosts(ctx, project, topic, 0, 0); !errors.Is(err, store.ErrNotFound) {
+		if _, err := f.m.TopicPosts(ctx, project, topic, nil, 0); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("a topic of ledger asked in %s: %v", project, err)
 		}
 	}
-	if _, err := f.m.TopicPosts(ctx, "ledger", topic+99, 0, 0); !errors.Is(err, store.ErrNotFound) {
+	if _, err := f.m.TopicPosts(ctx, "ledger", topic+99, nil, 0); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("no such topic: %v", err)
 	}
+	none, err := f.m.TopicPosts(ctx, "ledger", f.emptyTopic(), at(0), 0)
+	if err != nil || ids(none) != "none false false" {
+		t.Errorf("after 0 in a topic with no posts: %s %v, want none false false", ids(none), err)
+	}
+}
+
+// emptyTopic is a new topic of ledger with no posts, written straight to the
+// database: Foreman opens every topic with its first post.
+func (f *fixture) emptyTopic() int64 {
+	f.t.Helper()
+	db, err := sql.Open("sqlite", "file:"+f.dbPath)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer db.Close()
+	res, err := db.ExecContext(ctx, "INSERT INTO topics (project_id, kind, name, title, opened_by, created_at) VALUES ('ledger', 'free', 'ceo:empty', 'Empty', 'ceo', '2026-12-07T00:00:00Z')")
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return id
 }
 
 // A post as the page shows it: who wrote it and as what, its text stripped
@@ -148,7 +182,7 @@ func TestAPostAsThePageShowsIt(t *testing.T) {
 	ask := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "build \u200bcal", "tags": []string{"tove"}, "artifact": "spec/x.md", "back": 2})
 	answer := f.posted("tove@ledger", map[string]any{"topic": "cal", "text": "done", "artifact": "wt/ledger/tove/cal"})
 	msg, _ := f.db.Messages().Get(ctx, ask)
-	page, err := f.m.TopicPosts(ctx, "ledger", msg.TopicID, 0, 0)
+	page, err := f.m.TopicPosts(ctx, "ledger", msg.TopicID, nil, 0)
 	if err != nil || len(page.Posts) != 2 {
 		t.Fatalf("%+v %v", page, err)
 	}
@@ -258,7 +292,7 @@ func TestTheCEOPosts(t *testing.T) {
 		t.Fatalf("%+v %v", post, err)
 	}
 	answer := f.posted("tove@ledger", map[string]any{"topic": "dm:mara+tove", "text": "on it"})
-	page, _ := f.m.TopicPosts(ctx, "ledger", dm.ID, 0, 0)
+	page, _ := f.m.TopicPosts(ctx, "ledger", dm.ID, nil, 0)
 	if got := page.Posts[1]; got.ID != post.ID || got.Tags[0].AnsweredBy != answer {
 		t.Errorf("the CEO's post %+v: Tove's next post answers it", got)
 	}

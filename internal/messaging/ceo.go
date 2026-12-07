@@ -224,6 +224,52 @@ func (m *Messenger) MarkRead(ctx context.Context, project string, topic, upTo in
 	return nil
 }
 
+// StopWaiting ends the CEO's own tag of instance on post, in topic of
+// project, while it waits: the tag is stopped, unanswered, and its agent is
+// neither woken nor told (a queued one is never delivered). Stopping one that
+// is stopped already gives the post as it is. It returns the post.
+func (m *Messenger) StopWaiting(ctx context.Context, project string, topic, post int64, instance string) (Post, error) {
+	t, err := m.topicIn(ctx, project, topic)
+	if err != nil {
+		return Post{}, err
+	}
+	msg, err := m.Messages.Get(ctx, post)
+	switch {
+	case err != nil:
+		return Post{}, err
+	case msg.TopicID != t.ID:
+		return Post{}, store.ErrNotFound
+	case msg.From != ceo:
+		return Post{}, invalid("instance", "You can stop waiting only on your own posts.")
+	}
+	i := slices.IndexFunc(msg.Tags, func(tag store.Tag) bool { return tag.Instance == instance && tag.Waits })
+	switch {
+	case i < 0:
+		return Post{}, invalid("instance", "This post doesn't wait on that agent.")
+	case msg.Tags[i].State == store.MessageStopped:
+		return m.apiPost(ctx, map[string]home.Team{}, msg), nil
+	case !msg.Tags[i].Waiting():
+		return Post{}, invalid("instance", "This tag has ended already: there is nothing to stop waiting on.")
+	}
+	// Never in the middle of a delivery, which has read the tag as queued: it
+	// is stopped before that delivery reads it, or after it was typed.
+	m.delivering.Lock()
+	_, err = m.Messages.StopWaiting(ctx, msg.ID, instance)
+	m.delivering.Unlock()
+	if err != nil {
+		return Post{}, err
+	}
+	if msg, err = m.Messages.Get(ctx, post); err != nil {
+		return Post{}, err
+	}
+	// What waits for the agent shrank: a notice over the CEO's draft says so.
+	if queued, err := m.Messages.Queued(ctx, msg.DeploymentID, instance); err == nil {
+		m.recount(instance, len(queued))
+	}
+	m.publishPost(ctx, msg)
+	return m.apiPost(ctx, map[string]home.Team{}, msg), nil
+}
+
 // ceoTags checks the CEO's post n in topic t, of the project whose active
 // deployment is dep, and returns its tags: each one waits for its agent's
 // answer.

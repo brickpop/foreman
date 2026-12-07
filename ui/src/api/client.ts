@@ -391,6 +391,9 @@ export interface TopicsArea {
   create(project: string, first: NewTopic): Promise<Topic>;
   /** Moves the CEO's read position forward to that post. */
   markRead(project: string, topic: number, upTo: number): Promise<void>;
+  /** Stops waiting on a tag of the CEO's own post (its instance): it is never delivered or
+   * answered. Returns the post as it is now; already stopped, the same. */
+  stopWaiting(project: string, topic: number, post: number, instance: string): Promise<Post>;
 }
 
 export interface EventsArea {
@@ -677,6 +680,14 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
         (await request("POST", `/api/projects/${id(project)}/topics`, first)).json(),
       markRead: (project, topic, upTo) =>
         send("POST", `/api/projects/${id(project)}/topics/${topic}/read`, { upTo }),
+      stopWaiting: async (project, topic, post, instance) =>
+        (
+          await request(
+            "POST",
+            `/api/projects/${id(project)}/topics/${topic}/posts/${post}/stop-waiting`,
+            { instance },
+          )
+        ).json(),
     },
     pipeline: {
       list: (project) => getJSON(`/api/pipeline?project=${id(project)}`),

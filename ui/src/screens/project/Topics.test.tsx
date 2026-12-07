@@ -137,6 +137,18 @@ beforeEach(() => {
     }),
     create: vi.fn(async () => topic(3)),
     markRead: vi.fn(async () => {}),
+    // As the server: the tag is stopped, and the post comes back as it is now.
+    stopWaiting: vi.fn(async (_p, topic, id, instance) => {
+      posts[topic] = posts[topic].map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              tags: p.tags.map((t) => (t.instance === instance ? { ...t, state: "stopped" } : t)),
+            }
+          : p,
+      );
+      return posts[topic].find((p) => p.id === id) as Post;
+    }),
   };
   endInView = true;
   // Whatever is observed is in view at once, but the end of the posts only while endInView.
@@ -196,10 +208,15 @@ async function show(
     </ClientContext.Provider>
   );
   const shown = await render(ui);
-  return { again: () => shown.rerender(ui) };
+  return { again: () => shown.rerender(ui), queries };
 }
 
 const text = () => document.body.textContent ?? "";
+/** A button used from the keyboard: focused, then pressed. */
+async function press(b: HTMLElement) {
+  await act(async () => b.focus());
+  await click(b);
+}
 const row = (title: string) =>
   [...document.querySelectorAll<HTMLElement>("[data-topic]")].find((r) =>
     r.textContent?.includes(title),
@@ -440,6 +457,106 @@ it("says how each tag stands: waiting, failed or expired", async () => {
   expect(text()).toContain("Waiting on Revy");
   expect(text()).toContain("Couldn't deliver to Fronty: its session is gone.");
   expect(text()).toContain("The team stopped before Leady answered.");
+});
+
+it("stops waiting on a tag of the CEO's own post, and only of its own", async () => {
+  posts[1] = [
+    post(11, { tags: [{ instance: "fronty@ledger", waits: true, state: "delivered" }] }),
+    post(12, {
+      author: "ceo",
+      authorKind: "ceo",
+      tags: [
+        { instance: "revy@ledger", waits: true, state: "delivered" },
+        { instance: "fronty@ledger", waits: true, state: "queued" },
+      ],
+    }),
+  ];
+  await show();
+  // Leady's post waits on Fronty too, but only the CEO's own posts can stop waiting.
+  expect(document.querySelectorAll("article")[0].querySelector("button")).toBeNull();
+  await press(button("Stop waiting on Revy"));
+  expect(api.stopWaiting).toHaveBeenCalledWith("ledger", 1, 12, "revy@ledger");
+  const mine = document.querySelectorAll("article")[1];
+  expect(mine.textContent).not.toContain("Waiting on Revy");
+  expect(mine.textContent).toContain("Waiting on Fronty");
+  // The keyboard goes on to the post's next Stop waiting, then, none left, to the composer.
+  expect(document.activeElement).toBe(button("Stop waiting on Fronty"));
+  await press(button("Stop waiting on Fronty"));
+  expect(mine.textContent).not.toContain("Waiting on");
+  expect(document.activeElement).toBe(field("Post"));
+});
+
+it("stops waiting on a tag that failed to deliver, but not on one that expired", async () => {
+  posts[1] = [
+    post(12, {
+      author: "ceo",
+      authorKind: "ceo",
+      tags: [
+        { instance: "fronty@ledger", waits: true, state: "failed", reason: "its session is gone" },
+        { instance: "leady@ledger", waits: true, state: "expired" },
+      ],
+    }),
+  ];
+  await show();
+  expect(() => button("Stop waiting on Leady")).toThrow();
+  await press(button("Stop waiting on Fronty"));
+  expect(api.stopWaiting).toHaveBeenCalledWith("ledger", 1, 12, "fronty@ledger");
+  expect(document.querySelector("article")?.textContent).not.toContain("Couldn't deliver");
+  expect(document.activeElement).toBe(field("Post"));
+});
+
+it("says why the server refused to stop waiting, and shows the tag as the server has it", async () => {
+  posts[1] = [
+    post(12, {
+      author: "ceo",
+      authorKind: "ceo",
+      tags: [{ instance: "revy@ledger", waits: true, state: "delivered" }],
+    }),
+  ];
+  let answered = false;
+  api.stopWaiting = vi.fn(async () => {
+    if (answered)
+      posts[1] = [{ ...posts[1][0], tags: [{ ...posts[1][0].tags[0], answeredBy: 13 }] }];
+    throw new ApiError(answered ? "Revy has answered already." : "Not now.", "INVALID", "instance");
+  });
+  await show();
+  const article = () => document.querySelector("article")?.textContent;
+  await press(button("Stop waiting on Revy"));
+  // Still waiting: the line stays, and the keyboard is back on its button.
+  expect(alertText()).toContain("Not now.");
+  expect(article()).toContain("Waiting on Revy");
+  expect(document.activeElement).toBe(button("Stop waiting on Revy"));
+  // Answered meanwhile: the reload takes the line away; the refusal stays, saying why.
+  answered = true;
+  await press(button("Stop waiting on Revy"));
+  expect(alertText()).toContain("Revy has answered already.");
+  expect(article()).not.toContain("Waiting on Revy");
+  expect(document.activeElement).toBe(field("Post"));
+});
+
+it("moves no focus when a refused Stop waiting's line goes later, on its own", async () => {
+  posts[1] = [
+    post(12, {
+      author: "ceo",
+      authorKind: "ceo",
+      tags: [{ instance: "revy@ledger", waits: true, state: "delivered" }],
+    }),
+  ];
+  api.stopWaiting = vi.fn(async () => {
+    throw new ApiError("Not now.", "INVALID", "instance");
+  });
+  const { queries, again } = await show();
+  await press(button("Stop waiting on Revy"));
+  expect(document.activeElement).toBe(button("Stop waiting on Revy"));
+  // The CEO clicks away; later Revy answers, and the line goes with the next reload.
+  await act(async () => (document.activeElement as HTMLElement).blur());
+  posts[1] = [{ ...posts[1][0], tags: [{ ...posts[1][0].tags[0], answeredBy: 13 }] }];
+  await act(async () => {
+    await queries.invalidateQueries();
+  });
+  await again(); // settles the reload
+  expect(document.querySelector("article")?.textContent).not.toContain("Waiting on Revy");
+  expect(document.activeElement).toBe(document.body);
 });
 
 it("finds quiet topics too while the filter has words; lists stopped teams with Foreman's reason", async () => {

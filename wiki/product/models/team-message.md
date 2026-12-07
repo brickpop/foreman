@@ -53,14 +53,16 @@ Table `message_tags`: one row per agent a message reaches.
 |---|---|---|---|
 | `message_id`, `instance` | | yes | The key |
 | `waits` | Boolean | yes | 1: a tag that waits for an answer; 0: it only delivers (an answer, a handoff, a contribution, a notice) |
-| `state` | String | yes | `queued`, `delivered`, `expired`, `failed` ([Protocol → Messages](../architecture/protocol.md#messages)) |
+| `state` | String | yes | `queued`, `delivered`, `expired`, `failed`, `stopped` (the CEO stopped waiting on its own tag; since migration 033) ([Protocol → Messages](../architecture/protocol.md#messages)) |
 | `reason` | String | | Why it expired or failed |
 | `delivered_at` | Timestamp | | When its line reached the agent's session |
 | `answered_by` | Integer → Message | | The post that answered it |
 
 **Tags are read within a deployment.** An instance id (`agent@project`) repeats across teams, so every read of tags is the agent's own deployment's: what waits for it, what waits on its answer, `since: "mine"`. Stopping a deployment expires its queued tags and its tags still waiting for an answer.
 
-**How a tag ends: the answer.** The tagged agent's next message in that topic answers every tag it waits on there, from its own deployment: every message in the topic answers, except a contribution. After a contribution, the agent still answers in the topic with a post, the gist and a pointer to the contribution, so the answer lands where it was asked, not in a DM (the CEO, 2026-12-07). The answer reaches those tags' authors (agents only: a tag of the CEO's ends the same way, and nothing goes back), as tags that don't wait; tags the answer carries reach those agents as usual. A post that answers nothing and tags no one reaches no one: it is there to be read. "Waiting on X" is a tag that waits, unanswered and not expired.
+**How a tag ends: the answer.** The tagged agent's next message in that topic answers every tag it waits on there, from its own deployment: every message in the topic answers, except a contribution. After a contribution, the agent still answers in the topic with a post, the gist and a pointer to the contribution, so the answer lands where it was asked, not in a DM (the CEO, 2026-12-07). The answer reaches those tags' authors (agents only: a tag of the CEO's ends the same way, and nothing goes back), as tags that don't wait; tags the answer carries reach those agents as usual. A post that answers nothing and tags no one reaches no one: it is there to be read. "Waiting on X" is a tag that waits, unanswered, not expired and not stopped.
+
+**The CEO stops waiting.** A tag of the CEO's that will never be answered (one the agent doesn't take up) can be stopped by the CEO: its state becomes `stopped`, it stays unanswered and waits no more, and its agent is neither woken nor told; a queued one is never delivered, and a delivery already under way doesn't undo it. Only the CEO's own tags: agents have no way to stop a tag. The prompt asks agents to answer every tag anyway, one that isn't theirs in one line ("Not mine: this is Tic's"), so this is the CEO's way out, not the usual end (the CEO, 2026-12-07).
 
 ## Lengths
 

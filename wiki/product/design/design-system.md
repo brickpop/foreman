@@ -200,7 +200,7 @@ Project state text (Dashboard): `needs you` `--attnTx`, `on track` `--ok`, `idle
 | **Small** (outline) | Transparent, 1px `--line2`, `--tx2`, 500 12.5px, radius 6, padding `4px 10px` | Actions inside a row or header: Session, Open in wiki, Sync, Connect, Edit, Rebuild |
 | **Tiny** | 1px `--line2`, radius 5, padding `2px 8px`, 400 12px, `--tx3` | The draft box's Pause / Resume, a review comment's Edit and Delete |
 
-**Busy** (any variant; the CEO, 2026-11-11): while its action runs, a button shows a **spinner** before its label and is disabled (`Button busy`, `aria-busy`), its label saying so (`Deleting 3 branches`). The spinner (`Spinner`: 14px, a 2px ring in the text's color, its top open, turning) also marks a wait in running text (`Reading the branches of api…`, an agent starting).
+**Busy** (any variant; the CEO, 2026-11-11): while its action runs, a button shows a **spinner** before its label and is disabled (`Button busy`, `aria-busy`), its label saying so (`Deleting 3 branches`). The spinner (`Spinner`: 14px, 12px in a Tiny button so it is no taller than its text, a 2px ring in the text's color, its top open, turning) also marks a wait in running text (`Reading the branches of api…`, an agent starting).
 
 **A link that looks like a button** (it goes to another page: a post's Open branch, Open card) is a real link with the button's look (`buttonClass` in `components/ui.tsx`, its text colour marked `!`, as a link's own colour wins over a plain one), so a Ctrl/Cmd or middle click opens it in a new tab.
 

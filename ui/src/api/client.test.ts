@@ -437,6 +437,7 @@ describe("httpClient", () => {
       tags: ["leady@ledger"],
     });
     await c.topics.markRead("ledger", 7, 120);
+    await c.topics.stopWaiting("ledger", 7, 121, "revy@ledger");
     expect(calls.map((x) => `${x.method} ${x.url} ${x.body ?? ""}`.trim())).toEqual([
       "GET http://x/api/projects/my%20ledger/topics",
       "GET http://x/api/projects/ledger/topics?deployment=core%40ledger",
@@ -446,6 +447,7 @@ describe("httpClient", () => {
       'POST http://x/api/projects/ledger/topics/7/posts {"text":"Ship it?","tags":["leady@ledger"]}',
       'POST http://x/api/projects/ledger/topics {"title":"Release plan","text":"Dates?","tags":["leady@ledger"]}',
       'POST http://x/api/projects/ledger/topics/7/read {"upTo":120}',
+      'POST http://x/api/projects/ledger/topics/7/posts/121/stop-waiting {"instance":"revy@ledger"}',
     ]);
   });
 

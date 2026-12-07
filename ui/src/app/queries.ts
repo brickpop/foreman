@@ -887,6 +887,19 @@ export function useCreateTopic(project: string) {
   });
 }
 
+/** Stops waiting on a tag of the CEO's own post. Done or refused, the topic's posts and list are
+ * read again, so the line shows the tag as the server has it (its Waiting on gone, or answered
+ * meanwhile). A refusal is the caller's to show. */
+export function useStopWaiting(project: string) {
+  const c = useClient();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: ({ post, instance }: { post: Post; instance: string }) =>
+      c.topics.stopWaiting(project, post.topicId, post.id, instance),
+    onSettled: () => queries.invalidateQueries({ queryKey: topicsKey(project) }),
+  });
+}
+
 /** Marks a topic read up to a post: the list stops counting it unread at once. */
 export function useMarkRead(project: string) {
   const c = useClient();

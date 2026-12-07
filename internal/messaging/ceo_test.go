@@ -1,11 +1,13 @@
 package messaging
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"github.com/brickpop/foreman/internal/home"
@@ -376,5 +378,131 @@ func TestEveryPostIsPublished(t *testing.T) {
 	e := got[0].Data.(TopicPostEvent)
 	if e.ProjectID != "ledger" || e.TopicID == 0 || e.Post.ID != id || e.Post.Text != "build cal" || e.Post.AuthorKind != "lead" || len(e.Post.Tags) != 1 {
 		t.Errorf("event %+v", e)
+	}
+}
+
+// The CEO stops waiting on its own tag: the tag ends stopped, unanswered;
+// the topic waits on no one; the agent is never woken nor told, though the
+// tag was still queued; every viewer hears of it. Stopping it again changes
+// nothing. An agent's tag, an answered one, a stranger or another topic's
+// post can't be stopped.
+func TestTheCEOStopsWaiting(t *testing.T) {
+	f := newFixture(t)
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "build cal", "tags": []string{"tove"}})
+	list, _ := f.m.ListTopics(ctx, "ledger", "")
+	cal, _ := topicNamed(list, "cal")
+	post, err := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "and the tests?", Tags: []string{"tove@ledger"}})
+	if err != nil || post.Tags[0].State != store.MessageQueued { // tove is running
+		t.Fatalf("%+v %v", post, err)
+	}
+	f.events = nil
+	got, err := f.m.StopWaiting(ctx, "ledger", cal.ID, post.ID, "tove@ledger")
+	if err != nil || len(got.Tags) != 1 || got.Tags[0].State != "stopped" || !got.Tags[0].Waits || got.Tags[0].AnsweredBy != 0 {
+		t.Fatalf("stopped: %+v %v", got, err)
+	}
+	if len(f.events) != 1 || f.events[0].Type != "topic.post" {
+		t.Errorf("events %+v, want one topic.post", f.events)
+	}
+	list, _ = f.m.ListTopics(ctx, "ledger", "")
+	if cal, _ = topicNamed(list, "cal"); len(cal.Waiting) != 1 || cal.Waiting[0].Instance != "tove@ledger" {
+		// Mara's tag of tove still waits; the CEO's doesn't.
+		t.Errorf("waiting %+v, want only Mara's tag of tove", cal.Waiting)
+	}
+	f.setStatus("tove@ledger", "idle")
+	f.m.Deliver("tove@ledger")
+	if typed := f.s.of("tove@ledger"); strings.Contains(typed, "and the tests?") {
+		t.Errorf("the stopped tag reached tove: %q", typed)
+	}
+	// Tove's next post answers Mara's tag, never the stopped one.
+	f.posted("tove@ledger", map[string]any{"topic": "cal", "text": "done"})
+	page, _ := f.m.TopicPosts(ctx, "ledger", cal.ID, nil, 0)
+	for _, p := range page.Posts {
+		if p.ID == post.ID && (p.Tags[0].State != "stopped" || p.Tags[0].AnsweredBy != 0) {
+			t.Errorf("the stopped tag after tove's post: %+v", p.Tags[0])
+		}
+	}
+	// An agent reading it sees the tag stopped, not waiting.
+	if read := f.ok("tove@ledger", "read", map[string]any{"target": fmt.Sprintf("#%d", post.ID)}); !strings.Contains(read, "(stopped)") {
+		t.Errorf("read: %q", read)
+	}
+	if again, err := f.m.StopWaiting(ctx, "ledger", cal.ID, post.ID, "tove@ledger"); err != nil || again.Tags[0].State != "stopped" {
+		t.Errorf("stopped twice: %+v %v", again, err)
+	}
+
+	// What can't be stopped.
+	answered, _ := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "and docs?", Tags: []string{"tove@ledger"}})
+	f.posted("tove@ledger", map[string]any{"topic": "cal", "text": "docs too"})
+	_, err = f.m.StopWaiting(ctx, "ledger", cal.ID, answered.ID, "tove@ledger")
+	refusedField(t, err, "instance", false)
+	agents := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "and lint", "tags": []string{"tove"}})
+	_, err = f.m.StopWaiting(ctx, "ledger", cal.ID, agents, "tove@ledger")
+	refusedField(t, err, "instance", false)
+	_, err = f.m.StopWaiting(ctx, "ledger", cal.ID, post.ID, "ivo@ledger")
+	refusedField(t, err, "instance", false)
+	other, _ := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Elsewhere", Text: "x", Tags: []string{"tove@ledger"}})
+	if _, err := f.m.StopWaiting(ctx, "ledger", other.ID, post.ID, "tove@ledger"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a post of another topic: %v", err)
+	}
+	if _, err := f.m.StopWaiting(ctx, "relay", cal.ID, post.ID, "tove@ledger"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a topic of another project: %v", err)
+	}
+}
+
+// stopsDuringDelivery is the messages table, whose Queued, the moment a
+// delivery reads what waits, has the CEO stop waiting on post's tag of id,
+// giving it a moment to finish; it notes what the agent had been typed when
+// the stop returned.
+type stopsDuringDelivery struct {
+	store.Messages
+	m          *Messenger
+	topic      int64
+	post       int64
+	typed      func() string
+	typedAtEnd string
+	stopped    chan struct{}
+}
+
+func (s *stopsDuringDelivery) Queued(ctx context.Context, deployment, instance string) ([]store.Message, error) {
+	list, err := s.Messages.Queued(ctx, deployment, instance)
+	if s.stopped == nil {
+		s.stopped = make(chan struct{})
+		go func() {
+			defer close(s.stopped)
+			if _, err := s.m.StopWaiting(ctx, "ledger", s.topic, s.post, instance); err == nil {
+				s.typedAtEnd = s.typed()
+			}
+		}()
+		select {
+		case <-s.stopped:
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return list, err
+}
+
+// A stop and a delivery never interleave (Archy): a tag the delivery has
+// read as queued is stopped only once it was typed; one stopped before a
+// delivery is never typed.
+func TestAStopNeverRacesADelivery(t *testing.T) {
+	f := newFixture(t)
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "build cal", "tags": []string{"tove"}})
+	list, _ := f.m.ListTopics(ctx, "ledger", "")
+	cal, _ := topicNamed(list, "cal")
+	post, err := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "and the tests?", Tags: []string{"tove@ledger"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs := &stopsDuringDelivery{Messages: f.db.Messages(), topic: cal.ID, post: post.ID, typed: func() string { return f.s.of("tove@ledger") }}
+	m := New(Deps{Messages: msgs, Topics: f.db.Topics(), Instances: f.db.Instances(), Deployments: f.db.Deployments(), Config: config{}, Sessions: f.s})
+	msgs.m = m
+	f.setStatus("tove@ledger", "idle")
+	m.Deliver("tove@ledger")
+	<-msgs.stopped
+	typed := f.s.of("tove@ledger")
+	if strings.Contains(typed, "and the tests?") && !strings.Contains(msgs.typedAtEnd, "and the tests?") {
+		t.Errorf("typed after the stop returned: at the stop %q, then %q", msgs.typedAtEnd, typed)
+	}
+	if got, _ := f.db.Messages().Get(ctx, post.ID); got.Tags[0].State != store.MessageStopped {
+		t.Errorf("the tag %+v, want stopped", got.Tags[0])
 	}
 }

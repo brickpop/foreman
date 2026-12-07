@@ -15,7 +15,13 @@ const (
 	MessageDelivered = "delivered"
 	MessageExpired   = "expired"
 	MessageFailed    = "failed"
+	// MessageStopped is a tag of the CEO's that the CEO stopped waiting on:
+	// it ends unanswered, and is never delivered from then on.
+	MessageStopped = "stopped"
 )
+
+// stillWaits is the condition of a tag that waits for its agent's answer.
+const stillWaits = "waits = 1 AND answered_by IS NULL AND state NOT IN ('expired', 'stopped')"
 
 // KindContribute is a contribution's kind: the one message in a topic that
 // answers no tag, so its author still answers with a post.
@@ -52,7 +58,7 @@ type Tag struct {
 
 // Waiting reports whether the tag still waits for its agent's answer.
 func (t Tag) Waiting() bool {
-	return t.Waits && t.AnsweredBy == 0 && t.State != MessageExpired
+	return t.Waits && t.AnsweredBy == 0 && t.State != MessageExpired && t.State != MessageStopped
 }
 
 // NewMessage is a message to store with its tags (Message.Tags), and, when
@@ -97,6 +103,10 @@ type Messages interface {
 	// SetState moves instance's tags on messages to a state; delivered also
 	// stamps the time.
 	SetState(ctx context.Context, instance string, ids []int64, state, reason string) error
+	// StopWaiting ends instance's tag on the message while it still waits
+	// (stopped: unanswered, never delivered from then on); stopped says it
+	// did, false for a tag that no longer waits or doesn't exist.
+	StopWaiting(ctx context.Context, message int64, instance string) (stopped bool, err error)
 	// Expire ends what waits in a deployment: its queued tags, and its tags
 	// still waiting for an answer. It returns those messages.
 	Expire(ctx context.Context, deploymentID, reason string) ([]Message, error)
@@ -160,7 +170,7 @@ func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
 // (an answer to the CEO's or Foreman's tag reaches no one).
 func answer(ctx context.Context, tx *sql.Tx, m Message) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `UPDATE message_tags SET answered_by = ?
-		WHERE instance = ? AND waits = 1 AND answered_by IS NULL AND state != 'expired'
+		WHERE instance = ? AND `+stillWaits+`
 		AND message_id IN (SELECT id FROM team_messages WHERE topic_id = ? AND deployment_id = ? AND id != ?)
 		RETURNING message_id`, m.ID, m.From, m.TopicID, m.DeploymentID, m.ID)
 	if err != nil {
@@ -237,12 +247,12 @@ func (s messages) LastOwn(ctx context.Context, topic int64, deployment, instance
 
 func (s messages) Waiting(ctx context.Context, deployment, instance string) ([]Message, error) {
 	return s.query(ctx, `SELECT `+messageColumns+` FROM team_messages WHERE deployment_id = ? AND id IN
-		(SELECT message_id FROM message_tags WHERE instance = ? AND waits = 1 AND answered_by IS NULL AND state != 'expired') ORDER BY id`, deployment, instance)
+		(SELECT message_id FROM message_tags WHERE instance = ? AND `+stillWaits+`) ORDER BY id`, deployment, instance)
 }
 
 func (s messages) AllWaiting(ctx context.Context, deployment string) ([]Message, error) {
 	return s.query(ctx, `SELECT `+messageColumns+` FROM team_messages WHERE deployment_id = ? AND id IN
-		(SELECT message_id FROM message_tags WHERE waits = 1 AND answered_by IS NULL AND state != 'expired') ORDER BY id`, deployment)
+		(SELECT message_id FROM message_tags WHERE `+stillWaits+`) ORDER BY id`, deployment)
 }
 
 func (s messages) Queued(ctx context.Context, deployment, instance string) ([]Message, error) {
@@ -256,7 +266,8 @@ func (s messages) SetState(ctx context.Context, instance string, ids []int64, st
 		delivered = timeText(time.Now())
 	}
 	for _, id := range ids {
-		if _, err := s.db.ExecContext(ctx, "UPDATE message_tags SET state = ?, reason = ?, delivered_at = COALESCE(?, delivered_at) WHERE message_id = ? AND instance = ?",
+		// A stopped tag stays stopped: a delivery under way when the CEO stopped it changes nothing.
+		if _, err := s.db.ExecContext(ctx, "UPDATE message_tags SET state = ?, reason = ?, delivered_at = COALESCE(?, delivered_at) WHERE message_id = ? AND instance = ? AND state != 'stopped'",
 			state, nullText(reason), delivered, id, instance); err != nil {
 			return err
 		}
@@ -264,9 +275,18 @@ func (s messages) SetState(ctx context.Context, instance string, ids []int64, st
 	return nil
 }
 
+func (s messages) StopWaiting(ctx context.Context, message int64, instance string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, "UPDATE message_tags SET state = 'stopped', reason = NULL WHERE message_id = ? AND instance = ? AND "+stillWaits, message, instance)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 func (s messages) Expire(ctx context.Context, deploymentID, reason string) ([]Message, error) {
 	rows, err := s.db.QueryContext(ctx, `UPDATE message_tags SET state = 'expired', reason = ?
-		WHERE (state = 'queued' OR (waits = 1 AND answered_by IS NULL AND state != 'expired'))
+		WHERE (state = 'queued' OR (`+stillWaits+`))
 		AND message_id IN (SELECT id FROM team_messages WHERE deployment_id = ?)
 		RETURNING message_id`, reason, deploymentID)
 	if err != nil {

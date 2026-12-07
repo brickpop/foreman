@@ -48,6 +48,10 @@ func (f *fakeTopics) MarkRead(_ context.Context, project string, topic, upTo int
 	return f.ask("read " + project + " " + itoa(topic) + " " + itoa(upTo))
 }
 
+func (f *fakeTopics) StopWaiting(_ context.Context, project string, topic, post int64, instance string) (messaging.Post, error) {
+	return messaging.Post{ID: post}, f.ask("stop " + project + " " + itoa(topic) + " " + itoa(post) + " " + instance)
+}
+
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func withTopics(t Topics) http.Handler {
@@ -71,6 +75,7 @@ func TestTopicRoutes(t *testing.T) {
 		{"POST", "/api/projects/ledger/topics", `{"title":"Plan","text":"Go","tags":["tove@ledger"]}`, http.StatusCreated, "open ledger Plan Go tove@ledger"},
 		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"Go","tags":["tove@ledger"],"back":2}`, http.StatusCreated, "post ledger 4 Go 2"},
 		{"POST", "/api/projects/ledger/topics/4/read", `{"upTo":8}`, http.StatusNoContent, "read ledger 4 8"},
+		{"POST", "/api/projects/ledger/topics/4/posts/9/stop-waiting", `{"instance":"tove@ledger"}`, http.StatusOK, "stop ledger 4 9 tove@ledger"},
 	} {
 		f.asked = nil
 		w := send(h, c.method, c.path, c.body)
@@ -102,6 +107,10 @@ func TestTopicRoutesRefuseBadRequests(t *testing.T) {
 		{"POST", "/api/projects/ledger/topics", `{"title":`, http.StatusBadRequest, "BAD_REQUEST"},
 		{"POST", "/api/projects/ledger/topics/-1/posts", `{"text":"Go"}`, http.StatusNotFound, "NOT_FOUND"},
 		{"POST", "/api/projects/ledger/topics/4/read", `nope`, http.StatusBadRequest, "BAD_REQUEST"},
+		{"POST", "/api/projects/ledger/topics/4/posts/x/stop-waiting", `{"instance":"tove@ledger"}`, http.StatusNotFound, "NOT_FOUND"},
+		{"POST", "/api/projects/ledger/topics/4/posts/0/stop-waiting", `{"instance":"tove@ledger"}`, http.StatusNotFound, "NOT_FOUND"},
+		{"POST", "/api/projects/ledger/topics/x/posts/9/stop-waiting", `{"instance":"tove@ledger"}`, http.StatusNotFound, "NOT_FOUND"},
+		{"POST", "/api/projects/ledger/topics/4/posts/9/stop-waiting", `nope`, http.StatusBadRequest, "BAD_REQUEST"},
 		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"` + strings.Repeat("x", 1<<14) + `"}`, http.StatusBadRequest, "BAD_REQUEST"},
 		{"GET", "/api/activity?deployment=atlas@ledger", "", http.StatusNotFound, "NOT_FOUND"},
 	} {

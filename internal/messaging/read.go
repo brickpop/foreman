@@ -202,8 +202,9 @@ func (m *Messenger) header(c teamtools.Caller, team home.Team, msg store.Message
 	return strings.Join(parts, " · ") + "\n"
 }
 
-// tagState is how a header shows a tag that waits: answered, waiting or
-// expired; a tag that only delivers shows as a name.
+// tagState is how a header shows a tag that waits: answered, waiting,
+// expired or stopped (the CEO stopped waiting on it); a tag that only
+// delivers shows as a name.
 func tagState(t store.Tag) string {
 	switch {
 	case !t.Waits:
@@ -212,6 +213,8 @@ func tagState(t store.Tag) string {
 		return " (answered)"
 	case t.State == store.MessageExpired:
 		return " (expired)"
+	case t.State == store.MessageStopped:
+		return " (stopped)"
 	}
 	return " (waiting)"
 }

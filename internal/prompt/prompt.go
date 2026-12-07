@@ -454,6 +454,7 @@ const topicsNote = "A tag arrives as one line, \"#N in <topic> from <name> (tag)
 	"Read only the post that tagged you, and the earlier posts its sender asked for. Read further back only when it refers to something you don't have. " +
 	"Answer in the topic that asked, with post(topic, text), even after a contribute(): an answer needs no tag and reaches whoever tagged you. " +
 	"A DM is only for side talk that would be noise to the topic. " +
+	"Every (tag) line gets an answer, even one that isn't yours: say so in one line, and whose it is, such as \"Not mine: this is Tic's\". " +
 	"An answer ends the exchange: don't post just to thank, confirm or close a loop. An answer or a handoff is its outcome: the result, the decisions, what is left open, how you checked it. " +
 	"Your session doesn't retell what a topic already holds, your own posts or a teammate's, unless the CEO asks. " +
 	"Name the topic and post in one line, and add only what is new: a decision the CEO must take, or a link to work done outside the topic, such as \"Tac answered in cal (#17); sketch updated: <link>\". " +

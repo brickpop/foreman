@@ -22,10 +22,11 @@ type Topics interface {
 	OpenTopic(ctx context.Context, project string, n messaging.NewTopic) (messaging.Topic, error)
 	PostIn(ctx context.Context, project string, topic int64, n messaging.NewPost) (messaging.Post, error)
 	MarkRead(ctx context.Context, project string, topic, upTo int64) error
+	StopWaiting(ctx context.Context, project string, topic, post int64, instance string) (messaging.Post, error)
 }
 
 // topicRoutes serve the Topics page: a project's topics, their posts, and
-// the CEO's topics, posts and read position.
+// the CEO's topics, posts, read position and tags it stops waiting on.
 func topicRoutes(mux *http.ServeMux, t Topics) {
 	mux.HandleFunc("GET /api/projects/{p}/topics", func(w http.ResponseWriter, r *http.Request) {
 		list, err := t.ListTopics(r.Context(), r.PathValue("p"), r.URL.Query().Get("deployment"))
@@ -79,6 +80,28 @@ func topicRoutes(mux *http.ServeMux, t Topics) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("POST /api/projects/{p}/topics/{id}/posts/{post}/stop-waiting", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := topicID(w, r)
+		if !ok {
+			return
+		}
+		post, err := strconv.ParseInt(r.PathValue("post"), 10, 64)
+		if err != nil || post <= 0 {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "No such post")
+			return
+		}
+		var n stopWaiting
+		if !readBody(w, r, &n, "expected {instance}") {
+			return
+		}
+		p, err := t.StopWaiting(r.Context(), r.PathValue("p"), id, post, n.Instance)
+		writeTopics(w, http.StatusOK, p, err)
+	})
+}
+
+// stopWaiting is the body of a stop-waiting request: the tag's agent.
+type stopWaiting struct {
+	Instance string `json:"instance"`
 }
 
 // topicID is the {id} of a topic route; a malformed one is a topic not

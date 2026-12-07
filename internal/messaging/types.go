@@ -69,7 +69,7 @@ type Post struct {
 type PostTag struct {
 	Instance   string `json:"instance"`
 	Waits      bool   `json:"waits"` // waits for an answer; else it only delivers
-	State      string `json:"state"` // queued, delivered, expired, failed
+	State      string `json:"state"` // queued, delivered, expired, failed, stopped (the CEO stopped waiting on it)
 	Reason     string `json:"reason,omitempty"`
 	AnsweredBy int64  `json:"answeredBy,omitempty"` // the post that answered it
 }

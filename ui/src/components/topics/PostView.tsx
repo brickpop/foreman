@@ -1,12 +1,13 @@
 import { Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef } from "react";
 import type { Instance, Post, PostTag, Request, Team } from "../../api/client";
 import { agentOf, waitingReason, when } from "../../app/model";
 import { reviewOf, sessionOf } from "../../app/project";
-import type { SendingPost } from "../../app/queries";
+import { type SendingPost, useStopWaiting } from "../../app/queries";
 import { sentence } from "../../app/text";
 import type { Accent } from "../../app/theme";
 import { authorName } from "../../app/topics";
-import { buttonClass, LeadTag } from "../ui";
+import { Button, buttonClass, LeadTag } from "../ui";
 import { ActorName, Avatar } from "./Actor";
 import { PostText } from "./PostText";
 
@@ -210,18 +211,55 @@ function Links({ post, ctx }: { post: Post; ctx: PostContext }) {
   );
 }
 
-/** How a tag stands, under the post: waiting on its agent, and why; or a delivery that failed or
- * expired. Nothing once answered, or for a tag that only delivers. */
+/** How a tag stands, under the post: waiting on its agent, and why, or a delivery that failed
+ * (on the CEO's own post, either with Stop waiting); or one that expired. Nothing once answered or stopped, or for
+ * a tag that only delivers. */
 function TagLine({ tag, post, ctx }: { tag: PostTag; post: Post; ctx: PostContext }) {
-  if (!tag.waits || tag.answeredBy) return null;
+  const stop = useStopWaiting(ctx.project);
+  const moveOn = useRef<() => void>(undefined);
+  // The button's ref, the same on every render: its cleanup runs only as the button leaves, and
+  // hands the focus on once, for the click that made it leave.
+  const leaving = useCallback(
+    () => () => {
+      const run = moveOn.current;
+      moveOn.current = undefined;
+      run?.();
+    },
+    [],
+  );
+  // Refused, and the reload after it (useStopWaiting awaits it) left the button in place: it
+  // keeps the focus, and its later removal (an answer) moves nothing.
+  const refused = stop.isError;
+  useEffect(() => {
+    if (refused) moveOn.current = undefined;
+  }, [refused]);
   const team = post.deploymentId || ctx.team;
   const name = agentOf(ctx.teams, team, tag.instance)?.soul.name ?? tag.instance.split("@")[0];
-  if (tag.state === "failed")
-    return (
-      <Status tone="err">
-        {sentence(`Couldn't deliver to ${name}${tag.reason ? `: ${tag.reason}` : ""}`)}
-      </Status>
-    );
+  // A refusal stays in view even when the reload shows the tag answered meanwhile.
+  const refusal = stop.error && (
+    <div role="alert">
+      <Status tone="err">{sentence(stop.error.message)}</Status>
+    </div>
+  );
+  if (!tag.waits || tag.answeredBy || tag.state === "stopped") return refusal || null;
+  // Only the CEO's own posts, once stored (a post still sending has no id yet). Not disabled
+  // while it runs (a second click is harmless), so the keyboard stays on it; gone with its line,
+  // it hands the focus on.
+  const stopButton = post.authorKind === "ceo" && !("sending" in post) && (
+    <Button
+      variant="tiny"
+      aria-label={`Stop waiting on ${name}`}
+      data-stop-waiting=""
+      ref={leaving}
+      onClick={(e) => {
+        moveOn.current = focusAfter(e.currentTarget);
+        stop.mutate({ post, instance: tag.instance });
+      }}
+      className="ml-2"
+    >
+      Stop waiting
+    </Button>
+  );
   if (tag.state === "expired")
     return <Status tone="err">The team stopped before {name} answered.</Status>;
   const why =
@@ -235,11 +273,42 @@ function TagLine({ tag, post, ctx }: { tag: PostTag; post: Post; ctx: PostContex
         )
       : undefined;
   return (
-    <Status tone="attn">
-      Waiting on {name}
-      {why ? `: ${why}` : ""}
-    </Status>
+    <>
+      {tag.state === "failed" ? (
+        // A tag that failed to deliver still waits: it can be stopped too.
+        <Status tone="err">
+          {sentence(`Couldn't deliver to ${name}${tag.reason ? `: ${tag.reason}` : ""}`)}
+          {stopButton}
+        </Status>
+      ) : (
+        <Status tone="attn">
+          Waiting on {name}
+          {why ? `: ${why}` : ""}
+          {stopButton}
+        </Status>
+      )}
+      {refusal}
+    </>
   );
+}
+
+/** Where the keyboard goes once a Stop waiting's button is gone with its line, should it have had
+ * the focus: the post's next Stop waiting, else the composer's text box (the nearest one, a
+ * topic's or a card's comments'). Found as it is clicked, while the button is still in the page;
+ * checked once the page has changed, so nothing moves when the focus is elsewhere or the post
+ * itself went (another topic opened). */
+function focusAfter(button: HTMLElement): () => void {
+  const article = button.closest("article");
+  const all = [...(article?.querySelectorAll<HTMLElement>("[data-stop-waiting]") ?? [])];
+  const next = all[all.indexOf(button) + 1];
+  let around = article?.parentElement;
+  while (around && !around.querySelector("textarea")) around = around.parentElement;
+  const composer = around?.querySelector("textarea");
+  return () =>
+    queueMicrotask(() => {
+      const lost = !document.activeElement || document.activeElement === document.body;
+      if (lost && article?.isConnected) (next?.isConnected ? next : composer)?.focus();
+    });
 }
 
 /** A tag's state under a post: a dot and a short line, in attention or error colours. */

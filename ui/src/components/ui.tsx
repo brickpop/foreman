@@ -60,18 +60,19 @@ export function Button({
       className={`${buttonClass(variant)} disabled:opacity-45 ${busy ? "inline-flex items-center gap-2" : ""} ${className}`}
       {...props}
     >
-      {busy && <Spinner />}
+      {busy && <Spinner className={variant === "tiny" ? "size-3" : undefined} />}
       {children}
     </button>
   );
 }
 
-/** Something under way, in the color of the text around it. */
-export function Spinner() {
+/** Something under way, in the color of the text around it; 14px, unless a size is given (12px in
+ * a Tiny button, so it is no taller than the text). */
+export function Spinner({ className = "size-3.5" }: { className?: string }) {
   return (
     <span
       aria-hidden
-      className="inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
+      className={`inline-block ${className} shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent`}
     />
   );
 }

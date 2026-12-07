@@ -1,8 +1,9 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { type KeyboardEvent, useRef, useState } from "react";
 import type { Topic } from "../../api/client";
 import { ago } from "../../app/model";
 import { useStoppedDeployments } from "../../app/queries";
+import { isNewTabClick } from "../../app/sidePanel";
 import { sentence } from "../../app/text";
 import { authorName, topicMatches, topicSections, waitingOn } from "../../app/topics";
 import { BackIcon } from "../../components/icons";
@@ -187,7 +188,7 @@ function Row({
       aria-current={current}
       data-topic={t.id}
       tabIndex={stop ? 0 : -1}
-      onClick={onPicked}
+      onClick={(e) => isNewTabClick(e) || onPicked()}
       className={`flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
         selected ? "bg-raised" : "hover:bg-hover"
       }`}
@@ -278,22 +279,19 @@ function EarlierTeams() {
 /** An earlier team's DMs, under a way back to the project's topics. */
 function EarlierTeam({ onPicked, words }: { onPicked: () => void; words: string }) {
   const view = useTopicsList();
-  const navigate = useNavigate();
   const stopped = (useStoppedDeployments().data ?? []).find((d) => d.id === view.earlier);
   const name = view.teams.find((t) => t.id === stopped?.teamId)?.config.name ?? view.earlier;
   const dms = view.topics.filter((t) => t.kind === "dm" && topicMatches(t, view.title(t), words));
   return (
     <div className="flex flex-col pt-2">
-      <button
-        type="button"
-        onClick={() =>
-          navigate({ to: "/projects/$project/topics", params: { project: view.project.id } })
-        }
-        className="flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-[13px] text-tx3 outline-none hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
+      <Link
+        to="/projects/$project/topics"
+        params={{ project: view.project.id }}
+        className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] !text-tx3 outline-none hover:bg-hover hover:!text-tx focus-visible:outline-2 focus-visible:outline-focus"
       >
         <BackIcon />
         Topics
-      </button>
+      </Link>
       <DividerTitle count={dms.length}>{name}</DividerTitle>
       {view.list.isPending ? (
         <Loading rows={3} />

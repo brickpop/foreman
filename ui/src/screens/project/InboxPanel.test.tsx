@@ -57,13 +57,13 @@ const done = (n: number) =>
   }) as unknown as Review;
 
 /** The panel, its preview held as ReviewTreeProvider holds it. */
-function Panel() {
+function Panel({ onPicked }: { onPicked: () => void }) {
   const [held, hold] = useState<Held>();
   shared.tree = { held, hold: (h) => hold(h as Held) };
-  return <InboxPanel onPicked={() => {}} />;
+  return <InboxPanel onPicked={onPicked} />;
 }
 
-async function show(requests: Request[], reviews: Review[]) {
+async function show(requests: Request[], reviews: Review[], onPicked = () => {}) {
   const client = {
     requests: { list: async () => requests },
     reviews: { list: async () => reviews },
@@ -73,7 +73,7 @@ async function show(requests: Request[], reviews: Review[]) {
     (
       <ClientContext.Provider value={client}>
         <QueryClientProvider client={new QueryClient()}>
-          <Panel />
+          <Panel onPicked={onPicked} />
         </QueryClientProvider>
       </ClientContext.Provider>
     ) as ReactNode,
@@ -102,6 +102,19 @@ it("previews Needs you's first on arrival; ↓ moves the focus, and the preview 
   expect(previewedTitle()).toBe("Done 1");
   await press("ArrowDown"); // the last: stays
   expect(previewedTitle()).toBe("Done 1");
+});
+
+it("leaves the panel open on a click that opens an entry in a new tab", async () => {
+  const picked = vi.fn();
+  await show([question("q1", "Ship it?")], [done(1)], picked);
+  for (const entry of entries()) {
+    await click(entry, { ctrlKey: true });
+    await click(entry, { metaKey: true });
+    await click(entry, { shiftKey: true });
+  }
+  expect(picked).not.toHaveBeenCalled();
+  await click(entries()[0]);
+  expect(picked).toHaveBeenCalledOnce();
 });
 
 it("shows Done open, its first 10, then Show more, which brings the rest and its first focused", async () => {

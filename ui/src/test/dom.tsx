@@ -83,8 +83,11 @@ export async function type(
 }
 
 /** Clicks an element, then waits for what it started (a request, its result) to show. */
-export async function click(el: HTMLElement): Promise<void> {
-  await act(async () => el.click());
+export async function click(el: HTMLElement, keys?: MouseEventInit): Promise<void> {
+  await act(async () => {
+    if (keys) el.dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys }));
+    else el.click();
+  });
   await settle();
 }
 

@@ -115,3 +115,15 @@ export function keepWidth(px: number) {
     // Storage blocked: the start width next time.
   }
 }
+
+/** A click that opens a link elsewhere (a new tab or window, a download) and leaves this page as
+ * it is, as the router's links do: a pick that does so doesn't close the panel either. */
+export function isNewTabClick(e: {
+  button: number;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}): boolean {
+  return e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+}

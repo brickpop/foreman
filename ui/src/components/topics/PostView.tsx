@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { Instance, Post, PostTag, Request, Team } from "../../api/client";
 import { agentOf, waitingReason, when } from "../../app/model";
 import { reviewOf, sessionOf } from "../../app/project";
@@ -6,7 +6,7 @@ import type { SendingPost } from "../../app/queries";
 import { sentence } from "../../app/text";
 import type { Accent } from "../../app/theme";
 import { authorName } from "../../app/topics";
-import { Button, LeadTag } from "../ui";
+import { buttonClass, LeadTag } from "../ui";
 import { ActorName, Avatar } from "./Actor";
 import { PostText } from "./PostText";
 
@@ -154,15 +154,16 @@ function Author({ post, ctx, linked }: { post: Post; ctx: PostContext; linked: b
   );
 }
 
-/** Under its text, as buttons: the links the server checked (a branch, a wiki entry, a request). */
+/** Under its text, as links that look like buttons (a Ctrl/Cmd or middle click opens a new tab):
+ * the pages the server checked (a branch, a wiki entry, a request). */
 function Links({ post, ctx }: { post: Post; ctx: PostContext }) {
-  const navigate = useNavigate();
   const request = post.requestId ? ctx.requests.find((r) => r.id === post.requestId) : undefined;
   if (!post.branch && !post.wikiPath && !post.requestId) return null;
   // A branch opens in the repo holding it, or offers each one; gone from all (merged and
   // pruned), it is only its name.
   const holding = post.branch ? ctx.branchRepos(post.branch) : [];
   const branch = post.branch;
+  const look = `${buttonClass("tiny")} !text-tx3`;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {branch && holding.length === 0 && (
@@ -170,50 +171,41 @@ function Links({ post, ctx }: { post: Post; ctx: PostContext }) {
       )}
       {branch &&
         holding.map((r) => (
-          <Button
+          <Link
             key={r.id}
-            variant="tiny"
-            onClick={() =>
-              navigate({
-                to: "/projects/$project/repos/$repo",
-                params: { project: ctx.project, repo: r.id },
-                search: { branch },
-              })
-            }
+            to="/projects/$project/repos/$repo"
+            params={{ project: ctx.project, repo: r.id }}
+            search={{ branch }}
+            className={look}
           >
             {holding.length === 1 ? "Open branch" : `Open branch in ${r.name}`}
-          </Button>
+          </Link>
         ))}
       {post.wikiPath && (
-        <Button
-          variant="tiny"
-          onClick={() =>
-            navigate({
-              to: "/projects/$project/wiki",
-              params: { project: ctx.project },
-              search: { entry: post.wikiPath },
-            })
-          }
+        <Link
+          to="/projects/$project/wiki"
+          params={{ project: ctx.project }}
+          search={{ entry: post.wikiPath }}
+          className={look}
         >
           Open in wiki
-        </Button>
+        </Link>
       )}
-      {post.requestId && (
-        <Button
-          variant="tiny"
-          onClick={() =>
-            request?.kind === "review" && request.reviewId
-              ? navigate(reviewOf(ctx.project, request.reviewId))
-              : navigate({
-                  to: "/projects/$project/inbox",
-                  params: { project: ctx.project },
-                  search: { request: post.requestId },
-                })
-          }
-        >
-          Review it
-        </Button>
-      )}
+      {post.requestId &&
+        (request?.kind === "review" && request.reviewId ? (
+          <Link {...reviewOf(ctx.project, request.reviewId)} className={look}>
+            Review it
+          </Link>
+        ) : (
+          <Link
+            to="/projects/$project/inbox"
+            params={{ project: ctx.project }}
+            search={{ request: post.requestId }}
+            className={look}
+          >
+            Review it
+          </Link>
+        ))}
     </div>
   );
 }

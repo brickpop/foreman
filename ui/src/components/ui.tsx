@@ -35,6 +35,14 @@ export type ButtonProps = ComponentProps<"button"> & {
   busy?: boolean;
 };
 
+/** A button's look: for a link that goes to a page but looks like a button (a Ctrl/Cmd or middle
+ * click opens it in a new tab), add `!` to its text colour, as a link's own colour
+ * (styles.css) wins over a plain one. */
+export function buttonClass(variant: keyof typeof buttonVariants = "secondary"): string {
+  const size = buttonSizes[variant] ?? "rounded-[7px] px-3.5 py-[7px] text-[13px]";
+  return `${size} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${buttonVariants[variant]}`;
+}
+
 /** A button; disabled is real (not focusable as an action, dimmed). */
 export function Button({
   variant = "secondary",
@@ -44,13 +52,12 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const size = buttonSizes[variant] ?? "rounded-[7px] px-3.5 py-[7px] text-[13px]";
   return (
     <button
       type="button"
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`${size} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-45 ${buttonVariants[variant]} ${busy ? "inline-flex items-center gap-2" : ""} ${className}`}
+      className={`${buttonClass(variant)} disabled:opacity-45 ${busy ? "inline-flex items-center gap-2" : ""} ${className}`}
       {...props}
     >
       {busy && <Spinner />}

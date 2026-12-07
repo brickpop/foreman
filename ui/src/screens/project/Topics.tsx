@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Post, Topic } from "../../api/client";
 import { useMarkRead, useTopicPosts } from "../../app/queries";
@@ -15,7 +15,7 @@ import {
 import { ActorName } from "../../components/topics/Actor";
 import { Composer } from "../../components/topics/Composer";
 import { PostView } from "../../components/topics/PostView";
-import { Button, Empty, Loading } from "../../components/ui";
+import { Button, buttonClass, Empty, Loading } from "../../components/ui";
 import { BarActions } from "../Project";
 import { usePostContext } from "./usePostContext";
 import { useTopicsList } from "./useTopicsList";
@@ -78,7 +78,6 @@ function inIt(topic: Topic, posts: Post[]): string[] {
 /** A topic: who is in it, its posts (oldest at the top), and the composer. */
 function TopicView({ topic }: { topic: Topic }) {
   const view = useTopicsList();
-  const navigate = useNavigate();
   const posts = useTopicPosts(view.project.id, topic);
   const markRead = useMarkRead(view.project.id);
   const ctx = usePostContext();
@@ -177,18 +176,14 @@ function TopicView({ topic }: { topic: Topic }) {
     <div className="flex h-full min-h-0 flex-col">
       {card && (
         <BarActions>
-          <Button
-            variant="small"
-            onClick={() =>
-              navigate({
-                to: "/projects/$project/board",
-                params: { project: view.project.id },
-                search: { card: card.path },
-              })
-            }
+          <Link
+            to="/projects/$project/board"
+            params={{ project: view.project.id }}
+            search={{ card: card.path }}
+            className={`${buttonClass("small")} !text-tx2`}
           >
             Open card
-          </Button>
+          </Link>
         </BarActions>
       )}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-6 py-2">

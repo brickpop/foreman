@@ -1,11 +1,12 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import type { Request, Review, Team } from "../../api/client";
 import { entryId, type InboxEntry } from "../../app/inbox";
 import { agentOf } from "../../app/model";
 import { reviewOf } from "../../app/project";
 import { useRepoName, useReviews, useTeams } from "../../app/queries";
 import { statusLabel } from "../../app/reviews";
+import { isNewTabClick } from "../../app/sidePanel";
 import { firstLine } from "../../components/AgentText";
 import { BackIcon, CheckIcon } from "../../components/icons";
 import { DividerTitle, Loading } from "../../components/ui";
@@ -193,7 +194,7 @@ function Entry({
     "data-entry": entryId(e),
     tabIndex: stop ? 0 : -1,
     title,
-    onClick: onPicked,
+    onClick: (m: MouseEvent) => isNewTabClick(m) || onPicked(),
     className: look,
   });
   const lines = (title: string, about: string) => (

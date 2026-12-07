@@ -202,6 +202,8 @@ Project state text (Dashboard): `needs you` `--attnTx`, `on track` `--ok`, `idle
 
 **Busy** (any variant; the CEO, 2026-11-11): while its action runs, a button shows a **spinner** before its label and is disabled (`Button busy`, `aria-busy`), its label saying so (`Deleting 3 branches`). The spinner (`Spinner`: 14px, a 2px ring in the text's color, its top open, turning) also marks a wait in running text (`Reading the branches of api…`, an agent starting).
 
+**A link that looks like a button** (it goes to another page: a post's Open branch, Open card) is a real link with the button's look (`buttonClass` in `components/ui.tsx`, its text colour marked `!`, as a link's own colour wins over a plain one), so a Ctrl/Cmd or middle click opens it in a new tab.
+
 **Request option buttons** follow their position: option 1 is primary (600); option 2 is outline with `--tx`; options 3+ are outline with `--tx2`. Size `7px 14px`, 13.5px on the Dashboard and 13px in the project's Inbox (Needs you).
 
 ## Form controls

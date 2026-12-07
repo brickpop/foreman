@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, type ReactNode } from "react";
+import { act, type MouseEvent, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   ApiError,
@@ -30,7 +30,7 @@ vi.mock("@tanstack/react-router", () => ({
   }: {
     children: ReactNode;
     search?: typeof search;
-    onClick?: () => void;
+    onClick?: (e: MouseEvent) => void;
     className?: string;
   }) => (
     <a
@@ -39,7 +39,7 @@ vi.mock("@tanstack/react-router", () => ({
       className={className}
       onClick={(e) => {
         e.preventDefault();
-        onClick?.();
+        onClick?.(e);
         if (to) search = to;
       }}
     >
@@ -220,6 +220,18 @@ it("lists the topics newest first, says which are unread and whom one waits on",
   expect(row("Auth cleanup")?.tabIndex).toBe(-1);
 });
 
+it("leaves the panel open on a click that opens a topic in a new tab", async () => {
+  const picked = vi.fn();
+  await show(<TopicsPanel onPicked={picked} />);
+  const r = row("Auth cleanup") as HTMLElement;
+  await click(r, { ctrlKey: true });
+  await click(r, { metaKey: true });
+  await click(r, { shiftKey: true });
+  expect(picked).not.toHaveBeenCalled();
+  await click(r);
+  expect(picked).toHaveBeenCalledOnce();
+});
+
 it("previews the first unread topic at its New divider, and marks it read once its newest is seen", async () => {
   await show();
   expect(row("Release plan")?.getAttribute("aria-current")).toBe("true");
@@ -396,22 +408,19 @@ it("starts a card's topic with its first comment", async () => {
   });
 });
 
-it("opens a post's branch in the repo holding it, and names one merged away", async () => {
+// Where each link goes: components/topics/PostView.test.tsx.
+it("links a post's branch in the repo holding it, and names one merged away", async () => {
   repos = [{ id: "api", branches: [{ name: "main" }, { name: "wt/ledger/fronty/topics-page" }] }];
   posts[1] = [
     post(12, { branch: "wt/ledger/fronty/topics-page" }),
     post(13, { branch: "wt/ledger/fronty/gone" }),
   ];
   await show();
-  await click(button("Open branch"));
-  expect(navigate).toHaveBeenCalledWith({
-    to: "/projects/$project/repos/$repo",
-    params: { project: "ledger", repo: "api" },
-    search: { branch: "wt/ledger/fronty/topics-page" },
-  });
+  const [held, gone] = document.querySelectorAll("article");
+  expect([...held.querySelectorAll("a")].map((a) => a.textContent)).toContain("Open branch");
   // Gone from every repo: its name only.
-  expect(document.querySelectorAll("article")[1].textContent).toContain("wt/ledger/fronty/gone");
-  expect(document.querySelectorAll("article")[1].querySelector("button")).toBeNull();
+  expect(gone.textContent).toContain("wt/ledger/fronty/gone");
+  expect([...gone.querySelectorAll("a")].map((a) => a.textContent)).not.toContain("Open branch");
 });
 
 it("says how each tag stands: waiting, failed or expired", async () => {

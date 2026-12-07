@@ -35,7 +35,7 @@ Decided by the CEO, 2026-10-18 (journey gap G2):
 
 ## The page
 
-`/chief-of-staff` (`?start=create-team`, `?start=hire&team=<id>`, `?start=refine&team=<id>&agent=<id>`), a full page in the main area (a terminal needs the width). Reached from `+ New team` ([Settings → Teams](./settings.md#teams) and the setup checklist), a team's **Hire** and an agent's **Refine with Chief of Staff**; it has no rail entry of its own (the CEO, 2026-10-18: `+ New team` is it). Each entry point gives the session an opening line, as the goal is a lead's ([Agent runtime → Lazy starts](../architecture/agent-runtime.md#lazy-starts)): `Create a new team.`, `Hire someone for <Team>.`, `Refine <Name> of <Team>.`; the bare URL gives none.
+`/chief-of-staff` (`?start=create-team`, `?start=hire&team=<id>`, `?start=refine&team=<id>&agent=<id>`), a full page in the main area (a terminal needs the width). Reached from `+ New team` ([Settings → Teams](./settings.md#teams) and the setup checklist), a team's **Hire** and an agent's **Refine with Chief of Staff**; it has no rail entry of its own (the CEO, 2026-10-18: `+ New team` is it). Each entry point gives the session an opening line, as the goal is a lead's ([Agent runtime → Lazy starts](../architecture/agent-runtime.md#lazy-starts)): `Create a new team.`, `Hire someone for <Team>.`, `Refine <Name> of <Team>.`; the bare URL gives none, and so does a team or member that doesn't exist: the line is made only from the names of real ones, never from the URL's own text, as anyone (an agent's link) can write that URL (Audy). The server also refuses an opener holding a line break or any other control character (400 INVALID): a link anyone can write must never press Enter or an escape in the session (Audy, 2026-12-07).
 
 A 1-2-3 flow:
 

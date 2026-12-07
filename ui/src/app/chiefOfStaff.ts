@@ -25,24 +25,20 @@ export function useOpenChiefOfStaff(): (search: CosSearch) => void {
   return (search) => navigate({ to: "/chief-of-staff", search });
 }
 
-/** The session's opening line for what the page was opened for ("" for
- * none), typed in as the CEO's first words. */
+/** The session's opening line for what the page was opened for, typed in as the CEO's first
+ * words: built only from the names of a team and a member that exist, never from the URL's own
+ * text, as anyone can write a link to this page (Audy). "" for none, or for a team or member
+ * that doesn't exist. */
 export function openerOf(search: CosSearch, teams: Team[]): string {
+  if (search.start === "create-team") return "Create a new team.";
   const team = teams.find((t) => t.id === search.team);
-  const teamName = team?.config.name || search.team;
-  switch (search.start) {
-    case "create-team":
-      return "Create a new team.";
-    case "hire":
-      return `Hire someone for ${teamName}.`;
-    case "refine": {
-      const agent = search.agent ?? "";
-      const name = team?.config.agents[agent]?.name || agent;
-      return `Refine ${name} of ${teamName}.`;
-    }
-    default:
-      return "";
-  }
+  if (!team) return "";
+  const teamName = team.config.name || team.id;
+  if (search.start === "hire") return `Hire someone for ${teamName}.`;
+  const agent = search.agent ?? "";
+  if (search.start === "refine" && Object.hasOwn(team.config.agents, agent))
+    return `Refine ${team.config.agents[agent].name || agent} of ${teamName}.`;
+  return "";
 }
 
 /** The soul fields the preview shows, as they read. */

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
+	"unicode"
 
 	"github.com/brickpop/foreman/internal/cos"
 	"github.com/brickpop/foreman/internal/harness"
@@ -39,6 +41,13 @@ func cosRoutes(mux *http.ServeMux, c ChiefOfStaff) {
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "expected {opener}")
+			return
+		}
+		// The opener is typed into the session as the CEO's words, one line
+		// then Enter: a control character in it (a line break, an escape)
+		// would act as a key. A link anyone can write fills it (Audy).
+		if strings.ContainsFunc(req.Opener, unicode.IsControl) {
+			writeError(w, http.StatusBadRequest, "INVALID", "The opener is one line of text: take out its line breaks and control characters.")
 			return
 		}
 		term, err := c.Start(r.Context(), req.Opener)

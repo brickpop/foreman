@@ -1,13 +1,18 @@
+import { useRouter } from "@tanstack/react-router";
+import { type ReactNode, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { appLink } from "../../app/appLinks";
+import { projectName } from "../../app/model";
+import { useProjects } from "../../app/queries";
+import { isNewTabClick } from "../../app/sidePanel";
 import { asciiHost } from "../../app/text";
 import { blocks } from "../Markdown";
 
-// A post's text (wiki/product/features/topics.md#a-post): an agent's Markdown, shown so it can
-// only be text. Raw HTML stays text, an image is never loaded (a link to it instead), a link
-// leaves Foreman in a new tab saying where it goes, and a link that looks like a page of the app
-// stays plain text, a full address of Foreman's own included: in-app links come only from a post's
-// checked fields (PostView).
+// A post's text (wiki/product/features/topics.md#what-a-post-can-show): an agent's Markdown,
+// shown so it can only be text. Raw HTML stays text, an image is never loaded (a link to it
+// instead), a web link leaves Foreman in a new tab saying where it goes, and a full address of a
+// Foreman page opens it in place, saying which (app/appLinks). Any other link stays plain text.
 
 /** A web or mail address: the only links a post's text may hold. */
 const outside = /^(https?:|mailto:)/i;
@@ -38,13 +43,52 @@ function textHost(text: string): string | undefined {
   return undefined;
 }
 
-/** Whether a link goes to Foreman itself: an app page, which a post's text may not link to. */
-function ownPage(href: string): boolean {
+/** Whether a link goes to Foreman's own origin: an in-app link, if it is a page (AppLink). */
+function ownOrigin(href: string): boolean {
   try {
     return typeof window !== "undefined" && new URL(href).origin === window.location.origin;
   } catch {
     return false;
   }
+}
+
+/** A Foreman address: a link to its page, a plain click opening it in place and a Ctrl/Cmd or
+ * middle click in a new tab, with where it goes after it; a bare address (its text the address
+ * itself) shows only where it goes. Plain text when it isn't a page a post may link to. */
+function AppLink({
+  href,
+  project,
+  children,
+}: {
+  href: string;
+  project?: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const projects = useProjects();
+  const here = {
+    origin: window.location.origin,
+    project,
+    projectName: (id: string) => projectName(projects.data, id),
+  };
+  const link = appLink(href, here, router);
+  if (!link) return <>{children}</>;
+  const bare = plain(children).trim() === href.trim();
+  return (
+    <>
+      <a
+        href={link.to}
+        onClick={(e) => {
+          if (isNewTabClick(e)) return;
+          e.preventDefault();
+          router.navigate({ href: link.to });
+        }}
+      >
+        {bare ? link.note : children}
+      </a>
+      {!bare && <span className="text-tx3"> ({link.note})</span>}
+    </>
+  );
 }
 
 /** The plain text of a node's children, for comparing a link's text with its host. */
@@ -54,37 +98,48 @@ function plain(children: React.ReactNode): string {
   return "";
 }
 
-const components: Components = {
-  ...blocks,
-  a: ({ href, children }) => {
-    if (!href || !outside.test(href) || ownPage(href)) return <>{children}</>;
-    const host = hostNote(href, plain(children));
-    return (
-      <>
-        <a href={href} target="_blank" rel="noopener noreferrer">
-          {children}
-        </a>
-        {host && <span className="text-tx3"> ({host})</span>}
-      </>
-    );
-  },
-  img: ({ src, alt }) => {
-    const href = typeof src === "string" ? src : "";
-    const label = `${alt || href} (image)`;
-    if (!outside.test(href) || ownPage(href)) return <>{label}</>;
-    const host = hostNote(href, alt || href);
-    return (
-      <>
-        <a href={href} target="_blank" rel="noopener noreferrer">
-          {label}
-        </a>
-        {host && <span className="text-tx3"> ({host})</span>}
-      </>
-    );
-  },
-};
+/** The renderers for a post's text in a project (the one in view: a link into another names it). */
+function componentsFor(project?: string): Components {
+  return {
+    ...blocks,
+    a: ({ href, children }) => {
+      if (!href || !outside.test(href)) return <>{children}</>;
+      if (ownOrigin(href))
+        return (
+          <AppLink href={href} project={project}>
+            {children}
+          </AppLink>
+        );
+      const host = hostNote(href, plain(children));
+      return (
+        <>
+          <a href={href} target="_blank" rel="noopener noreferrer">
+            {children}
+          </a>
+          {host && <span className="text-tx3"> ({host})</span>}
+        </>
+      );
+    },
+    // Never loaded, and one of Foreman's own stays text: an image isn't a page.
+    img: ({ src, alt }) => {
+      const href = typeof src === "string" ? src : "";
+      const label = `${alt || href} (image)`;
+      if (!outside.test(href) || ownOrigin(href)) return <>{label}</>;
+      const host = hostNote(href, alt || href);
+      return (
+        <>
+          <a href={href} target="_blank" rel="noopener noreferrer">
+            {label}
+          </a>
+          {host && <span className="text-tx3"> ({host})</span>}
+        </>
+      );
+    },
+  };
+}
 
-export function PostText({ text }: { text: string }) {
+export function PostText({ text, project }: { text: string; project?: string }) {
+  const components = useMemo(() => componentsFor(project), [project]);
   return (
     <div className="wiki post min-w-0 break-words">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>

@@ -47,7 +47,7 @@ GET    /api/folders/branches                  ?path= a repo folder's branches, t
 GET    /api/teams | /api/teams/:id            definitions, with version and problems; `order` lists the agents in the file's order (the `agents` map loses it)
 PUT    /api/teams/:id/agents/:agent           {soul, version}: saves one soul in the team file (version-guarded) → the team
 
-POST   /api/cos                              {opener}: starts the Chief of Staff's session, or types the opener into the running one → {terminal: "cos", proposal: the one on screen or null}; 409 NOT_READY (Podman), 409 NOT_CONNECTED (the default profile)
+POST   /api/cos                              {opener}: starts the Chief of Staff's session, or types the opener into the running one → {terminal: "cos", proposal: the one on screen or null}; 400 INVALID for an opener holding a line break or any other control character, as it is typed as the CEO's one line (a link anyone can write fills it); 409 NOT_READY (Podman), 409 NOT_CONNECTED (the default profile)
 DELETE /api/cos                              stops it (the CEO left the page); the proposal goes with it
 POST   /api/cos/proposal                     {id}: writes proposal id, the one on screen; one commit → the team; 409 STALE (replaced, or none), 409 CONFLICT (the team changed since: the CoS is asked again), 400 INVALID
 

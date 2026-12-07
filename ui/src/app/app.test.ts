@@ -596,3 +596,32 @@ describe("nameRefusal", () => {
     expect(nameRefusal(null)).toBeUndefined();
   });
 });
+
+import { instanceStatusLabel } from "./model";
+
+describe("an instance status's name", () => {
+  it("is the CEO's word for each status, the same on every screen", () => {
+    const words = [
+      "running",
+      "awaiting",
+      "starting",
+      "queued",
+      "asleep",
+      "idle",
+      "done",
+      "stopped",
+    ];
+    expect(words.map(instanceStatusLabel)).toEqual([
+      "working",
+      "needs you",
+      "starting",
+      "waiting to start",
+      "asleep",
+      "idle",
+      "done",
+      "stopped",
+    ]);
+    // An unknown one shows as it is, rather than as nothing.
+    expect(instanceStatusLabel("rebooting")).toBe("rebooting");
+  });
+});

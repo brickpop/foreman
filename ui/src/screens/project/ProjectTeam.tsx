@@ -1,7 +1,15 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Cleaned, Cleanup, Instance, Team } from "../../api/client";
-import { agentOf, projectName, reloadLine, reloadOf, roleLabel, when } from "../../app/model";
+import {
+  agentOf,
+  instanceStatusLabel,
+  projectName,
+  reloadLine,
+  reloadOf,
+  roleLabel,
+  when,
+} from "../../app/model";
 import { latestStopped, sessionOf, teamView, teamViews } from "../../app/project";
 import {
   useCleanUp,
@@ -208,7 +216,9 @@ function AgentRow({
     <div className="grid grid-cols-[auto_minmax(140px,220px)_1fr_auto] items-start gap-3 border-b border-line px-4 py-3 last:border-b-0">
       {/* An earlier team's worktree has no instance, so no status. */}
       <span className="mt-[6px] size-2">
-        {instance && <Dot status={instance.status} size={8} title={instance.status} />}
+        {instance && (
+          <Dot status={instance.status} size={8} title={instanceStatusLabel(instance.status)} />
+        )}
       </span>
       <span className="flex min-w-0 flex-col">
         <span className="flex items-center gap-1.5">

@@ -151,7 +151,7 @@ Fonts: **Geist** (400/500/600/700) for UI and **Geist Mono** (variable) for code
 
 ## Status colors
 
-Instance status ([Instance](../models/instance.md)) maps to one color everywhere (dots, rings, text):
+Instance status ([Instance](../models/instance.md)) maps to one color everywhere (dots, rings, text), and to one name, a dot's tooltip and what screen readers hear (`instanceStatusLabel` in `app/model.ts`: running is `working`, awaiting `needs you`, queued `waiting to start`, the others their own word):
 
 | Status | Color |
 |---|---|

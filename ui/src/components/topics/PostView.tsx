@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 import type { Instance, Post, PostTag, Request, Team } from "../../api/client";
-import { agentOf, waitingReason, when } from "../../app/model";
+import { agentOf, instanceStatusLabel, waitingReason, when } from "../../app/model";
 import { reviewOf, sessionOf } from "../../app/project";
 import { type SendingPost, useStopWaiting } from "../../app/queries";
 import { sentence } from "../../app/text";
 import type { Accent } from "../../app/theme";
 import { authorName } from "../../app/topics";
-import { Button, buttonClass, LeadTag } from "../ui";
+import { Button, buttonClass, Dot, LeadTag } from "../ui";
 import { ActorName, Avatar } from "./Actor";
 import { PostText } from "./PostText";
 
@@ -137,6 +137,10 @@ function Author({ post, ctx, linked }: { post: Post; ctx: PostContext; linked: b
   const earlier = team !== ctx.team;
   const teamId = team.split("@")[0];
   const other = earlier && (ctx.teams.find((t) => t.id === teamId)?.config.name || teamId);
+  // Its status now, not when it posted (the CEO, 2026-12-07): stopped with no instance, as on
+  // Team, so an earlier team's agent too.
+  const status =
+    ctx.instances.find((i) => i.id === post.author && i.deploymentId === team)?.status ?? "stopped";
   // A grouped post's header is out of sight: its name is text, never a Tab stop nobody sees.
   return (
     <span className="inline-flex items-baseline gap-1.5">
@@ -153,6 +157,10 @@ function Author({ post, ctx, linked }: { post: Post; ctx: PostContext; linked: b
           {name}
         </Link>
       )}
+      <span className="self-center">
+        <Dot status={status} title={instanceStatusLabel(status)} />
+      </span>
+      <span className="sr-only">, {instanceStatusLabel(status)}</span>
       {post.authorKind === "lead" && <LeadTag name={name} />}
       {other && <span className="text-[12px] text-tx3">· {other}</span>}
     </span>

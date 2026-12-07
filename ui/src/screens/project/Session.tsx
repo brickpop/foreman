@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Instance, type Team, useClient } from "../../api/client";
-import { agentOf, plural, slotsTaken } from "../../app/model";
+import { agentOf, instanceStatusLabel, plural, slotsTaken } from "../../app/model";
 import { latestStopped } from "../../app/project";
 import {
   keys,
@@ -116,7 +116,7 @@ export function Session() {
     <div className="flex h-full min-h-0 flex-col">
       {/* Under 760px, room on the left for the menu button, as the project's bar has. */}
       <div className="flex h-(--barH) shrink-0 items-center gap-2.5 border-b border-line px-4 max-[760px]:pl-14">
-        <Dot status={d.status} title={d.status} />
+        <Dot status={d.status} title={instanceStatusLabel(d.status)} />
         <h1 className="m-0 min-w-16 truncate text-[15px] font-semibold">
           {projectNameOf(project)}{" "}
           <span className="font-normal text-tx3">
@@ -237,7 +237,7 @@ function AgentTabs({
         onClick={() => onClick(i.id)}
         className={`flex shrink-0 items-center gap-2 px-3 py-2.5 font-medium ${on ? "text-tx shadow-[inset_0_-2px_0_var(--acc)]" : "text-tx3 hover:text-tx2"}`}
       >
-        <Dot status={i.status} size={8} title={i.status} />
+        <Dot status={i.status} size={8} title={instanceStatusLabel(i.status)} />
         {soul?.name ?? i.agentId}
         {i.agentId === team?.config.lead && <LeadTag name={soul?.name ?? i.agentId} />}
         {waiting.has(i.id) && <Dot title="Waiting on you" />}

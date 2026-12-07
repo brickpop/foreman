@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { RouterContextProvider } from "@tanstack/react-router";
-import { expect, it } from "vitest";
-import type { Post, Request } from "../../api/client";
+import { describe, expect, it } from "vitest";
+import type { Instance, Post, Request } from "../../api/client";
 import { router } from "../../app/router";
 import { render } from "../../test/dom";
 import { type PostContext, PostView } from "./PostView";
@@ -84,4 +84,41 @@ it("names a long post's toggle by whose post it is", async () => {
       b.getAttribute("aria-label"),
     ),
   ).toEqual(["Show more of fronty's post", "Show more of your post"]);
+});
+
+describe("an agent's post", () => {
+  /** The status its dot shows beside the author's name, as heard; none without a dot. */
+  async function status(p: Post, instances: Instance[] = []) {
+    await render(
+      <RouterContextProvider router={router}>
+        <PostView post={p} ctx={{ ...ctx, instances }} />
+      </RouterContextProvider>,
+    );
+    const dot = document.querySelector("header [title]");
+    const heard = document.querySelector("header .sr-only")?.textContent;
+    document.body.replaceChildren();
+    return dot ? `${dot.getAttribute("title")}|${heard}` : undefined;
+  }
+  const running = { id: "fronty@ledger", deploymentId: "core@ledger", status: "running" };
+
+  it("shows its agent's status now beside its name, heard by screen readers", async () => {
+    expect(await status(post({}), [running as Instance])).toBe("working|, working");
+    expect(await status(post({}), [{ ...running, status: "awaiting" } as Instance])).toBe(
+      "needs you|, needs you",
+    );
+  });
+
+  it("shows stopped for an agent with no instance, and for an earlier team's", async () => {
+    expect(await status(post({}))).toBe("stopped|, stopped");
+    expect(await status(post({ deploymentId: "old@ledger" }), [running as Instance])).toBe(
+      "stopped|, stopped",
+    );
+  });
+
+  it("shows no dot on the CEO's posts or Foreman's", async () => {
+    expect(await status(post({ author: "ceo", authorKind: "ceo" }), [running as Instance])).toBe(
+      undefined,
+    );
+    expect(await status(post({ authorKind: "foreman" }), [running as Instance])).toBe(undefined);
+  });
 });

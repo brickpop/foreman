@@ -437,3 +437,20 @@ export function nameRefusal(
 export function saysLead(name: string): boolean {
   return /(^|[^a-z])lead/i.test(name); // not \b: QA_lead says it too
 }
+
+/** An instance status in the CEO's words, as its dot's tooltip and what screen readers hear
+ * (Dessy, 2026-12-07): one name for each status on every screen. */
+const statusLabels: Record<string, string> = {
+  running: "working",
+  awaiting: "needs you",
+  starting: "starting",
+  queued: "waiting to start",
+  asleep: "asleep",
+  idle: "idle",
+  done: "done",
+  stopped: "stopped",
+};
+
+export function instanceStatusLabel(status: string): string {
+  return statusLabels[status] ?? status;
+}

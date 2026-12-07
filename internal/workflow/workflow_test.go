@@ -91,6 +91,9 @@ type messages struct {
 	// refuse is what Contribute answers before it writes anything (a topic
 	// the caller may not post in).
 	refuse error
+	// owes is the message whose tag a contribution's author still owes an
+	// answer in its topic (0: none).
+	owes int64
 }
 
 // keep records a message sent, in one shape for all: from, to, its kind,
@@ -120,18 +123,21 @@ func (m *messages) Handoff(_ context.Context, c teamtools.Caller, to, card, bran
 	return m.keep(sentMessage{DeploymentID: c.Deployment.ID, FromInstance: c.Instance.ID, ToInstance: to, Kind: "handoff", Body: summary, ArtifactRef: branch})
 }
 
-func (m *messages) Contribute(_ context.Context, c teamtools.Caller, topic, title string, write func() (string, error)) (store.Message, error) {
+func (m *messages) Contribute(_ context.Context, c teamtools.Caller, topic, title string, write func() (string, error)) (messaging.Contributed, error) {
 	if m.refuse != nil {
-		return store.Message{}, m.refuse
+		return messaging.Contributed{}, m.refuse
 	}
 	path, err := write()
 	if err != nil {
-		return store.Message{}, err
+		return messaging.Contributed{}, err
 	}
 	msg, err := m.keep(sentMessage{DeploymentID: c.Deployment.ID, FromInstance: c.Instance.ID, ToInstance: c.LeadInstance(), Kind: "contribute",
-		Body: title + ", in " + path + ".", ArtifactRef: path})
+		Body: "Contribution: " + title, ArtifactRef: path})
 	msg.Artifact = path
-	return msg, err
+	if topic == "" {
+		topic = c.Instance.AgentID + ":" + messaging.SlugOf(title)
+	}
+	return messaging.Contributed{Message: msg, Topic: topic, Owes: m.owes}, err
 }
 
 // teams fakes the instance manager: the deployments running, those stopped,
@@ -547,7 +553,7 @@ func TestContributeSavesADraftAndTellsTheLead(t *testing.T) {
 	text := f.ok("tove", "contribute", map[string]string{"kind": "finding", "title": "Flaky settle test!", "body": "It fails 1 in 20.", "author": "mara"})
 	// The path on disk: the same for the lead in its container.
 	path := filepath.Join(f.root, "ledger", "files", "shared", "contributions", "2026-10-16-tove-flaky-settle-test.md")
-	if text != "Filed "+path+"." {
+	if text != "Filed "+path+", posted as #1 in tove:flaky-settle-test." {
 		t.Errorf("%q", text)
 	}
 	data, err := os.ReadFile(path)
@@ -566,20 +572,33 @@ func TestContributeSavesADraftAndTellsTheLead(t *testing.T) {
 		t.Errorf("the HQ changed: %q", status)
 	}
 	if len(f.m.sent) != 1 || f.m.sent[0].ToInstance != "mara@ledger" || f.m.sent[0].Kind != "contribute" ||
-		f.m.sent[0].Body != "Flaky settle test!, in "+path+"." || f.m.sent[0].ArtifactRef != path {
+		f.m.sent[0].Body != "Contribution: Flaky settle test!" || f.m.sent[0].ArtifactRef != path {
 		t.Errorf("sent %+v", f.m.sent)
 	}
 	// The same title again gets its own file, never over the first.
-	if text := f.ok("tove", "contribute", map[string]string{"kind": "note", "title": "Flaky settle test", "body": "Again."}); !strings.HasSuffix(text, "flaky-settle-test-2.md.") {
+	if text := f.ok("tove", "contribute", map[string]string{"kind": "note", "title": "Flaky settle test", "body": "Again."}); !strings.HasSuffix(text, "flaky-settle-test-2.md, posted as #2 in tove:flaky-settle-test.") {
 		t.Errorf("%q", text)
 	}
 	if data, _ := os.ReadFile(path); string(data) != want {
 		t.Errorf("the first was overwritten:\n%s", data)
 	}
 	// The lead's own contribution tells no one.
-	f.ok("mara", "contribute", map[string]string{"kind": "proposal", "title": "Use decimal", "body": "x"})
+	if text := f.ok("mara", "contribute", map[string]string{"kind": "proposal", "title": "Use decimal", "body": "x"}); !strings.HasPrefix(text, "Filed ") || strings.Contains(text, "posted") {
+		t.Errorf("the lead's: %q", text)
+	}
 	if len(f.m.sent) != 2 {
 		t.Errorf("the lead was told of its own: %d", len(f.m.sent))
+	}
+}
+
+// A contribution answers no one: while its author still owes an answer in
+// the topic, the result says so, and which post to answer.
+func TestContributeSaysTheTagStillWaits(t *testing.T) {
+	f := newFixture(t)
+	f.m.owes = 7
+	text := f.ok("tove", "contribute", map[string]string{"kind": "proposal", "title": "Cal design", "body": "Two tables.", "topic": "cal"})
+	if !strings.HasSuffix(text, ", posted as #1 in cal. This answers no one: answer #7 in cal with post().") {
+		t.Errorf("%q", text)
 	}
 }
 

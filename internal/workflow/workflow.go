@@ -104,7 +104,7 @@ type Messages interface {
 	Handoff(ctx context.Context, c teamtools.Caller, to, card, branch, summary string) (store.Message, error)
 	// Contribute posts a contribution for the lead, in topic or a new topic.
 	// write makes the draft and gives its path, once the topic is checked.
-	Contribute(ctx context.Context, c teamtools.Caller, topic, title string, write func() (string, error)) (store.Message, error)
+	Contribute(ctx context.Context, c teamtools.Caller, topic, title string, write func() (string, error)) (messaging.Contributed, error)
 }
 
 // Teams are the deployments a dismissed review's team runs in (the instance
@@ -992,7 +992,12 @@ func (t tool) contribute(ctx context.Context, kind, title, body, topic string) a
 		case err != nil:
 			return teamtools.Refusal("internal", "%v", err)
 		}
-		path = msg.Artifact
+		text := fmt.Sprintf("Filed %s, posted as #%d in %s.", msg.Artifact, msg.ID, msg.Topic)
+		if msg.Owes != 0 {
+			// A contribution answers no one: without this, its author's tag waits on.
+			text += fmt.Sprintf(" This answers no one: answer #%d in %s with post().", msg.Owes, msg.Topic)
+		}
+		return agentlink.Result{Text: text}
 	}
 	return agentlink.Result{Text: "Filed " + path + "."}
 }

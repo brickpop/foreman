@@ -62,7 +62,7 @@ func (m *Messenger) post(ctx context.Context, c teamtools.Caller, name, text str
 		return teamtools.Refusal("internal", "%v", err)
 	}
 	if open == nil {
-		if res, ok := mayPost(c, topic, waiting > 0); !ok {
+		if res, ok := mayPost(c, topic, len(waiting) > 0); !ok {
 			return res
 		}
 	}
@@ -75,7 +75,7 @@ func (m *Messenger) post(ctx context.Context, c teamtools.Caller, name, text str
 		}
 	}
 	switch {
-	case topic.Kind == store.TopicDM && len(tags) == 0 && waiting == 0:
+	case topic.Kind == store.TopicDM && len(tags) == 0 && len(waiting) == 0:
 		// A DM tags the other agent, unless the post is an answer there.
 		other := topic.MemberA
 		if other == c.Instance.ID {
@@ -114,20 +114,20 @@ func mayPost(c teamtools.Caller, topic store.Topic, waiting bool) (agentlink.Res
 		"else in your DMs, or in a topic you open, %s:<slug>", topic.Name, c.Instance.AgentID), false
 }
 
-// waitingIn is how many tags wait on the caller's answer in topic (0 for a
-// topic not made yet), from its own deployment.
-func (m *Messenger) waitingIn(ctx context.Context, c teamtools.Caller, topic int64) (int, error) {
+// waitingIn is the messages whose tags wait on the caller's answer in topic,
+// oldest first (none for a topic not made yet), from its own deployment.
+func (m *Messenger) waitingIn(ctx context.Context, c teamtools.Caller, topic int64) ([]int64, error) {
 	if topic == 0 {
-		return 0, nil
+		return nil, nil
 	}
 	list, err := m.Messages.Waiting(ctx, c.Deployment.ID, c.Instance.ID)
-	n := 0
+	var ids []int64
 	for _, msg := range list {
 		if msg.TopicID == topic {
-			n++
+			ids = append(ids, msg.ID)
 		}
 	}
-	return n, err
+	return ids, err
 }
 
 // reach says whom a post reaches, and why.

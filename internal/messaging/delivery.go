@@ -40,6 +40,11 @@ func deliveryLine(team home.Team, id, topic string, msg store.Message) string {
 	quote, whole := preview(msg.Body)
 	// The quote as it is: its double quotes are single already, so it can't end early.
 	head := fmt.Sprintf("#%d in %s from %s (%s): \"%s\"", msg.ID, topic, nameOf(team, msg.From), reason(msg, id), quote)
+	if msg.Kind == store.KindContribute && msg.Artifact != "" {
+		// Its draft holds all of it, to file without a read: a path Foreman
+		// wrote, not its author.
+		return head + ". Draft: " + msg.Artifact
+	}
 	if whole && msg.Back == 0 && msg.Artifact == "" {
 		return head + " (whole post)"
 	}

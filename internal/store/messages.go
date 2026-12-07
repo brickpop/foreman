@@ -17,6 +17,10 @@ const (
 	MessageFailed    = "failed"
 )
 
+// KindContribute is a contribution's kind: the one message in a topic that
+// answers no tag, so its author still answers with a post.
+const KindContribute = "contribute"
+
 // Message is one message of a topic (wiki/product/models/team-message.md):
 // a post, a handoff, a contribution or a notice; or the CEO's answer to an
 // escalation, the one message with no topic.
@@ -63,7 +67,8 @@ type Messages interface {
 	// Add stores a message, its tags queued, in one transaction. A message in
 	// a topic answers every tag its author waits on there, from its own
 	// deployment, and reaches those tags' authors (an agent each) as a tag
-	// that doesn't wait, besides its own tags. Open's topic is made first:
+	// that doesn't wait, besides its own tags. Every message in the topic
+	// answers, except a contribution. Open's topic is made first:
 	// ErrExists when its name is taken.
 	Add(ctx context.Context, m NewMessage) (Message, error)
 	// Get returns a message by its id.
@@ -127,7 +132,8 @@ func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
 		return Message{}, err
 	}
 	tags := m.Tags
-	if m.TopicID != 0 {
+	// Every message in the topic answers, except a contribution.
+	if m.TopicID != 0 && m.Kind != KindContribute {
 		authors, err := answer(ctx, tx, m)
 		if err != nil {
 			return Message{}, err

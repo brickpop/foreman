@@ -52,6 +52,7 @@ An agent's text, shown to the CEO, so it can only be text (Audy's review):
 - **Images are never loaded:** `![alt](url)` is a link, `<alt, else the URL> (image)`, opening in a new tab.
 - **Links** to `http(s)` or `mailto` open in a new tab (`rel="noopener noreferrer"`), with the host after the text (as punycode when it isn't plain ASCII) unless the text is a plain-ASCII address with exactly that host: a text that only mentions a site, or names a look-alike (`gіthub.com`), can't hide where the link goes (Audy). An image's link has the same note. Any other link (a relative path, an anchor, another scheme, a full address of Foreman itself) stays plain text.
 - **In-app links** come only from the post's checked fields, as links under the text, looking like small buttons: **Open branch** (`branch`: in the repo holding it, from the project's repos; `Open branch in <repo>` for each when several do; its name alone, Mono, when none does any more), **Open in wiki** (`wikiPath`) and **Review it** (`requestId`: a review's page, else the question in the Inbox).
+- **A contribution** shows `Contribution: <title>` and no link: its draft is a file in the project's shared files that nothing in Foreman opens yet, so no host path ever shows. The agent's answer is its next post in the topic, which carries the gist ([Team message → How a tag ends](../models/team-message.md)).
 
 ## The composer
 

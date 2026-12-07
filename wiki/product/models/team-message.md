@@ -41,7 +41,7 @@ Table `team_messages`.
 | `kind` | String | yes | `post`, `handoff`, `contribute`, `notice`, `answer` |
 | `request_id` | String | | The Inbox request it is about (an answer's escalation) |
 | `body` | String | yes | At most 1,000 characters for a post and a handoff's summary (`MaxPost`), with no control character but a line break or a tab; the CEO's answers up to 8,000 |
-| `artifact_ref` | String | | A branch one of the project's repos has (its HQ included), or a wiki entry; a contribution's draft path. Checked when an agent posts it: a name ending in `.md` is a wiki entry's only, never a branch's |
+| `artifact_ref` | String | | A branch one of the project's repos has (its HQ included), or a wiki entry; a contribution's draft path, which agents read and the CEO never sees (its text is `Contribution: <title>`; migration 032 dropped the path from older texts). Checked when an agent posts it: a name ending in `.md` is a wiki entry's only, never a branch's |
 | `back` | Integer | yes | 0 to 10: how many earlier posts its readers need |
 | `created_at` | Timestamp | yes | |
 
@@ -60,7 +60,7 @@ Table `message_tags`: one row per agent a message reaches.
 
 **Tags are read within a deployment.** An instance id (`agent@project`) repeats across teams, so every read of tags is the agent's own deployment's: what waits for it, what waits on its answer, `since: "mine"`. Stopping a deployment expires its queued tags and its tags still waiting for an answer.
 
-**How a tag ends: the answer.** The tagged agent's next post in that topic, of any kind, answers every tag it waits on there, from its own deployment. The answer reaches those tags' authors (agents only: a tag of the CEO's ends the same way, and nothing goes back), as tags that don't wait; tags the answer carries reach those agents as usual. A post that answers nothing and tags no one reaches no one: it is there to be read. "Waiting on X" is a tag that waits, unanswered and not expired.
+**How a tag ends: the answer.** The tagged agent's next message in that topic answers every tag it waits on there, from its own deployment: every message in the topic answers, except a contribution. After a contribution, the agent still answers in the topic with a post, the gist and a pointer to the contribution, so the answer lands where it was asked, not in a DM (the CEO, 2026-12-07). The answer reaches those tags' authors (agents only: a tag of the CEO's ends the same way, and nothing goes back), as tags that don't wait; tags the answer carries reach those agents as usual. A post that answers nothing and tags no one reaches no one: it is there to be read. "Waiting on X" is a tag that waits, unanswered and not expired.
 
 ## Lengths
 

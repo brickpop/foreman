@@ -79,7 +79,7 @@ func TestTheTopicsMigrationKeepsEveryMessage(t *testing.T) {
 	}
 	_ = raw.Close()
 
-	db, err := Open(ctx, path) // applies 031
+	db, err := Open(ctx, path) // applies 031 and every later one
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestTheTopicsMigrationKeepsEveryMessage(t *testing.T) {
 		{"4", "core@ledger", "1", "msg-4", "foreman", "notice", "NULL", "Your worktrees hold earlier work.", "NULL", "0"},
 		{"5", "core@ledger", "NULL", "msg-5", "ceo", "answer", "req-1", `On your question "Ship?": yes.`, "NULL", "0"},
 		{"6", "atlas@ledger", "5", "msg-1", "mara@ledger", "post", "NULL", "Build the form.", "NULL", "0"},
-		{"7", "atlas@ledger", "5", "msg-2", "tove@ledger", "contribute", "NULL", "Flaky test, in /x/f.md.", "/x/f.md", "0"},
+		{"7", "atlas@ledger", "5", "msg-2", "tove@ledger", "contribute", "NULL", "Contribution: Flaky test", "/x/f.md", "0"}, // 032 drops the host path from the text
 		{"8", "atlas@ledger", "4", "msg-3", "ivo@ledger", "post", "NULL", "An orphan reply.", "NULL", "0"},
 		{"9", "atlas@ledger", "5", "msg-4", "tove@ledger", "post", "NULL", "Which branch?", "NULL", "0"},
 		{"10", "atlas@ledger", "1", "msg-5", "ceo", "notice", "NULL", "The CEO requested changes.", "NULL", "0"},

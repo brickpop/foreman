@@ -338,7 +338,8 @@ func apiTopic(t store.Topic, waiting []TopicWaiting, cardPath string) Topic {
 
 // apiPost is a message as the API shows it. Its typed link is a branch for
 // a handoff, and for a post a wiki entry when it ends in .md, else a branch;
-// a contribution's draft is named in its text.
+// a contribution's draft has none (its path is a host file, which the CEO
+// can't open from Foreman): its text names its title.
 func (m *Messenger) apiPost(ctx context.Context, teams map[string]home.Team, msg store.Message) Post {
 	team := m.teamOf(ctx, teams, msg.DeploymentID)
 	p := Post{ID: msg.ID, TopicID: msg.TopicID, Author: msg.From, AuthorKind: authorKind(team, msg.From), DeploymentID: msg.DeploymentID,

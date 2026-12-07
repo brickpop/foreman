@@ -321,6 +321,11 @@ func TestTheDeliveryLine(t *testing.T) {
 	if got := deliveryLine(atlas, "mara@ledger", "foreman", notice); got != `#9 in foreman from Foreman (notice): "merged" (whole post)` {
 		t.Errorf("a notice: %q", got)
 	}
+	// A contribution gives the lead its draft, to file without a read.
+	contribution := store.Message{ID: 10, From: "tove@ledger", Kind: store.KindContribute, Body: "Contribution: Cal design", Artifact: "/files/shared/contributions/cal-design.md"}
+	if got := deliveryLine(atlas, "mara@ledger", "cal", contribution); got != `#10 in cal from Tove (contribute): "Contribution: Cal design". Draft: /files/shared/contributions/cal-design.md` {
+		t.Errorf("a contribution: %q", got)
+	}
 }
 
 // Bidi and zero-width characters never reach the session: a post with U+202E
@@ -799,13 +804,14 @@ func TestHandoffsAndContributions(t *testing.T) {
 		t.Errorf("a long summary: %v", err)
 	}
 	write := func(path string) func() (string, error) { return func() (string, error) { return path, nil } }
-	msg, err = f.m.Contribute(ctx, c, "", "Flaky settle test!", write("/files/shared/contributions/x.md"))
-	if err != nil || in(msg) != "tove:flaky-settle-test" || msg.Body != "Flaky settle test!, in /files/shared/contributions/x.md." || msg.Tags[0].Instance != "mara@ledger" {
+	contributed, err := f.m.Contribute(ctx, c, "", "Flaky settle test!", write("/files/shared/contributions/x.md"))
+	msg = contributed.Message
+	if err != nil || contributed.Topic != "tove:flaky-settle-test" || contributed.Owes != 0 || in(msg) != "tove:flaky-settle-test" || msg.Body != "Contribution: Flaky settle test!" || msg.Artifact != "/files/shared/contributions/x.md" || msg.Tags[0].Instance != "mara@ledger" {
 		t.Errorf("contribution %+v %v", msg, err)
 	}
 	// Its next revision: the same topic.
-	if msg, err := f.m.Contribute(ctx, c, "", "Flaky settle test", write("/y.md")); err != nil || in(msg) != "tove:flaky-settle-test" {
-		t.Errorf("a second one %+v %v", msg, err)
+	if again, err := f.m.Contribute(ctx, c, "", "Flaky settle test", write("/y.md")); err != nil || in(again.Message) != "tove:flaky-settle-test" {
+		t.Errorf("a second one %+v %v", again, err)
 	}
 	wrote := false
 	refusedTopic := func(topic, code string) {
@@ -818,6 +824,83 @@ func TestHandoffsAndContributions(t *testing.T) {
 	refusedTopic("cal", "not_allowed")          // not tagged there
 	refusedTopic("dm:mara+tove", "not_allowed") // a DM, which the lead may not read
 	refusedTopic("nope", "unknown_topic")
+}
+
+// A member tagged in a topic may contribute there, and still answers there:
+// a contribution answers no tag, and its text names no host path (the CEO,
+// 2026-12-07: Toe's answer went to a DM, and Tac's showed only a path).
+func TestAContributionLeavesTheTagOpen(t *testing.T) {
+	f := newFixture(t)
+	ask := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "design cal", "tags": []string{"tove"}})
+	draft := "/home/ceo/files/shared/contributions/2026-12-07-tove-cal-design.md"
+	contributed, err := f.m.Contribute(ctx, caller("tove"), "cal", "Cal design", func() (string, error) { return draft, nil })
+	msg := contributed.Message
+	if err != nil || msg.Body != "Contribution: Cal design" || msg.Artifact != draft || strings.Contains(msg.Body, "/") {
+		t.Fatalf("contribution %+v %v", msg, err)
+	}
+	// It says which tag tove still owes, and where.
+	if contributed.Topic != "cal" || contributed.Owes != ask {
+		t.Errorf("contributed in %q owing #%d, want cal owing #%d", contributed.Topic, contributed.Owes, ask)
+	}
+	waiting, _ := f.db.Messages().Waiting(ctx, "atlas@ledger", "tove@ledger")
+	if len(waiting) != 1 || waiting[0].ID != ask {
+		t.Fatalf("after the contribution, tove waits on %+v, want #%d", waiting, ask)
+	}
+	// Its answer, in the topic that asked: allowed, and it ends the tag.
+	answer := f.posted("tove@ledger", map[string]any{"topic": "cal", "text": "Cal design: two tables, see the contribution."})
+	if waiting, _ := f.db.Messages().Waiting(ctx, "atlas@ledger", "tove@ledger"); len(waiting) != 0 {
+		t.Errorf("after the answer, tove still waits on %+v", waiting)
+	}
+	page, _ := f.m.TopicPosts(ctx, "ledger", msg.TopicID, nil, 0)
+	for _, p := range page.Posts {
+		if strings.Contains(p.Text, "/home/") {
+			t.Errorf("the CEO sees a host path: %+v", p)
+		}
+		if p.ID == msg.ID && (p.WikiPath != "" || p.Branch != "") {
+			t.Errorf("the contribution has a link the CEO sees: %+v", p)
+		}
+		if p.ID == ask && (len(p.Tags) != 1 || p.Tags[0].AnsweredBy != answer) {
+			t.Errorf("the ask's tag %+v, want answered by #%d", p.Tags, answer)
+		}
+	}
+}
+
+// failsAfterAdd is the messages table, whose reads of waiting tags fail once
+// a message is added: a read after a contribution is posted.
+type failsAfterAdd struct {
+	store.Messages
+	added bool
+}
+
+func (f *failsAfterAdd) Add(ctx context.Context, n store.NewMessage) (store.Message, error) {
+	msg, err := f.Messages.Add(ctx, n)
+	f.added = err == nil
+	return msg, err
+}
+
+func (f *failsAfterAdd) Waiting(ctx context.Context, deployment, instance string) ([]store.Message, error) {
+	if f.added {
+		return nil, errors.New("disk gone")
+	}
+	return f.Messages.Waiting(ctx, deployment, instance)
+}
+
+// Once a contribution is filed and posted, Contribute never fails: a read
+// after it that fails leaves Owes at 0, so the author doesn't file it twice.
+func TestAFiledContributionNeverFails(t *testing.T) {
+	f := newFixture(t)
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "design cal", "tags": []string{"tove"}})
+	msgs := &failsAfterAdd{Messages: f.db.Messages()}
+	m := New(Deps{Messages: msgs, Topics: f.db.Topics(), Instances: f.db.Instances(), Deployments: f.db.Deployments(), Config: config{}, Sessions: f.s})
+	got, err := m.Contribute(ctx, caller("tove"), "cal", "Cal design", func() (string, error) { return "/x.md", nil })
+	if err != nil || got.ID == 0 || got.Topic != "cal" || got.Owes != 0 {
+		t.Errorf("%+v %v: want the posted contribution in cal, owing nothing known, and no error", got, err)
+	}
+	msgs.added = false
+	own, err := m.Contribute(ctx, caller("tove"), "", "Flaky test", func() (string, error) { return "/y.md", nil })
+	if err != nil || own.ID == 0 || own.Topic != "tove:flaky-test" {
+		t.Errorf("in its own topic: %+v %v", own, err)
+	}
 }
 
 // A DM's two agents are sorted by agent id, a hyphen included: a hand-off

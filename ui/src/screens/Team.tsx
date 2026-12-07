@@ -108,7 +108,7 @@ function Deployments({ team, deployments }: { team: TeamData; deployments: Deplo
             // stretches over it, and the project name, Reload and Stop sit above it.
             <Panel
               key={d.id}
-              className="relative hover:border-line3 has-[[data-card]:focus-visible]:outline-2 has-[[data-card]:focus-visible]:outline-acc"
+              className="relative hover:border-line3 has-[[data-card]:focus-visible]:outline-2 has-[[data-card]:focus-visible]:outline-focus"
             >
               <div className="flex items-center gap-4 px-5 py-4">
                 <div className="flex flex-1 flex-col items-start gap-0.5">

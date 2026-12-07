@@ -1,13 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import topicNames from "../../../internal/messaging/testdata/topic-names.json";
 import type { Card, Post, Team, Topic } from "../api/client";
 import {
+  actorHue,
   authorName,
+  continues,
   defaultTags,
   firstUnread,
   freeTopicName,
   isCardPath,
   lengthNote,
+  newDay,
   newestToRead,
   topicMatches,
   topicSections,
@@ -40,6 +43,84 @@ const teams = [
     },
   },
 ] as unknown as Team[];
+
+describe("continues and newDay", () => {
+  const post = (author: string, at: string, authorKind = "member") =>
+    ({ id: 1, author, authorKind, at, text: "", tags: [] }) as unknown as Post;
+  const at = (h: number, m: number, d = 6) => new Date(2026, 11, d, h, m).toISOString();
+
+  it("groups the same author's posts within 5 minutes on one day, never Foreman's", () => {
+    expect(continues(undefined, post("tac", at(10, 0)))).toBe(false);
+    expect(continues(post("tac", at(10, 0)), post("tac", at(10, 4)))).toBe(true);
+    expect(continues(post("tac", at(10, 0)), post("tac", at(10, 6)))).toBe(false);
+    expect(continues(post("tac", at(10, 0)), post("toe", at(10, 1)))).toBe(false);
+    expect(continues(post("tac", at(23, 58, 5)), post("tac", at(0, 1)))).toBe(false);
+    const f = post("foreman", at(10, 1), "foreman");
+    expect(continues(post("foreman", at(10, 0), "foreman"), f)).toBe(false);
+  });
+
+  it("names a new day once: Today, Yesterday, then the date, with the year when not this one", () => {
+    const today = new Date(2026, 11, 6, 15, 0);
+    expect(newDay(undefined, post("tac", at(10, 0)), today)).toBe("Today");
+    expect(newDay(post("tac", at(9, 0)), post("tac", at(10, 0)), today)).toBeUndefined();
+    expect(newDay(post("tac", at(9, 0, 4)), post("tac", at(10, 0, 5)), today)).toBe("Yesterday");
+    expect(newDay(undefined, post("tac", at(10, 0, 1)), today)).toBe("Tue, Dec 1");
+    expect(newDay(undefined, post("tac", new Date(2025, 0, 2).toISOString()), today)).toBe(
+      "Thu, Jan 2, 2025",
+    );
+  });
+});
+
+describe("newDay across a clock change", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // Calendar days, not 24 hours: Madrid's 29 March 2026 has 23 hours, so 24 hours before
+  // 00:30 on the 30th is the 28th, yet a post at 01:00 on the 29th is still Yesterday.
+  it("names yesterday by the calendar, not 24 hours back", () => {
+    vi.stubEnv("TZ", "Europe/Madrid");
+    const now = new Date(2026, 2, 30, 0, 30);
+    expect(new Date(now.getTime() - 24 * 3600 * 1000).getDate()).toBe(28);
+    const p = {
+      id: 1,
+      author: "tac",
+      authorKind: "member",
+      at: new Date(2026, 2, 29, 1, 0).toISOString(),
+      text: "",
+      tags: [],
+    } as unknown as Post;
+    expect(newDay(undefined, p, now)).toBe("Yesterday");
+  });
+});
+
+describe("actorHue", () => {
+  const big = [
+    {
+      id: "big",
+      config: { agents: Object.fromEntries("abcdefgh".split("").map((a) => [a, { name: a }])) },
+    },
+  ] as unknown as Team[];
+
+  it("gives the CEO no hue (the accent) and each of the first five agents its own, never the accent", () => {
+    expect(actorHue(teams, "core@ledger", "ceo", "blue")).toBeUndefined();
+    const five = "abcde".split("").map((a) => actorHue(big, "big@x", `${a}@x`, "blue"));
+    expect(new Set(five).size).toBe(5);
+    expect(five).not.toContain("blue");
+  });
+
+  it("never gives the accent, to agents after the fifth nor to one the team doesn't list", () => {
+    for (const accent of ["blue", "green", "pink"] as const)
+      for (const a of ["f", "g", "h", "ghost", "zed", "leady"])
+        expect(actorHue(big, "big@x", `${a}@x`, accent)).not.toBe(accent);
+  });
+
+  it("keeps an agent's hue wherever it shows", () => {
+    expect(actorHue(teams, "core@ledger", "revy@ledger", "blue")).toBe(
+      actorHue(teams, "core@other", "revy@other", "blue"),
+    );
+  });
+});
 
 describe("topicSections", () => {
   const list = [

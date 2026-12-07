@@ -12,6 +12,30 @@ import { remarkCallout } from "../app/callout";
 // line, which a re-render can't throw off. Raw HTML stays off: agents write
 // these files.
 
+/** The blocks every rendered Markdown shares (a wiki entry, a post): a table
+ * that scrolls on its own, and a callout (remarkCallout left its type and
+ * label on the blockquote; the label is an element rather than CSS content, so
+ * a screen reader hears it). */
+export const blocks: Components = {
+  table({ children }) {
+    return (
+      <div className="table">
+        <table>{children}</table>
+      </div>
+    );
+  },
+  blockquote({ children, node: _node, ...props }) {
+    const { "data-callout-label": label, ...rest } = props as { "data-callout-label"?: string };
+    if (!("data-callout" in props)) return <blockquote>{children}</blockquote>;
+    return (
+      <blockquote className="callout" {...rest}>
+        <p className="callout-label">{label}</p>
+        {children}
+      </blockquote>
+    );
+  },
+};
+
 /** A link as the server resolved it: a wiki entry's, or a repo file's. */
 export type ResolvedLink = Omit<Entry["links"][number], "file"> &
   Partial<Pick<Entry["links"][number], "file"> & Pick<RepoLink, "folder">>;
@@ -130,25 +154,7 @@ export function Markdown({
       }
       return <span className="unwritten">{alt || src}</span>;
     },
-    table({ children }) {
-      return (
-        <div className="table">
-          <table>{children}</table>
-        </div>
-      );
-    },
-    // remarkCallout left the type and label on the blockquote; the label is
-    // an element rather than CSS content, so a screen reader hears it.
-    blockquote({ children, node: _node, ...props }) {
-      const { "data-callout-label": label, ...rest } = props as { "data-callout-label"?: string };
-      if (!("data-callout" in props)) return <blockquote>{children}</blockquote>;
-      return (
-        <blockquote className="callout" {...rest}>
-          <p className="callout-label">{label}</p>
-          {children}
-        </blockquote>
-      );
-    },
+    ...blocks,
     // remark-gfm gives the <input> no position, so the item carries the line.
     li({ children, ...props }) {
       const box = boxes.get(lineOf(props));

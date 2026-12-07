@@ -3,7 +3,16 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Post, Topic } from "../../api/client";
 import { useMarkRead, useTopicPosts } from "../../app/queries";
 import { sentence } from "../../app/text";
-import { authorName, cardId, defaultTags, firstUnread, newestToRead } from "../../app/topics";
+import {
+  authorName,
+  cardId,
+  continues,
+  defaultTags,
+  firstUnread,
+  newDay,
+  newestToRead,
+} from "../../app/topics";
+import { ActorName } from "../../components/topics/Actor";
 import { Composer } from "../../components/topics/Composer";
 import { PostView } from "../../components/topics/PostView";
 import { Button, Empty, Loading } from "../../components/ui";
@@ -182,19 +191,19 @@ function TopicView({ topic }: { topic: Topic }) {
           </Button>
         </BarActions>
       )}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-6 py-2 text-[12px]">
-        {inIt(topic, all).map((m) => (
-          <span
-            key={m}
-            className="inline-flex items-center rounded-[5px] border border-accLine bg-accSoft px-1.5 leading-[18px] font-semibold text-tx"
-          >
-            {authorName(view.teams, team, m)}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-6 py-2">
+        {inIt(topic, all).map((m, i) => (
+          <span key={m} className="text-[13px] font-semibold">
+            {i > 0 && <span className="pr-1.5 font-normal text-tx4">·</span>}
+            <ActorName hue={view.hue(team, m)}>{authorName(view.teams, team, m)}</ActorName>
           </span>
         ))}
-        {topic.kind === "card" && (
-          <span className="text-tx3">
-            {topic.cardPath ? cardId(topic.cardPath) : ""}
-            {card?.column ? ` · ${card.column}` : ""}
+        {topic.kind === "card" && topic.cardPath && (
+          <span className="ml-1 font-mono text-[12px] text-tx3">{cardId(topic.cardPath)}</span>
+        )}
+        {card?.column && (
+          <span className="rounded-full border border-line2 px-2 text-[11.5px] leading-[20px] text-tx2">
+            {card.column}
           </span>
         )}
       </div>
@@ -206,7 +215,7 @@ function TopicView({ topic }: { topic: Topic }) {
         }}
         className="min-h-0 flex-1 overflow-auto px-6 py-4"
       >
-        <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
+        <div className="mx-auto flex max-w-[760px] flex-col gap-1">
           <div ref={top} />
           {posts.isFetchingPreviousPage && <Loading rows={1} />}
           {posts.error ? (
@@ -221,20 +230,26 @@ function TopicView({ topic }: { topic: Topic }) {
           ) : posts.isPending ? (
             <Loading rows={4} />
           ) : (
-            all.map((p) => (
-              <div key={p.id} className="flex flex-col gap-2.5">
-                {p.id === unread?.id && (
-                  <div
-                    ref={divider}
-                    className="flex items-center gap-2 text-[11px] font-semibold text-accTx uppercase"
-                  >
-                    New
-                    <span aria-hidden="true" className="h-px flex-1 bg-accLine" />
-                  </div>
-                )}
-                <PostView post={p} ctx={ctx} />
-              </div>
-            ))
+            all.map((p, i) => {
+              const prev = all[i - 1];
+              const day = newDay(prev, p);
+              const isNew = p.id === unread?.id;
+              return (
+                <div key={p.id} className="flex flex-col">
+                  {day && <Divider>{day}</Divider>}
+                  {isNew && (
+                    <div
+                      ref={divider}
+                      className="flex items-center gap-2 py-2 text-[11px] font-semibold text-accTx uppercase"
+                    >
+                      New
+                      <span aria-hidden="true" className="h-px flex-1 bg-accLine" />
+                    </div>
+                  )}
+                  <PostView post={p} ctx={ctx} continued={!day && !isNew && continues(prev, p)} />
+                </div>
+              );
+            })
           )}
           {posts.isFetchingNextPage && <Loading rows={1} />}
           <div ref={end} />
@@ -254,6 +269,17 @@ function TopicView({ topic }: { topic: Topic }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A day's start among the posts: its name, centred on a line. */
+function Divider({ children }: { children: string }) {
+  return (
+    <div className="flex items-center gap-3 py-3 text-[11.5px] font-semibold text-tx3">
+      <span aria-hidden="true" className="h-px flex-1 bg-line" />
+      {children}
+      <span aria-hidden="true" className="h-px flex-1 bg-line" />
     </div>
   );
 }

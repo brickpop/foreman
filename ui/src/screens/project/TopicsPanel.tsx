@@ -4,7 +4,7 @@ import type { Topic } from "../../api/client";
 import { ago } from "../../app/model";
 import { useStoppedDeployments } from "../../app/queries";
 import { sentence } from "../../app/text";
-import { authorName, cardId, topicMatches, topicSections, waitingOn } from "../../app/topics";
+import { authorName, topicMatches, topicSections, waitingOn } from "../../app/topics";
 import { BackIcon } from "../../components/icons";
 import { Button, DividerTitle, Loading, Tip } from "../../components/ui";
 import { NewTopicDialog } from "./NewTopicDialog";
@@ -146,7 +146,7 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
                   list.current?.querySelectorAll<HTMLElement>("[data-topic]")[all.length]?.focus(),
                 );
               }}
-              className="flex h-7 items-center rounded-md px-2 text-left text-[12.5px] text-tx3 outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-acc"
+              className="flex h-7 items-center rounded-md px-2 text-left text-[12.5px] text-tx3 outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
             >
               Show {more} more
             </button>
@@ -158,7 +158,9 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
   );
 }
 
-/** A topic's row: its title (a card's id first), then its last post, or whom it waits on. */
+/** A topic's row: its title and how long since its last post, then that post (its author in its
+ * colour) or whom it waits on, and the unread dot. A card's id isn't repeated here (the filter
+ * still finds it; the topic's bar shows it). */
 function Row({
   topic: t,
   current,
@@ -186,34 +188,43 @@ function Row({
       data-topic={t.id}
       tabIndex={stop ? 0 : -1}
       onClick={onPicked}
-      className={`flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-acc ${
+      className={`flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
         selected ? "bg-raised" : "hover:bg-hover"
       }`}
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
-        {t.unread && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-acc" />}
-        {t.kind === "card" && t.cardPath && (
-          <span className={`shrink-0 font-mono text-[12px] ${muted}`}>{cardId(t.cardPath)}</span>
-        )}
+      <span className="flex min-w-0 items-baseline gap-2">
         <span
-          className={`truncate ${t.unread ? "font-semibold text-tx" : selected ? "text-tx" : "text-tx2"}`}
+          className={`min-w-0 flex-1 truncate text-[13.5px] ${t.unread ? "font-semibold text-tx" : selected ? "font-medium text-tx" : "font-medium text-tx2"}`}
         >
           {view.title(t)}
         </span>
         {t.unread && <span className="sr-only">, unread</span>}
+        <span
+          className={`shrink-0 text-[11.5px] ${t.unread && !selected ? "font-semibold text-accTx" : muted}`}
+        >
+          {ago(t.last.at)}
+        </span>
       </span>
-      {waiting.length > 0 ? (
-        <span className={`truncate text-[11.5px] ${selected ? "text-tx2" : "text-attnTx"}`}>
-          Waiting on {waiting.join(", ")}
-        </span>
-      ) : (
-        <span className={`flex min-w-0 gap-1.5 text-[11.5px] ${muted}`}>
-          <span className="min-w-0 flex-1 truncate">
-            {authorName(view.teams, team, t.last.author)}: {t.last.text}
+      <span className="flex min-w-0 items-center gap-2">
+        {waiting.length > 0 ? (
+          <span
+            className={`min-w-0 flex-1 truncate text-[12px] ${selected ? "text-tx2" : "text-attnTx"}`}
+          >
+            Waiting on {waiting.join(", ")}
           </span>
-          <span className="shrink-0">{ago(t.last.at)}</span>
-        </span>
-      )}
+        ) : (
+          <span className={`min-w-0 flex-1 truncate text-[12px] ${muted}`}>
+            <span
+              data-accent={view.hue(team, t.last.author)}
+              className={`font-medium ${selected ? "text-tx" : "text-hueBoxTx"}`}
+            >
+              {authorName(view.teams, team, t.last.author)}
+            </span>
+            : {t.last.text}
+          </span>
+        )}
+        {t.unread && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-acc" />}
+      </span>
     </Link>
   );
 }
@@ -233,7 +244,7 @@ function EarlierTeams() {
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="rounded-sm uppercase outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-acc"
+          className="rounded-sm uppercase outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
         >
           Earlier teams
         </button>
@@ -278,7 +289,7 @@ function EarlierTeam({ onPicked, words }: { onPicked: () => void; words: string 
         onClick={() =>
           navigate({ to: "/projects/$project/topics", params: { project: view.project.id } })
         }
-        className="flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-[13px] text-tx3 outline-none hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-acc"
+        className="flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-[13px] text-tx3 outline-none hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
       >
         <BackIcon />
         Topics

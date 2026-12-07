@@ -44,7 +44,7 @@ export function Modal({
               </Dialog.Title>
               <Dialog.Close
                 aria-label="Close"
-                className="-mt-1 -mr-2 grid size-8 shrink-0 place-items-center rounded-md text-[20px] text-tx3 hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-acc"
+                className="-mt-1 -mr-2 grid size-8 shrink-0 place-items-center rounded-md text-[20px] text-tx3 hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
               >
                 ×
               </Dialog.Close>
@@ -93,7 +93,7 @@ export function Drawer({
             </Dialog.Title>
             <Dialog.Close
               aria-label="Close"
-              className="text-[18px] text-tx3 hover:text-tx focus-visible:outline-2 focus-visible:outline-acc"
+              className="text-[18px] text-tx3 hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
             >
               ×
             </Dialog.Close>

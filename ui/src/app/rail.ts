@@ -116,11 +116,12 @@ export function projectInitials(name: string, id: string): string {
 /** The boxes' hues, fixed: never amber, which marks what needs the CEO. */
 export const projectHues: readonly Accent[] = ["blue", "green", "purple", "teal", "orange", "pink"];
 
-/** A project's hue, the same every time: its id hashed (FNV-1a) onto the hues. */
-export function projectHue(id: string): Accent {
+/** A project's or an agent's hue, the same every time: its id hashed (FNV-1a) onto the hues
+ * (a project's six, or those given). */
+export function hueOf(id: string, hues: readonly Accent[] = projectHues): Accent {
   let h = 0x811c9dc5;
   for (const byte of new TextEncoder().encode(id)) h = Math.imul(h ^ byte, 0x01000193);
-  return projectHues[(h >>> 0) % projectHues.length];
+  return hues[(h >>> 0) % hues.length];
 }
 
 /** A badge's text: the count, capped at 9+. */

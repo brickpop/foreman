@@ -100,7 +100,7 @@ export function RequestPanel({
           title="Dismiss: close it unanswered"
           disabled={answering}
           onClick={onDismiss}
-          className="-my-1 -mr-2 grid size-7 shrink-0 place-items-center rounded-md text-[18px] text-tx4 hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-acc disabled:opacity-50"
+          className="-my-1 -mr-2 grid size-7 shrink-0 place-items-center rounded-md text-[18px] text-tx4 hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
         >
           ×
         </button>
@@ -150,7 +150,7 @@ export function RequestPanel({
             onChange={(e) => setAnswer(e.target.value)}
             placeholder="Or type an answer…"
             aria-label={`Answer ${who ?? r.instanceId}`}
-            className="min-w-[180px] flex-1 rounded-[7px] border border-line2 bg-term px-3 py-[7px] text-tx placeholder:text-tx4 focus-visible:outline-2 focus-visible:outline-acc"
+            className="min-w-[180px] flex-1 rounded-[7px] border border-line2 bg-term px-3 py-[7px] text-tx placeholder:text-tx4 focus-visible:outline-2 focus-visible:outline-focus"
           />
           <Button type="submit" variant="secondary" disabled={answering || !answer.trim()}>
             Send

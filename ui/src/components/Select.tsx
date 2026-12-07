@@ -39,7 +39,7 @@ export function Select<T extends string | number>({
       <Menu.Trigger
         {...field}
         aria-label={label}
-        className={`flex min-w-0 items-center gap-2 rounded-[7px] border border-line2 bg-panel px-2.5 py-1 text-left text-[13px] text-tx hover:border-line3 focus-visible:outline-2 focus-visible:outline-acc data-[state=open]:border-acc ${mono ? "font-mono" : ""} ${className}`}
+        className={`flex min-w-0 items-center gap-2 rounded-[7px] border border-line2 bg-panel px-2.5 py-1 text-left text-[13px] text-tx hover:border-line3 focus-visible:outline-2 focus-visible:outline-focus data-[state=open]:border-acc ${mono ? "font-mono" : ""} ${className}`}
       >
         <span className={`min-w-0 flex-1 truncate ${current || !placeholder ? "" : "text-tx4"}`}>
           {current?.label ?? placeholder ?? String(value)}

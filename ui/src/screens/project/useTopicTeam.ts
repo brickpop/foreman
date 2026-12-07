@@ -1,4 +1,5 @@
-import { useDeployments, useTeams } from "../../app/queries";
+import { useAccent, useDeployments, useTeams } from "../../app/queries";
+import { actorHue } from "../../app/topics";
 import type { Teammate } from "../../components/topics/Composer";
 import { useProject } from "./useProject";
 
@@ -10,13 +11,18 @@ export function useTopicTeam() {
   const teams = useTeams().data ?? [];
   const active = (useDeployments().data ?? []).find((d) => d.projectId === project.id);
   const config = active && teams.find((t) => t.id === active.teamId)?.config;
+  const accent = useAccent();
+  // Who wrote or is tagged, in their colour (app/topics actorHue): undefined for the CEO.
+  const hue = (deployment: string, author: string) => actorHue(teams, deployment, author, accent);
   const teammates: Teammate[] = Object.entries(config?.agents ?? {}).map(([id, soul]) => ({
     instance: `${id}@${project.id}`,
     name: soul.name,
+    hue: hue(active?.id ?? "", `${id}@${project.id}`),
   }));
   return {
     project,
     teams,
+    hue,
     /** The project's active deployment, "" without a team. */
     team: active?.id ?? "",
     /** The agents the CEO can tag: the active team's. */

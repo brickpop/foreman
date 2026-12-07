@@ -35,7 +35,7 @@ import { projectName, repoName, repoTitle } from "./model";
 import { deploymentOn } from "./project";
 import { type SerialSaver, serialSaver } from "./serialSave";
 import { withDoing } from "./sessions";
-import { applyAccent, applyTheme, asAccent, asTheme } from "./theme";
+import { type Accent, applyAccent, applyTheme, asAccent, asTheme, savedAccent } from "./theme";
 
 // Server state, through TanStack Query: one hook per query, and server events
 // invalidating what they touch, so every screen has one data path
@@ -756,6 +756,12 @@ export function useLook(): Settings | undefined {
     applyAccent(asAccent(accent));
   }, [theme, accent]);
   return look;
+}
+
+/** The app's accent: the settings', else this browser's copy until they are read. */
+export function useAccent(): Accent {
+  const accent = useSettings().data?.settings.accent;
+  return accent === undefined ? savedAccent() : asAccent(accent);
 }
 
 /** The settings that make the look. */

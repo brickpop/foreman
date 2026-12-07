@@ -164,6 +164,20 @@ describe("the palettes", () => {
       }
     });
 
+    // The focus ring (--focus, the accent as text) stands out from every surface it sits on:
+    // 3:1, WCAG's non-text contrast.
+    it(`keeps ${theme}'s focus ring visible with every accent`, () => {
+      expect(css).toContain("--focus: var(--accTx);");
+      for (const accent of accents) {
+        const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
+        for (const surface of ["bg", "side", "panel", "hover"])
+          expect(
+            contrast(own.accTx[i], root[surface][i]),
+            `${accent} focus on ${surface}`,
+          ).toBeGreaterThanOrEqual(3);
+      }
+    });
+
     it(`keeps every accent readable in ${theme}`, () => {
       for (const accent of accents) {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };

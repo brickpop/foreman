@@ -1,6 +1,7 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { asciiHost } from "../../app/text";
+import { blocks } from "../Markdown";
 
 // A post's text (wiki/product/features/topics.md#a-post): an agent's Markdown, shown so it can
 // only be text. Raw HTML stays text, an image is never loaded (a link to it instead), a link
@@ -54,6 +55,7 @@ function plain(children: React.ReactNode): string {
 }
 
 const components: Components = {
+  ...blocks,
   a: ({ href, children }) => {
     if (!href || !outside.test(href) || ownPage(href)) return <>{children}</>;
     const host = hostNote(href, plain(children));
@@ -84,7 +86,7 @@ const components: Components = {
 
 export function PostText({ text }: { text: string }) {
   return (
-    <div className="wiki compact break-words">
+    <div className="wiki post min-w-0 break-words">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </ReactMarkdown>

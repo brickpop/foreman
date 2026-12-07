@@ -130,7 +130,8 @@ export function NewTopicDialog({ onClose }: { onClose: () => void }) {
             aria-live="polite"
             className={`text-[12.5px] empty:hidden ${tagsRefusal ? "text-err" : "text-tx3"}`}
           >
-            {tagsRefusal ?? (tags.length === 0 ? "Tag at least one agent: type @ and a name." : "")}
+            {tagsRefusal ??
+              (tags.length === 0 ? "Tag at least one agent: click a name, or type @." : "")}
           </span>
         </div>
         <ServerError error={other} />

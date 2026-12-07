@@ -40,6 +40,10 @@
   --infoSoft: color-mix(in srgb, var(--info) 7%, transparent);
   --infoLine: color-mix(in srgb, var(--info) 28%, transparent);
   --accSoft: color-mix(in srgb, var(--accTx) 14%, transparent);
+  /* The focus ring: the app's accent as text (3:1 or more on every surface,
+     styles.test.ts), set here once, so an element with a hue of its own
+     (data-accent: an agent's chip, a project's box) keeps it. */
+  --focus: var(--accTx);
   --accLine: color-mix(in srgb, var(--accTx) 40%, transparent);
   --shadow: 0 12px 32px light-dark(rgb(140 149 159 / 0.3), rgb(0 0 0 / 0.45));
   /* White laid over a coloured tile to lighten it on hover (the lift utility): more in light,
@@ -121,6 +125,7 @@
   --color-tx3: var(--tx3);
   --color-tx4: var(--tx4);
   --color-acc: var(--acc);
+  --color-focus: var(--focus);
   --color-accTx: var(--accTx);
   --color-accInk: var(--accInk);
   --color-accSoft: var(--accSoft);
@@ -184,7 +189,7 @@ a {
   /* A visible focus ring on every interactive element, for keyboard focus
      (design-system.md, Accessibility). */
   :focus-visible {
-    outline: 2px solid var(--acc);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
   /* WebKit scrollbars (design-system.md, global rules). */
@@ -293,6 +298,13 @@ a {
   padding-left: 18px;
   font-size: 15px;
   line-height: 1.6;
+}
+.wiki ol {
+  padding-left: 28px;
+  list-style: decimal;
+}
+.wiki ol > li::marker {
+  color: var(--tx3);
 }
 .wiki ul {
   list-style: none;
@@ -424,6 +436,53 @@ a {
 .wiki.compact h3 {
   margin: 4px 0 0;
   font-size: 14.5px;
+}
+/* A post's text in a topic (components/topics/PostText.tsx): the wiki's own
+   styles (lists, code, quotes, tables, callouts) at a conversation's size, in
+   --tx, the strongest text on the page. Paragraphs stand apart; a single line
+   break stays one, as agents write them. */
+.wiki.post {
+  gap: 12px;
+  color: var(--tx);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.wiki.post p {
+  white-space: pre-line;
+}
+.wiki.post ul,
+.wiki.post ol {
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.wiki.post li + li {
+  margin-top: 4px;
+}
+.wiki.post h1,
+.wiki.post h2,
+.wiki.post h3 {
+  margin: 6px 0 -4px;
+  font-size: 15.5px;
+  letter-spacing: 0;
+}
+.wiki.post h1 {
+  font-size: 17px;
+}
+.wiki.post strong {
+  color: var(--tx);
+  font-weight: 600;
+}
+.wiki.post pre {
+  font-size: 12.5px;
+}
+.wiki.post table {
+  font-size: 13.5px;
+}
+.wiki.post hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line2);
 }
 .wiki.folded {
   max-height: 9.3em;

@@ -13,6 +13,7 @@ export function usePostContext(): PostContext {
     project,
     teams: people.teams,
     team: people.team,
+    hue: people.hue,
     instances: useInstances().data ?? [],
     maxSessions: useSettings().data?.settings.maxSessions ?? 0,
     requests: useRequests().data ?? [],

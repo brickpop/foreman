@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { ApiError, type Topic } from "../../api/client";
 import { useCreateTopic, usePostToTopic } from "../../app/queries";
+import type { Accent } from "../../app/theme";
 import { lengthNote } from "../../app/topics";
 import { DeployDialog } from "../DeployDialog";
 import { useMentions } from "../Mentions";
@@ -11,11 +12,17 @@ import { ToChips } from "./ToChips";
 // a card's comments. The To chips name whom the post tags (one at least), the text grows to 8
 // lines, Enter sends and Shift+Enter starts a line, up to 1,000 characters.
 
-/** An agent the CEO can tag: its instance id and its name. */
-export type Teammate = { instance: string; name: string };
+/** An agent the CEO can tag: its instance id, its name and its colour (app/topics actorHue). */
+export type Teammate = { instance: string; name: string; hue?: Accent };
 
 /** The drafts, per topic (or card without one yet), kept while the app runs. */
 const drafts = new Map<string, { text: string; tags: string[] }>();
+
+/** What the empty text says: whom it goes to. */
+function placeholder(tags: string[], teammates: Teammate[]): string {
+  const names = tags.map((t) => teammates.find((m) => m.instance === t)?.name ?? t.split("@")[0]);
+  return names.length ? `Write to ${names.join(", ")}` : "Write a post";
+}
 
 export function Composer({
   project,
@@ -128,45 +135,53 @@ export function Composer({
         aria-live="polite"
         className={`px-1 text-[12.5px] empty:hidden ${refusedTags ? "text-err" : "text-tx3"}`}
       >
-        {refusedTags ?? (noTags ? "Tag at least one agent: type @ and a name." : "")}
+        {refusedTags ?? (noTags ? "Tag at least one agent: click a name, or type @." : "")}
       </span>
       <div className="relative">
         {mentions.list}
-        <textarea
-          ref={input}
-          value={text}
-          rows={Math.min(Math.max(text.split("\n").length, 2), 8)}
-          onChange={(e) => {
-            setText(e.target.value);
-            mentions.changed(e.target.value, e.target.selectionStart);
-          }}
-          onKeyDown={(e) => {
-            if (mentions.key(e)) return;
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            submit();
-          }}
-          placeholder="Write a post"
-          aria-label="Post"
-          aria-invalid={status?.err ? true : undefined}
-          aria-describedby={`${ids}-status`}
-          aria-autocomplete="list"
-          className="w-full resize-none rounded-lg border border-line2 bg-panel px-3 py-2 text-[13.5px] leading-[1.5] text-tx placeholder:text-tx4 focus-visible:border-line3 focus-visible:outline-none"
-        />
+        {/* One box: the text, then the hint or why it can't go, and Send. */}
+        <div
+          className={`flex flex-col rounded-xl border bg-panel has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus ${status?.err ? "border-err" : "border-line2"}`}
+        >
+          <textarea
+            ref={input}
+            value={text}
+            rows={Math.min(Math.max(text.split("\n").length, 2), 8)}
+            onChange={(e) => {
+              setText(e.target.value);
+              mentions.changed(e.target.value, e.target.selectionStart);
+            }}
+            onKeyDown={(e) => {
+              if (mentions.key(e)) return;
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              submit();
+            }}
+            placeholder={placeholder(tags, teammates)}
+            aria-label="Post"
+            aria-invalid={status?.err ? true : undefined}
+            aria-describedby={`${ids}-status`}
+            aria-autocomplete="list"
+            className="w-full resize-none rounded-t-xl bg-transparent px-3.5 pt-2.5 pb-1 text-[14.5px] leading-[1.55] text-tx placeholder:text-tx4 focus-visible:outline-none"
+          />
+          <div className="flex items-center gap-3 px-2 pb-2 pl-3.5">
+            <span
+              id={`${ids}-status`}
+              aria-live="polite"
+              className={`min-w-0 flex-1 text-[12px] ${status?.err ? "text-err" : "text-tx4"}`}
+            >
+              {status?.text ??
+                (note.left !== undefined
+                  ? `${note.left} left`
+                  : "Enter to send · Shift+Enter for a new line · @ to tag")}
+            </span>
+            <Button type="submit" variant="primary" disabled={!ready}>
+              Send
+            </Button>
+          </div>
+        </div>
       </div>
       <ServerError error={other} />
-      <div className="flex items-center gap-3">
-        <span
-          id={`${ids}-status`}
-          aria-live="polite"
-          className={`min-w-0 flex-1 px-1 text-[12px] ${status?.err ? "text-err" : "text-tx3"}`}
-        >
-          {status?.text ?? (note.left !== undefined ? `${note.left} left` : "")}
-        </span>
-        <Button type="submit" variant="primary" disabled={!ready}>
-          Send
-        </Button>
-      </div>
     </form>
   );
 }

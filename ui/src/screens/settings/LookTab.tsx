@@ -137,7 +137,7 @@ function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent
           data-accent={a}
           aria-label={accentLabel(a)}
           title={accentLabel(a)}
-          className={`grid size-[26px] place-items-center rounded-full border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc ${
+          className={`grid size-[26px] place-items-center rounded-full border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
             a === value ? "border-acc" : "border-transparent hover:border-line3"
           }`}
         >

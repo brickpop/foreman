@@ -222,7 +222,7 @@ Rows and nav items get `--hover`. "+ New project" / "+ New team" get `--tx` on `
 The prototype has no focus styles, no Escape handling, no focus trap and fake disabled buttons (opacity 0.45 but still clickable). The real UI must:
 
 - Use real `disabled` controls: not clickable, not focusable, 0.45 opacity, `not-allowed` cursor (as in the global rules).
-- Show a visible focus ring on every interactive element for keyboard focus (`:focus-visible`): 2px `--acc` outline with a 2px offset.
+- Show a visible focus ring on every interactive element for keyboard focus (`:focus-visible`): 2px outline with a 2px offset, in `--focus`, the app's accent as text (`--accTx`, 3:1 or more on every surface in both themes, tested), set once on the root, so an element with a hue of its own (`data-accent`: an agent's chip, a project's box) still rings in the app's accent (`outline-focus` where a utility sets it).
 - Close the topmost overlay (side sheet, drawer, modal) on **Escape**, and return focus to the element that opened it.
 - Trap focus inside modals while they are open.
 - Give icon-only buttons (`×`) an accessible label.

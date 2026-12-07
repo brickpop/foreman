@@ -50,7 +50,7 @@ export function Button({
       type="button"
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`${size} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc disabled:opacity-45 ${buttonVariants[variant]} ${busy ? "inline-flex items-center gap-2" : ""} ${className}`}
+      className={`${size} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-45 ${buttonVariants[variant]} ${busy ? "inline-flex items-center gap-2" : ""} ${className}`}
       {...props}
     >
       {busy && <Spinner />}
@@ -280,7 +280,7 @@ export function Segmented<T extends string>({
 }
 
 function segment(on: boolean) {
-  return `rounded-[6px] border px-3 py-1 text-[13px] focus-visible:outline-2 focus-visible:outline-acc disabled:opacity-45 ${
+  return `rounded-[6px] border px-3 py-1 text-[13px] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-45 ${
     on
       ? "border-transparent bg-accSoft font-medium text-tx"
       : "border-transparent bg-transparent text-tx3 hover:text-tx2"
@@ -455,7 +455,7 @@ export function Switch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-[34px] shrink-0 rounded-[10px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc ${
+      className={`relative h-5 w-[34px] shrink-0 rounded-[10px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
         checked ? "bg-acc" : "bg-line3"
       }`}
     >

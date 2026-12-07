@@ -5,11 +5,11 @@ import {
   cycle,
   cycleStep,
   groupMark,
+  hueOf,
   isSwitcherShortcut,
   landingOf,
   markLabel,
   markOf,
-  projectHue,
   projectHues,
   projectInitials,
   type RailProject,
@@ -223,8 +223,8 @@ describe("a project's box", () => {
   });
 
   it("keeps a project's hue, never amber, and spreads projects over the hues", () => {
-    expect(projectHue("ledger")).toBe(projectHue("ledger"));
-    const seen = new Set(Array.from({ length: 60 }, (_, i) => projectHue(`project-${i}`)));
+    expect(hueOf("ledger")).toBe(hueOf("ledger"));
+    const seen = new Set(Array.from({ length: 60 }, (_, i) => hueOf(`project-${i}`)));
     expect(projectHues).toEqual(["blue", "green", "purple", "teal", "orange", "pink"]);
     expect([...seen].sort()).toEqual([...projectHues].sort());
   });

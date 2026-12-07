@@ -1,4 +1,4 @@
-import { badgeText, type Mark, projectHue, projectInitials, type RailProject } from "../app/rail";
+import { badgeText, hueOf, type Mark, projectInitials, type RailProject } from "../app/rail";
 import { Dot } from "./ui";
 
 // A project as the rail and the project switcher show it: its box and its mark.
@@ -17,7 +17,7 @@ export function ProjectBox({
   return (
     <span
       aria-hidden="true"
-      data-accent={projectHue(p.id)}
+      data-accent={hueOf(p.id)}
       className={`grid shrink-0 place-items-center rounded-md bg-hueBox group-hover/item:text-tx group-hover/item:lift font-sans font-semibold tracking-tight text-hueBoxTx ${
         small ? "size-5 text-[8.5px]" : "size-[30px] text-[12px]"
       }`}

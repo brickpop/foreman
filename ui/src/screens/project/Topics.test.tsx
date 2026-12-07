@@ -242,6 +242,19 @@ it("sends a post to the lead by default, showing it at once", async () => {
   expect(field("Post").value).toBe("");
 });
 
+it("tags and untags an agent with one click on its chip", async () => {
+  await show();
+  expect(button("Leady").getAttribute("aria-pressed")).toBe("true");
+  expect(button("Revy").getAttribute("aria-pressed")).toBe("false");
+  await click(button("Revy"));
+  expect(button("Revy").getAttribute("aria-pressed")).toBe("true");
+  expect(field("Post").placeholder).toBe("Write to Leady, Revy");
+  await click(button("Leady"));
+  await type(field("Post"), "Your call.");
+  await click(button("Send"));
+  expect(api.post).toHaveBeenCalledWith("ledger", 1, "Your call.", ["revy@ledger"]);
+});
+
 it("puts the text back with the server's refusal under the field it is about", async () => {
   api.post = vi.fn(async () => {
     throw new ApiError("Tag an agent of the team on this project.", "INVALID", "tags");
@@ -258,9 +271,9 @@ it("puts the text back with the server's refusal under the field it is about", a
 
 it("won't send with no agent tagged, nor over 1,000 characters", async () => {
   await show();
-  await click(button("Remove Leady"));
+  await click(button("Leady"));
   await type(field("Post"), "Anyone?");
-  expect(text()).toContain("Tag at least one agent: type @ and a name.");
+  expect(text()).toContain("Tag at least one agent: click a name, or type @.");
   expect(button("Send").disabled).toBe(true);
 
   await show();
@@ -269,6 +282,31 @@ it("won't send with no agent tagged, nor over 1,000 characters", async () => {
   await type(field("Post"), "x".repeat(1001));
   expect(text()).toContain("Too long: keep it to the outcome, and put the detail in the wiki.");
   expect(button("Send").disabled).toBe(true);
+});
+
+it("groups a run of one author's posts under one header, which hides no Tab stop", async () => {
+  const today = (h: number, m: number) => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).toISOString();
+  };
+  // All read, so no New divider breaks the run.
+  topics[0] = { ...topics[0], unread: false, readId: 13 };
+  posts[1] = [
+    post(11, { at: today(10, 0) }),
+    post(12, { at: today(10, 2) }),
+    post(13, { at: today(10, 3), author: "revy@ledger", authorKind: "member" }),
+  ];
+  await show();
+  const [first, grouped, other] = [...document.querySelectorAll("article")];
+  const header = (a: Element) => a.querySelector("header");
+  expect(header(first)?.className).not.toContain("sr-only");
+  expect(header(first)?.querySelector("a[href]")).toBeTruthy();
+  // Grouped: its header is out of sight, still read out, and holds nothing to Tab to.
+  expect(header(grouped)?.className).toContain("sr-only");
+  expect(header(grouped)?.textContent).toContain("Leady");
+  expect(grouped.querySelector("a[href], button, [tabindex]")).toBeNull();
+  expect(grouped.textContent).toContain("10:02");
+  expect(header(other)?.className).not.toContain("sr-only");
 });
 
 it("shows who wrote a post only in its header, and Foreman's lines apart", async () => {

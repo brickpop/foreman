@@ -1,5 +1,7 @@
 import type { Card, Post, Team, Topic } from "../api/client";
 import { agentOf, slug } from "./model";
+import { hueOf, projectHues } from "./rail";
+import type { Accent } from "./theme";
 
 // A project's topics (wiki/product/features/topics.md): how its list reads and orders them, and
 // the rules of a post the CEO writes. The data is the server's (research/topics-adr.md §6).
@@ -54,6 +56,51 @@ export function authorName(teams: Team[], deployment: string, author: string): s
   if (author === "ceo") return "You";
   if (author === "foreman") return "Foreman";
   return agentOf(teams, deployment, author)?.soul.name ?? author.split("@")[0];
+}
+
+/** How long after a post the same author's next one still reads as part of it. */
+const groupFor = 5 * 60 * 1000;
+
+/** Whether a post follows on from the one before it: the same author (Foreman's lines never),
+ * within 5 minutes, on the same day; the page then leaves its avatar and header out of sight. */
+export function continues(prev: Post | undefined, post: Post): boolean {
+  if (!prev || post.authorKind === "foreman" || prev.author !== post.author) return false;
+  const gap = Date.parse(post.at) - Date.parse(prev.at);
+  return gap >= 0 && gap < groupFor && sameDay(prev.at, post.at);
+}
+
+function sameDay(a: string, b: string): boolean {
+  return new Date(a).toDateString() === new Date(b).toDateString();
+}
+
+/** The day a post starts, as a divider names it: Today, Yesterday, else `Mon, Dec 7` (with the
+ * year when it isn't this one); undefined when it is the same day as the post before. */
+export function newDay(prev: Post | undefined, post: Post, now = new Date()): string | undefined {
+  if (prev && sameDay(prev.at, post.at)) return undefined;
+  const t = new Date(post.at);
+  if (t.toDateString() === now.toDateString()) return "Today";
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (t.toDateString() === yesterday.toDateString()) return "Yesterday";
+  const day = t.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return t.getFullYear() === now.getFullYear() ? day : `${day}, ${t.getFullYear()}`;
+}
+
+/** The colour of who wrote or is tagged in a post, the same everywhere (avatar, name, chips):
+ * none for the CEO, whose elements take the app's accent; each agent a hue, never the accent, so
+ * nobody is mistaken for the CEO. The team's first five agents each get their own, by their place
+ * in the team; any after them (and one the team doesn't list) gets its id's hue, so a larger team
+ * repeats colours, and the name is what tells agents apart. */
+export function actorHue(
+  teams: Team[],
+  deployment: string,
+  author: string,
+  accent: Accent,
+): Accent | undefined {
+  if (author === "ceo") return undefined;
+  const hues = projectHues.filter((h) => h !== accent);
+  const team = teams.find((t) => t.id === deployment.split("@")[0]);
+  const at = team ? Object.keys(team.config.agents).indexOf(author.split("@")[0]) : -1;
+  return at >= 0 && at < hues.length ? hues[at] : hueOf(author.split("@")[0], hues);
 }
 
 /** A topic's title as the list and its bar show it: a card's title from the board (its id when

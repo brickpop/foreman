@@ -10,8 +10,14 @@ import type { Accent } from "./theme";
 const earlierAfter = 7 * 24 * 60 * 60 * 1000;
 
 /** The longest post, in characters (the server's MaxPost), and where the count starts showing. */
-export const maxPost = 1000;
-const countFrom = 800;
+export const maxPost = 4000;
+const countFrom = 3200;
+/** What the composer says over the limit. */
+export const tooLongText = `Too long: at most ${maxPost.toLocaleString("en-US")} characters.`;
+
+/** A post longer than this, in characters, shows folded to its first ones, with Show more (the
+ * CEO, 2026-12-07). */
+export const foldAt = 1500;
 
 export type TopicSections = { topics: Topic[]; direct: Topic[]; earlier: Topic[] };
 
@@ -144,7 +150,7 @@ export function defaultTags(topic: Topic | undefined, lead: string | undefined):
   return lead ? [lead] : [];
 }
 
-/** What the composer says about a text's length: the characters left from 800 on, and whether it
+/** What the composer says about a text's length: the characters left from 3,200 on, and whether it
  * is over the limit. Counted as the server counts, in characters (code points). */
 export function lengthNote(text: string): { left?: number; tooLong: boolean } {
   const n = [...text].length;

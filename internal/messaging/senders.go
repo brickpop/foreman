@@ -52,7 +52,7 @@ func (m *Messenger) Answer(ctx context.Context, deployment, to, requestID, text 
 // waiting.
 func (m *Messenger) Handoff(ctx context.Context, c teamtools.Caller, to, card, branch, summary string) (store.Message, error) {
 	if teamtools.TooLong(summary, MaxPost) {
-		return store.Message{}, &Refused{teamtools.Refusal("too_long", "a summary is at most %s characters: link the wiki or the branch for the rest", thousands(MaxPost))}
+		return store.Message{}, &Refused{SummaryTooLong()}
 	}
 	if HasControl(summary) {
 		return store.Message{}, &Refused{teamtools.Refusal("bad_args", "a summary holds no control characters: only line breaks and tabs")}
@@ -151,4 +151,9 @@ type Contributed struct {
 	store.Message
 	Topic string
 	Owes  int64
+}
+
+// SummaryTooLong refuses a handoff summary over MaxPost.
+func SummaryTooLong() agentlink.Result {
+	return teamtools.Refusal("too_long", "a summary is at most %s characters: link the wiki or the branch for documents", thousands(MaxPost))
 }

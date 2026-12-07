@@ -8,7 +8,7 @@ tags: [feature, requests, team-tools, runtime]
 
 Anything that needs the CEO arrives as a typed **request**. Requests are listed in their project's [Inbox](./reviews.md#the-inbox), reviews first, then the others under [Needs you](./project-pipeline.md#1-needs-you) (the CEO, 2026-10-31), and on [Dashboard](./dashboard.md#needs-you) (all projects), but for reviews, which are listed and decided in the Inbox only (the CEO, 2026-10-21); each new one raises a [notification](./notifications.md). The stored shape is in [Request](../models/request.md); the agent side (`escalate`, `request_merge`) is in [Team tools](../architecture/team-tools.md).
 
-Every request has: kind, source, the instance (who), project, deployment, a one-line title (its summary, at most 120 characters), a body (optional: the detail, in Markdown, folded on the panel past 6 lines with **Show all**), options (optional), links (optional), created time and status (`open`, `resolved`, `expired`).
+Every request has: kind, source, the instance (who), project, deployment, a one-line title (its summary, at most 120 characters), a body (optional: the detail, in Markdown, folded on the panel past 6 lines with **Show more**, as a long post is), options (optional), links (optional), created time and status (`open`, `resolved`, `expired`).
 
 ## Kinds
 

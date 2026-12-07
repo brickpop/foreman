@@ -1,18 +1,21 @@
 import { useRouter } from "@tanstack/react-router";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { appLink } from "../../app/appLinks";
+import { remarkCut } from "../../app/cut";
 import { projectName } from "../../app/model";
 import { useProjects } from "../../app/queries";
 import { isNewTabClick } from "../../app/sidePanel";
 import { asciiHost } from "../../app/text";
+import { foldAt } from "../../app/topics";
 import { blocks } from "../Markdown";
 
 // A post's text (wiki/product/features/topics.md#what-a-post-can-show): an agent's Markdown,
 // shown so it can only be text. Raw HTML stays text, an image is never loaded (a link to it
 // instead), a web link leaves Foreman in a new tab saying where it goes, and a full address of a
 // Foreman page opens it in place, saying which (app/appLinks). Any other link stays plain text.
+// One over 1,500 characters shows folded to its first 1,500, with Show more (the CEO, 2026-12-07).
 
 /** A web or mail address: the only links a post's text may hold. */
 const outside = /^(https?:|mailto:)/i;
@@ -138,13 +141,53 @@ function componentsFor(project?: string): Components {
   };
 }
 
-export function PostText({ text, project }: { text: string; project?: string }) {
+const plugins = [remarkGfm];
+const foldedPlugins = [remarkGfm, remarkCut(foldAt)];
+
+export function PostText({
+  text,
+  project,
+  whose = "this",
+}: {
+  text: string;
+  project?: string;
+  /** Whose post it is, for the toggle's name ("Show more of Backy's post"): one long post's
+   * toggle among others' can be told apart by ear. */
+  whose?: string;
+}) {
   const components = useMemo(() => componentsFor(project), [project]);
+  const long = [...text].length > foldAt;
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   return (
-    <div className="wiki post min-w-0 break-words">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {text}
-      </ReactMarkdown>
-    </div>
+    <>
+      <div id={id} className="wiki post min-w-0 break-words">
+        <ReactMarkdown
+          remarkPlugins={long && !open ? foldedPlugins : plugins}
+          components={components}
+        >
+          {text}
+        </ReactMarkdown>
+      </div>
+      {long && (
+        <button
+          ref={toggle}
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          aria-label={`${open ? "Show less" : "Show more"} of ${whose} post`}
+          onClick={() => {
+            setOpen(!open);
+            // Folding a long text back moves the button up: keep it in view.
+            if (open)
+              requestAnimationFrame(() => toggle.current?.scrollIntoView({ block: "nearest" }));
+          }}
+          className="self-start text-[13px] text-tx3 hover:text-accTx"
+        >
+          {open ? "Show less" : "Show more"}
+        </button>
+      )}
+    </>
   );
 }

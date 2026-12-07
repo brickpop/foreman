@@ -132,10 +132,10 @@ func postID(q url.Values, key string, least int64) (*int64, error) {
 	return &id, nil
 }
 
-// readBody decodes a request's JSON body into v: at most 16 KiB, enough for
-// a post of 1,000 characters and its tags.
+// readBody decodes a request's JSON body into v: at most 64 KiB, enough for
+// a post of 4,000 characters, each escaped in JSON as up to 12 bytes, and its tags.
 func readBody(w http.ResponseWriter, r *http.Request, v any, expected string) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(v); err != nil {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", expected)
 		return false
 	}

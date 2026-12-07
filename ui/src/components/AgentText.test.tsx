@@ -22,19 +22,19 @@ describe("an agent's body text", () => {
   it("shows a short one whole, with no toggle", () => {
     const got = html("Postgres has the extensions.");
     expect(got).not.toContain("folded");
-    expect(got).not.toContain("Show all");
+    expect(got).not.toContain("Show more");
   });
 
   it("folds one of many lines", () => {
     const got = html(["- 1", "- 2", "- 3", "- 4", "- 5", "- 6", "- 7"].join("\n"));
     expect(got).toContain("folded");
-    expect(got).toContain("Show all");
+    expect(got).toContain("Show more");
   });
 
   it("folds one long line", () => {
     const got = html("x".repeat(481));
     expect(got).toContain("folded");
-    expect(got).toContain("Show all");
+    expect(got).toContain("Show more");
   });
 
   it("keeps an agent's raw HTML as text, and its links out of Foreman", () => {

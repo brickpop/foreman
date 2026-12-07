@@ -224,13 +224,13 @@ describe("the composer's rules", () => {
     expect(defaultTags(topic(2, "card", daysAgo(0)), undefined)).toEqual([]);
   });
 
-  it("counts down from 800 characters and refuses over 1,000, by code point", () => {
-    expect(lengthNote("x".repeat(799))).toEqual({ left: undefined, tooLong: false });
-    expect(lengthNote("x".repeat(800))).toEqual({ left: 200, tooLong: false });
-    expect(lengthNote("x".repeat(1000))).toEqual({ left: 0, tooLong: false });
-    expect(lengthNote("x".repeat(1001))).toEqual({ left: -1, tooLong: true });
+  it("counts down from 3,200 characters and refuses over 4,000, by code point", () => {
+    expect(lengthNote("x".repeat(3199))).toEqual({ left: undefined, tooLong: false });
+    expect(lengthNote("x".repeat(3200))).toEqual({ left: 800, tooLong: false });
+    expect(lengthNote("x".repeat(4000))).toEqual({ left: 0, tooLong: false });
+    expect(lengthNote("x".repeat(4001))).toEqual({ left: -1, tooLong: true });
     // An emoji is one character, as the server counts it.
-    expect(lengthNote("🙂".repeat(1000)).tooLong).toBe(false);
+    expect(lengthNote("🙂".repeat(4000)).tooLong).toBe(false);
   });
 
   // The server's table too (internal/messaging): the preview never disagrees with it.

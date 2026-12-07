@@ -903,7 +903,7 @@ func (t tool) handoff(ctx context.Context, teammate, branch, summary string) age
 		return teamtools.Refusal("empty", "give the outcome in summary")
 	}
 	if teamtools.TooLong(summary, messaging.MaxPost) {
-		return teamtools.Refusal("too_long", "a summary is at most %d characters: link the wiki or the branch for the rest", messaging.MaxPost)
+		return messaging.SummaryTooLong()
 	}
 	// Nothing pending: what is handed off is exactly what is committed.
 	if res, ok := t.unsettled(ctx, t.worktrees(), "a hand-off is your committed work"); !ok {

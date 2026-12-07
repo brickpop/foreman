@@ -74,3 +74,14 @@ it("links a review to its page, and a branch to each repo holding it", async () 
     "Review it": "/projects/ledger/inbox/rev-7",
   });
 });
+
+it("names a long post's toggle by whose post it is", async () => {
+  const long = "x".repeat(1501);
+  await links(post({ text: long }));
+  await links(post({ text: long, author: "ceo", authorKind: "ceo" }));
+  expect(
+    [...document.querySelectorAll("button[aria-expanded]")].map((b) =>
+      b.getAttribute("aria-label"),
+    ),
+  ).toEqual(["Show more of fronty's post", "Show more of your post"]);
+});

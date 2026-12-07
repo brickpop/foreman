@@ -445,6 +445,11 @@ func TestPostRefusals(t *testing.T) {
 	} {
 		f.refused(tc.from, "post", tc.args, tc.code)
 	}
+	// A post of MaxPost characters is whole, in any script.
+	full := strings.Repeat("é", MaxPost)
+	if msg, _ := f.db.Messages().Get(ctx, f.posted("tove@ledger", map[string]any{"topic": "tove:long", "text": full})); msg.Body != full {
+		t.Errorf("a post of %d characters: %d", MaxPost, len([]rune(msg.Body)))
+	}
 	// What is allowed carries its link and its back.
 	id := f.posted("tove@ledger", map[string]any{"topic": "tove:x", "text": "see", "back": 0, "artifact": "spec/x.md"})
 	if msg, _ := f.db.Messages().Get(ctx, id); msg.Artifact != "spec/x.md" {
@@ -546,6 +551,19 @@ func TestAPageHoldsWhatFits(t *testing.T) {
 	got := f.ok("tove@ledger", "read", map[string]any{"target": "cal", "back": 17})
 	if n := strings.Count(got, "── #"); n != PageChars/990 {
 		t.Errorf("%d posts in a page", n)
+	}
+}
+
+// A page holds whole posts of the longest kind, at least one.
+func TestAPageHoldsWholeLongPosts(t *testing.T) {
+	f := newFixture(t)
+	full := strings.Repeat("y", MaxPost)
+	for range 6 {
+		f.posted("mara@ledger", map[string]any{"topic": "cal", "text": full})
+	}
+	got := f.ok("tove@ledger", "read", map[string]any{"target": "cal", "back": 5})
+	if n, whole := strings.Count(got, "── #"), strings.Count(got, full); n != PageChars/MaxPost || whole != n {
+		t.Errorf("%d posts in a page, %d whole", n, whole)
 	}
 }
 
@@ -798,6 +816,9 @@ func TestHandoffsAndContributions(t *testing.T) {
 	}
 	if msg, err := f.m.Handoff(ctx, c, "mara@ledger", "backlog/cal.md", "wt/ledger/tove/cal", "done again"); err != nil || in(msg) != "cal" {
 		t.Errorf("a card's handoff %+v %v", msg, err)
+	}
+	if _, err := f.m.Handoff(ctx, c, "mara@ledger", "", "wt/ledger/tove/cal", strings.Repeat("a", MaxPost)); err != nil {
+		t.Errorf("a summary of %d characters: %v", MaxPost, err)
 	}
 	var refused *Refused
 	if _, err := f.m.Handoff(ctx, c, "mara@ledger", "", "b", strings.Repeat("a", MaxPost+1)); !errors.As(err, &refused) {

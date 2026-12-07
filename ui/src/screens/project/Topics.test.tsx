@@ -298,7 +298,7 @@ it("puts the text back with the server's refusal under the field it is about", a
   expect(alertText()).toBeUndefined();
 });
 
-it("won't send with no agent tagged, nor over 1,000 characters", async () => {
+it("won't send with no agent tagged, nor over 4,000 characters", async () => {
   await show();
   await click(button("Leady"));
   await type(field("Post"), "Anyone?");
@@ -306,10 +306,10 @@ it("won't send with no agent tagged, nor over 1,000 characters", async () => {
   expect(button("Send").disabled).toBe(true);
 
   await show();
-  await type(field("Post"), "x".repeat(850));
-  expect(text()).toContain("150 left");
-  await type(field("Post"), "x".repeat(1001));
-  expect(text()).toContain("Too long: keep it to the outcome, and put the detail in the wiki.");
+  await type(field("Post"), "x".repeat(3250));
+  expect(text()).toContain("750 left");
+  await type(field("Post"), "x".repeat(4001));
+  expect(text()).toContain("Too long: at most 4,000 characters.");
   expect(button("Send").disabled).toBe(true);
 });
 

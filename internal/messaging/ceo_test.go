@@ -302,6 +302,11 @@ func TestTheCEOPosts(t *testing.T) {
 		t.Errorf("the answer %+v: it answers Mara's tag alone, nothing goes back to the CEO", got)
 	}
 
+	if _, err := f.m.PostIn(ctx, "ledger", dm.ID, NewPost{Text: strings.Repeat("é", MaxPost), Tags: []string{"tove@ledger"}}); err != nil {
+		t.Errorf("a post of %d characters: %v", MaxPost, err)
+	}
+	_, err = f.m.PostIn(ctx, "ledger", dm.ID, NewPost{Text: strings.Repeat("é", MaxPost+1), Tags: []string{"tove@ledger"}})
+	refusedField(t, err, "text", false)
 	_, err = f.m.PostIn(ctx, "ledger", dm.ID, NewPost{Text: "and you?", Tags: []string{"ivo@ledger"}})
 	refusedField(t, err, "tags", false)
 	_, err = f.m.PostIn(ctx, "ledger", foreman.ID, NewPost{Text: "noted", Tags: []string{"mara@ledger"}})

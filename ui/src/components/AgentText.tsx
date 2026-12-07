@@ -50,7 +50,7 @@ export function FoldedText({ text }: { text: string }) {
           onClick={() => setOpen(!open)}
           className="text-[13px] text-tx3 hover:text-accTx"
         >
-          {open ? "Show less" : "Show all"}
+          {open ? "Show less" : "Show more"}
         </button>
       )}
     </div>

@@ -26,7 +26,7 @@ func (m *Messenger) post(ctx context.Context, c teamtools.Caller, name, text str
 	case strings.TrimSpace(text) == "":
 		return teamtools.Refusal("bad_args", "give the post's text")
 	case teamtools.TooLong(text, MaxPost):
-		return teamtools.Refusal("too_long", "a post is at most %s characters: link the wiki or a branch for the rest", thousands(MaxPost))
+		return teamtools.Refusal("too_long", "a post is at most %s characters: keep to what the reader needs, and link the wiki or a branch for documents", thousands(MaxPost))
 	case HasControl(text):
 		return teamtools.Refusal("bad_args", "a post holds no control characters: only line breaks and tabs")
 	case back < 0 || back > MaxBack:

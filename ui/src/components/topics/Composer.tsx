@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react";
 import { ApiError, type Topic } from "../../api/client";
 import { useCreateTopic, usePostToTopic } from "../../app/queries";
 import type { Accent } from "../../app/theme";
-import { lengthNote } from "../../app/topics";
+import { lengthNote, tooLongText } from "../../app/topics";
 import { DeployDialog } from "../DeployDialog";
 import { useMentions } from "../Mentions";
 import { Button, ServerError } from "../ui";
@@ -10,7 +10,7 @@ import { ToChips } from "./ToChips";
 
 // The composer (wiki/product/features/topics.md#the-composer): at the bottom of a topic and under
 // a card's comments. The To chips name whom the post tags (one at least), the text grows to 8
-// lines, Enter sends and Shift+Enter starts a line, up to 1,000 characters.
+// lines, Enter sends and Shift+Enter starts a line, up to 4,000 characters.
 
 /** An agent the CEO can tag: its instance id, its name and its colour (app/topics actorHue). */
 export type Teammate = { instance: string; name: string; hue?: Accent };
@@ -116,7 +116,7 @@ export function Composer({
   };
   // Under the text: why it can't go (too long, or the server's refusal of it), else the count.
   const status = note.tooLong
-    ? { text: "Too long: keep it to the outcome, and put the detail in the wiki.", err: true }
+    ? { text: tooLongText, err: true }
     : refusedText
       ? { text: refusedText, err: true }
       : undefined;

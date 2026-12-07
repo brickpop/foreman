@@ -278,7 +278,7 @@ func (m *Messenger) ceoTags(ctx context.Context, dep store.Deployment, t store.T
 	case strings.TrimSpace(n.Text) == "":
 		return nil, invalid("text", "Write the post.")
 	case teamtools.TooLong(n.Text, MaxPost):
-		return nil, invalid("text", "Keep the post to %s characters: link the wiki or a branch for the rest.", thousands(MaxPost))
+		return nil, invalid("text", "Keep the post to %s characters: link the wiki or a branch for documents.", thousands(MaxPost))
 	case HasControl(n.Text):
 		return nil, invalid("text", "Take the control characters out of the post: only line breaks and tabs can stay.")
 	case n.Back < 0 || n.Back > MaxBack:

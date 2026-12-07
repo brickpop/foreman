@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useCreateTopic } from "../../app/queries";
-import { defaultTags, freeTopicName, lengthNote } from "../../app/topics";
+import { defaultTags, freeTopicName, lengthNote, tooLongText } from "../../app/topics";
 import { useMentions } from "../../components/Mentions";
 import { Modal } from "../../components/Overlays";
 import { ToChips } from "../../components/topics/ToChips";
@@ -40,7 +40,7 @@ export function NewTopicDialog({ onClose }: { onClose: () => void }) {
   const tagsRefusal = refused?.field === "tags" ? refused.message : undefined;
   const other = create.error && !titleRefusal && !tagsRefusal ? create.error : null;
   const name = freeTopicName(title);
-  // The composer's count: from 800 characters, then too long over 1,000.
+  // The composer's count: from 3,200 characters, then too long over 4,000.
   const note = lengthNote(text);
   const tooLong = note.tooLong;
   const ready = !!name && text.trim() !== "" && tags.length > 0 && !tooLong && !titleRefusal;
@@ -89,11 +89,7 @@ export function NewTopicDialog({ onClose }: { onClose: () => void }) {
         <Field
           label="First post"
           hint={note.left !== undefined && !tooLong ? `${note.left} left` : undefined}
-          refusal={
-            tooLong
-              ? "Too long: keep it to the outcome, and put the detail in the wiki."
-              : undefined
-          }
+          refusal={tooLong ? tooLongText : undefined}
         >
           {(input) => (
             <div className="relative flex flex-col">

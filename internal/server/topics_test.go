@@ -74,6 +74,8 @@ func TestTopicRoutes(t *testing.T) {
 		{"GET", "/api/projects/ledger/topics/4/posts?before=7", "", http.StatusOK, "posts ledger 4 - 7"},
 		{"POST", "/api/projects/ledger/topics", `{"title":"Plan","text":"Go","tags":["tove@ledger"]}`, http.StatusCreated, "open ledger Plan Go tove@ledger"},
 		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"Go","tags":["tove@ledger"],"back":2}`, http.StatusCreated, "post ledger 4 Go 2"},
+		// The longest post, each character escaped as JSON's longest form.
+		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"` + strings.Repeat(`\ud83d\ude00`, 4000) + `","tags":["tove@ledger"]}`, http.StatusCreated, "post ledger 4 " + strings.Repeat("😀", 4000) + " 0"},
 		{"POST", "/api/projects/ledger/topics/4/read", `{"upTo":8}`, http.StatusNoContent, "read ledger 4 8"},
 		{"POST", "/api/projects/ledger/topics/4/posts/9/stop-waiting", `{"instance":"tove@ledger"}`, http.StatusOK, "stop ledger 4 9 tove@ledger"},
 	} {
@@ -111,7 +113,7 @@ func TestTopicRoutesRefuseBadRequests(t *testing.T) {
 		{"POST", "/api/projects/ledger/topics/4/posts/0/stop-waiting", `{"instance":"tove@ledger"}`, http.StatusNotFound, "NOT_FOUND"},
 		{"POST", "/api/projects/ledger/topics/x/posts/9/stop-waiting", `{"instance":"tove@ledger"}`, http.StatusNotFound, "NOT_FOUND"},
 		{"POST", "/api/projects/ledger/topics/4/posts/9/stop-waiting", `nope`, http.StatusBadRequest, "BAD_REQUEST"},
-		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"` + strings.Repeat("x", 1<<14) + `"}`, http.StatusBadRequest, "BAD_REQUEST"},
+		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"` + strings.Repeat("x", 1<<16) + `"}`, http.StatusBadRequest, "BAD_REQUEST"},
 		{"GET", "/api/activity?deployment=atlas@ledger", "", http.StatusNotFound, "NOT_FOUND"},
 	} {
 		f.asked = nil

@@ -133,7 +133,7 @@ type PostResult struct {}                                                       
 - Where: a topic in the caller's view. A member posts where it has a tag it hasn't answered, in a DM of its own, or in a new topic it opens as `<own-id>:<slug>` (which tags the lead); the lead in any topic but `foreman`, and it opens a card's topic by posting to the card's slug, the card in the backlog. A name no topic has opens one, by those rules; a member's own topic posted to again without a tag there is `exists`.
 - Effect: a [message](#messages) of kind `post`, its tags (each waits for an answer) and its answers in one transaction: the post answers every tag the caller waits on in the topic, from its own deployment, and reaches those tags' authors without waiting. In a DM, a post that answers nothing and tags no one tags the other agent.
 - Delivered to each tagged agent: `#1234 in cal from Mara (tag): "<preview>". Read it with read("#1234", back: 2).`, or `… (whole post)` when the preview is all of it; to an answered author, `(answer)`.
-- Errors, one sentence each: `not_allowed` (also a tag in a DM of a third agent), `exists`, `too_long` (over 1,000 characters), `bad_name`, `bad_artifact`, `bad_args` (empty text, a control character other than a line break or a tab, `back` outside 0 to 10), `unknown_topic`, `unknown_teammate`, `self`, `deployment_stopped`.
+- Errors, one sentence each: `not_allowed` (also a tag in a DM of a third agent), `exists`, `too_long` (over 4,000 characters), `bad_name`, `bad_artifact`, `bad_args` (empty text, a control character other than a line break or a tab, `back` outside 0 to 10), `unknown_topic`, `unknown_teammate`, `self`, `deployment_stopped`.
 
 ### `read`
 
@@ -255,7 +255,7 @@ type HandoffResult struct { WorkItem string; Checks string }                  //
 ```
 
 - Effect: a hand-off is a post that Foreman understands: it names a committed branch, so Foreman can track it. It never commits: committing has one way, `commit` (decided 2026-10-16), and a caller with uncommitted changes is refused, so what is handed off is exactly what was committed. Workflow checks `Branch` against the policy (a member may hand off only `wt/<project>/<self>/*`; [Sandboxes and git policy](./sandboxes-and-git.md#branch-policy)). Every worktree shares the repo, so nothing is fetched: the lead sees the branch at once. Workflow then runs the project checks in a throwaway container ([Checks](./sandboxes-and-git.md#checks)), creating or advancing the [work item](#work-items-and-merge-requests).
-- The hand-off is a post (its summary at most 1,000 characters) in the topic of the card its work item names, else in the DM with the teammate (made if needed). It may always post there, answers the caller's tags waiting there, and reaches the teammate without waiting: `#1236 in dm:mara+tove from Tove (handoff): "<the summary's start>". Read it with read("#1236").` The caller gets `From Foreman: checks pass, wt/ledger/tove/LED-44 was handed to Mara.` as a delivery when idle.
+- The hand-off is a post (its summary at most 4,000 characters) in the topic of the card its work item names, else in the DM with the teammate (made if needed). It may always post there, answers the caller's tags waiting there, and reaches the teammate without waiting: `#1236 in dm:mara+tove from Tove (handoff): "<the summary's start>". Read it with read("#1236").` The caller gets `From Foreman: checks pass, wt/ledger/tove/LED-44 was handed to Mara.` as a delivery when idle.
 - Checks fail: nothing goes to the teammate; the caller gets `From Foreman: checks fail on wt/ledger/tove/LED-44: <first line>. Fix it and hand off again.`
 - Markers: `Tove → Mara · handoff · wt/ledger/tove/LED-44`, then the checks outcome.
 - Errors (returned at once): `unknown_teammate`, `branch_not_allowed` (not `wt/<project>/<self>/*`), `submodule_changed` (as for `merge`), `uncommitted_changes` (commit first), `branch_not_found`, `nothing_new` ("<branch> changes nothing that its repos' default branch, or a branch merges went into, doesn't have": it has [landed](../features/pipeline-and-merges.md#merge-to-a-target) in each repo).
@@ -506,7 +506,7 @@ Every state change is published on the in-process event bus; the web server stre
 
 - **Identity comes from the token.** `Instance` and `Deployment` in every `ToolCall` and `HookEvent` are set by the agent link from the caller's token; nothing in a payload can claim another identity.
 - **Messages never cross deployments.** Team-tool names resolve within the caller's deployment only.
-- **Only what an agent posts crosses sandboxes**, at most 1,000 characters and a link; a handoff names a branch, never a path.
+- **Only what an agent posts crosses sandboxes**, at most 4,000 characters and a link; a handoff names a branch, never a path.
 - **Only the lead requests merges** (and withdraws them), only from its own `lead/<project>/<team>/*` branches, and **only the CEO's action merges**.
 - **Only Foreman writes git.** Agents read it; every commit, merge and branch, in the code repos and the HQ alike, is a team tool run on the host ([Sandboxes and git policy → Agents and git](./sandboxes-and-git.md#agents-and-git)).
 - **Nothing is typed into a session except deliveries**, and only when the recipient is idle (the CEO's own keystrokes excepted).

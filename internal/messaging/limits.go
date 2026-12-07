@@ -4,9 +4,9 @@ package messaging
 // Nothing else defines them.
 const (
 	// MaxPost caps a post's text, an agent's or the CEO's, and a handoff's
-	// summary, in characters: a post is a short outcome or proposal, and the
-	// rest is linked (a wiki entry, a branch).
-	MaxPost = 1000
+	// summary, in characters: a post holds the whole answer, and only
+	// documents are linked (a wiki entry, a branch).
+	MaxPost = 4000
 	// MaxBack caps how many earlier posts a post's readers may need.
 	MaxBack = 10
 	// PagePosts and PageChars bound what one read returns; it always holds

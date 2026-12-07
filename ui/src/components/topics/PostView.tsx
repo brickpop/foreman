@@ -98,7 +98,11 @@ export function PostView({
             </span>
           )}
         </header>
-        <PostText text={post.text} project={ctx.project} />
+        <PostText
+          text={post.text}
+          project={ctx.project}
+          whose={mine ? "your" : `${authorName(ctx.teams, team, post.author)}'s`}
+        />
         <Links post={post} ctx={ctx} />
         {post.tags.map((t) => (
           <TagLine key={t.instance} tag={t} post={post} ctx={ctx} />

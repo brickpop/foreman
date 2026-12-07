@@ -40,7 +40,7 @@ Table `team_messages`.
 | `from_instance` | String | yes | An instance, or `foreman` / `ceo` (reserved: no agent may have either id) |
 | `kind` | String | yes | `post`, `handoff`, `contribute`, `notice`, `answer` |
 | `request_id` | String | | The Inbox request it is about (an answer's escalation) |
-| `body` | String | yes | At most 1,000 characters for a post and a handoff's summary (`MaxPost`), with no control character but a line break or a tab; the CEO's answers up to 8,000 |
+| `body` | String | yes | At most 4,000 characters for a post and a handoff's summary (`MaxPost`), with no control character but a line break or a tab; the CEO's answers up to 8,000 |
 | `artifact_ref` | String | | A branch one of the project's repos has (its HQ included), or a wiki entry; a contribution's draft path, which agents read and the CEO never sees (its text is `Contribution: <title>`; migration 032 dropped the path from older texts). Checked when an agent posts it: a name ending in `.md` is a wiki entry's only, never a branch's |
 | `back` | Integer | yes | 0 to 10: how many earlier posts its readers need |
 | `created_at` | Timestamp | yes | |
@@ -66,7 +66,7 @@ Table `message_tags`: one row per agent a message reaches.
 
 ## Lengths
 
-`MaxPost` (1,000), the `back` cap (10) and a read's page (20 posts, 16,000 characters) are constants in `internal/messaging/limits.go`; nothing else defines them. `MaxBody` (8,000) stays for escalations, the CEO's answers, merge requests, reviews and contribution drafts.
+`MaxPost` (4,000), the `back` cap (10) and a read's page (20 posts, 16,000 characters, and always at least one whole post) are constants in `internal/messaging/limits.go`; nothing else defines them. `MaxBody` (8,000) stays for escalations, the CEO's answers, merge requests, reviews and contribution drafts.
 
 ## From before topics
 

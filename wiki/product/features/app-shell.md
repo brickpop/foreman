@@ -10,7 +10,7 @@ The frame every screen lives in: a fixed left rail, a main area, and the overlay
 
 ## Layout
 
-A two-column grid: the rail **56px** (the CEO, 2026-11-28; Dessy's width), main area `minmax(0, 1fr)`, full viewport height. The main area scrolls as a whole, except on a project's [Session](./sessions.md), which fills the height and scrolls inside its terminal. Every screen has the same slim sides, 24px ([Project page → Layout](./project-page.md#layout)).
+A two-column grid: the rail **56px** (the CEO, 2026-11-28; Dessy's width), main area `minmax(0, 1fr)`, full viewport height (`100dvh`: on a phone, the height left by the browser's toolbars, so the composer is never under them). The frame is the window and never scrolls itself (the CEO, 2026-12-08): positioned, so what is placed absolutely deep in a list (a screen reader's hidden label) stays inside it, and clipped, so no focus or scroll can move it; only its lists and areas scroll. The main area scrolls as a whole, except on a project's [Session](./sessions.md), which fills the height and scrolls inside its terminal. Every screen has the same slim sides, 24px ([Project page → Layout](./project-page.md#layout)).
 
 **One breakpoint** (basic responsiveness): under 760px the rail hides behind a menu button (three lines) at the top left and opens as a 260px overlay. On a project's page the button sits at the left of its bar, which leaves it room; elsewhere the content starts below it; everything else keeps its layout and scrolls horizontally where it needs the width (e.g. the 880px [board](./board.md)). Touch is not a goal (the CEO, 2026-11-28).
 

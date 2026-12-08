@@ -2,6 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Post, Topic } from "../../api/client";
 import { useMarkRead, useTopicPosts } from "../../app/queries";
+import { scrollWithin } from "../../app/scroll";
 import { sentence } from "../../app/text";
 import {
   authorName,
@@ -120,9 +121,12 @@ function TopicView({ topic }: { topic: Topic }) {
     if (placed.current || !el || all.length === 0) return;
     placed.current = true;
     const asked = at && el.querySelector(`[data-post="${at}"]`);
-    if (asked) asked.scrollIntoView({ block: "center" });
-    else if (divider.current) divider.current.scrollIntoView({ block: "start" });
+    // The list alone scrolls, never the section or the page (app/scroll).
+    if (asked) scrollWithin(el, asked, "center");
+    else if (divider.current) scrollWithin(el, divider.current, "start");
     else el.scrollTop = el.scrollHeight;
+    // Placed above the bottom, the newest post coming in this same render mustn't pull it down.
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   });
   // An older page drawn above: the posts in view stay where they are.
   useLayoutEffect(() => {

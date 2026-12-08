@@ -6,6 +6,7 @@ import { appLink } from "../../app/appLinks";
 import { remarkCut } from "../../app/cut";
 import { projectName } from "../../app/model";
 import { useProjects } from "../../app/queries";
+import { scrollingParent, scrollWithin } from "../../app/scroll";
 import { isNewTabClick } from "../../app/sidePanel";
 import { asciiHost } from "../../app/text";
 import { foldAt } from "../../app/topics";
@@ -179,9 +180,14 @@ export function PostText({
           aria-label={`${open ? "Show less" : "Show more"} of ${whose} post`}
           onClick={() => {
             setOpen(!open);
-            // Folding a long text back moves the button up: keep it in view.
+            // Folding a long text back moves the button up: keep it in view, scrolling only the
+            // list that holds it (app/scroll).
             if (open)
-              requestAnimationFrame(() => toggle.current?.scrollIntoView({ block: "nearest" }));
+              requestAnimationFrame(() => {
+                const button = toggle.current;
+                const list = button && scrollingParent(button);
+                if (button && list) scrollWithin(list, button, "nearest");
+              });
           }}
           className="self-start text-[13px] text-tx3 hover:text-accTx"
         >

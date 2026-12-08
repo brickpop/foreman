@@ -45,8 +45,12 @@ export function Shell() {
     <Toasts>
       <LiveEvents />
       <UnsentLinesGuard />
+      {/* The window, and nothing past it: relative, so a hidden label placed absolutely (sr-only)
+          deep in a long list is laid out inside it, not past the window's bottom; clipped, so
+          nothing (a focus, a scroll into view) can scroll the frame itself (the CEO,
+          2026-12-08: the whole app had scrolled up under a window scrollbar). */}
       <div
-        className="grid h-screen grid-cols-[var(--rail-w)_minmax(0,1fr)] max-[760px]:grid-cols-[minmax(0,1fr)]"
+        className="relative grid h-dvh grid-cols-[var(--rail-w)_minmax(0,1fr)] overflow-clip max-[760px]:grid-cols-[minmax(0,1fr)]"
         style={
           {
             "--rail-w": `${railWidth}px`,

@@ -286,15 +286,76 @@ it("counts a picked topic as open", async () => {
   expect(topicShown()).toEqual({ project: "ledger", topic: 2 });
 });
 
-it("opens at the post a reply's toast names, rather than at New", async () => {
+/** Lays the posts out as a browser would for the opening scroll: the list at 100–500px (400
+ * shown), post 11 at 700px and the New divider at 300px; and records each scrollIntoView. */
+function layOut() {
+  const rect = (top: number, height: number) =>
+    ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top }) as DOMRect;
+  const rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    if (this.classList.contains("overflow-auto")) return rect(100, 400);
+    if (this.getAttribute("data-post") === "11") return rect(700, 50);
+    if (this.textContent === "New") return rect(300, 20);
+    return rect(0, 0);
+  });
+  const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+  const content = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
+  // happy-dom has no layout to scroll: each element's scrollTop is kept as set.
+  const tops = new Map<Element, number>();
+  const getTop = vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (
+    this: Element,
+  ) {
+    return tops.get(this) ?? 0;
+  });
+  const setTop = vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (
+    this: Element,
+    v: number,
+  ) {
+    tops.set(this, v);
+  });
   Element.prototype.scrollIntoView ??= () => {};
-  const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+  const intoView = vi.spyOn(Element.prototype, "scrollIntoView");
+  /** Every element scrolled, by its scrollTop: only the posts list may be. */
+  const scrolled = () =>
+    [...tops]
+      .filter(([, top]) => top !== 0)
+      .map(([el, top]) => [el.classList.contains("overflow-auto") ? "posts" : el.tagName, top]);
+  return {
+    scrolled,
+    /** An element's scrollTop as set (0 when never). */
+    top: (el: Element) => tops.get(el) ?? 0,
+    intoView,
+    restore: () => {
+      for (const m of [rects, height, content, getTop, setTop, intoView]) m.mockRestore();
+    },
+  };
+}
+
+it("opens at the post a reply's toast names, centred, scrolling the posts alone", async () => {
+  const page = layOut();
   search = { topic: 1, post: 11 };
   await show();
-  expect(scrolled.mock.contexts.map((el) => (el as Element).getAttribute("data-post"))).toEqual([
-    "11",
-  ]);
-  scrolled.mockRestore();
+  // 600px down the list, less half of what it shows beside the post's 50px.
+  expect(page.scrolled()).toEqual([["posts", 425]]);
+  expect(page.intoView).not.toHaveBeenCalled();
+  // Our code never scrolls the root: the window, html and body stay at 0 (no layout here, so not
+  // the browser's own overflow; the Shell's clip is what stops that).
+  expect(window.scrollY).toBe(0);
+  expect(page.top(document.documentElement)).toBe(0);
+  expect(page.top(document.body)).toBe(0);
+  page.restore();
+});
+
+it("opens at New, scrolling the posts alone", async () => {
+  const page = layOut();
+  search = { topic: 1 };
+  await show();
+  expect(page.scrolled()).toEqual([["posts", 200]]);
+  expect(page.intoView).not.toHaveBeenCalled();
+  expect(window.scrollY).toBe(0);
+  expect(page.top(document.documentElement)).toBe(0);
+  page.restore();
 });
 
 it("sends a post to the lead by default, showing it at once", async () => {

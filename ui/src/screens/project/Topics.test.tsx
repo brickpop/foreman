@@ -685,6 +685,45 @@ it("finds quiet topics too while the filter has words; lists stopped teams with 
   );
 });
 
+it("names a gone card's topic by its slug, marked, with nothing pointing at the card", async () => {
+  topics = [
+    ...topics,
+    topic(3, { kind: "card", title: undefined, name: "admin-plugin-build", cardPath: undefined }),
+  ];
+  posts[3] = [post(30, { topicId: 3 })];
+  search = { topic: 3 };
+  await show();
+  const gone = row("admin-plugin-build");
+  expect(gone?.textContent).toContain("admin-plugin-build (card removed)");
+  // The marker stays in view, muted, as the slug is cut.
+  const marker = [...(gone?.querySelectorAll("span") ?? [])].find(
+    (s) => s.textContent === " (card removed)",
+  );
+  // Picked here: --tx2, as the row's other muted text on --raised.
+  expect(marker?.classList.contains("text-tx2")).toBe(true);
+  expect(marker?.classList.contains("text-tx3")).toBe(false);
+  // Nothing under the bar points at the card any more.
+  expect(text()).not.toContain("Open card");
+  // The filter still finds it by its slug.
+  await type(field("Find a topic"), "admin-plugin");
+  expect(row("admin-plugin-build")).toBeTruthy();
+  expect(row("Release plan")).toBeUndefined();
+});
+
+it("mutes a gone card's marker on a row not picked, --tx2 on hover", async () => {
+  topics = [
+    ...topics,
+    topic(3, { kind: "card", title: undefined, name: "admin-plugin-build", cardPath: undefined }),
+  ];
+  search = { topic: 1 };
+  await show();
+  const marker = [...(row("admin-plugin-build")?.querySelectorAll("span") ?? [])].find(
+    (s) => s.textContent === " (card removed)",
+  );
+  expect(marker?.classList.contains("text-tx3")).toBe(true);
+  expect(marker?.classList.contains("group-hover:text-tx2")).toBe(true);
+});
+
 it("has no composer in Foreman's topic, which holds only its notices", async () => {
   topics = [topic(9, { kind: "foreman", title: undefined, unread: true })];
   posts[9] = [post(90, { author: "foreman", authorKind: "foreman", text: "Merged into main" })];

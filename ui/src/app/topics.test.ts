@@ -173,6 +173,23 @@ describe("names and titles", () => {
     expect(topicTitle(topic(5, "foreman", daysAgo(0)), cards, teams, "")).toBe("Foreman");
   });
 
+  it("never titles a topic with nothing, whatever is missing", () => {
+    const title = (kind: Topic["kind"], more: Partial<Topic>) =>
+      topicTitle(topic(9, kind, daysAgo(0), more), cards, teams, "core@ledger");
+    // A card gone from the HQ: the server sends no path; its slug is the topic's name.
+    expect(title("card", { name: "admin-plugin-build" })).toBe("admin-plugin-build (card removed)");
+    // A free topic with no title: its name.
+    expect(title("free", { name: "ceo:release-plan" })).toBe("ceo:release-plan");
+    expect(title("free", { name: "ceo:release-plan", title: "" })).toBe("ceo:release-plan");
+    // A DM with no members listed: its name.
+    expect(title("dm", { name: "dm:fronty@ledger+revy@ledger" })).toBe(
+      "dm:fronty@ledger+revy@ledger",
+    );
+    // Nothing at all: its number.
+    for (const kind of ["card", "free", "dm"] as const)
+      expect(title(kind, { name: "" }), kind).toBe("#9");
+  });
+
   it("finds a topic by its title or its card's id", () => {
     const card = topic(1, "card", daysAgo(0), { cardPath: "backlog/topics-page.md" });
     expect(topicMatches(card, "The Topics page", "TOPICS")).toBe(true);

@@ -5,7 +5,14 @@ import { ago } from "../../app/model";
 import { useStoppedDeployments } from "../../app/queries";
 import { isNewTabClick } from "../../app/sidePanel";
 import { sentence } from "../../app/text";
-import { authorName, topicMatches, topicSections, waitingOn } from "../../app/topics";
+import {
+  authorName,
+  cardGone,
+  isCardGone,
+  topicMatches,
+  topicSections,
+  waitingOn,
+} from "../../app/topics";
 import { BackIcon } from "../../components/icons";
 import { Button, DividerTitle, Loading, Tip } from "../../components/ui";
 import { NewTopicDialog } from "./NewTopicDialog";
@@ -195,9 +202,9 @@ function Row({
     >
       <span className="flex min-w-0 items-baseline gap-2">
         <span
-          className={`min-w-0 flex-1 truncate text-[13.5px] font-semibold ${selected ? "text-tx" : "text-accTx group-hover:text-tx"}`}
+          className={`flex min-w-0 flex-1 text-[13.5px] font-semibold ${selected ? "text-tx" : "text-accTx group-hover:text-tx"}`}
         >
-          {view.title(t)}
+          <TopicName topic={t} title={view.title(t)} selected={selected} />
         </span>
         {t.unread && <span className="sr-only">, unread</span>}
         <span
@@ -307,5 +314,23 @@ function EarlierTeam({ onPicked, words }: { onPicked: () => void; words: string 
         ))
       )}
     </div>
+  );
+}
+
+/** A row's title, cut to fit. A gone card's topic cuts its slug and keeps " (card removed)" in
+ * view, muted: --tx3, and --tx2 on a picked or hovered row, the only muted text that reads there
+ * (Dessy, 2026-12-08); screen readers hear the same words. */
+function TopicName({ topic, title, selected }: { topic: Topic; title: string; selected: boolean }) {
+  if (!isCardGone(topic)) return <span className="min-w-0 truncate">{title}</span>;
+  return (
+    <>
+      <span className="min-w-0 truncate">{topic.name}</span>
+      <span
+        className={`shrink-0 font-normal whitespace-pre ${selected ? "text-tx2" : "text-tx3 group-hover:text-tx2"}`}
+      >
+        {" "}
+        ({cardGone})
+      </span>
+    </>
   );
 }

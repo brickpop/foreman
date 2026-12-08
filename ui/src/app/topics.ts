@@ -109,17 +109,34 @@ export function actorHue(
   return at >= 0 && at < hues.length ? hues[at] : hueOf(author.split("@")[0], hues);
 }
 
-/** A topic's title as the list and its bar show it: a card's title from the board (its id when
- * the board doesn't have it), a free topic's own, a DM's two agents (`Fronty · Revy`), and
- * Foreman's. */
+/** What a card topic's title says, in brackets after its slug, when the card is gone from the HQ
+ * (Dessy, 2026-12-08: true however it went; brackets, as "·" separates the bar's levels). */
+export const cardGone = "card removed";
+
+/** Whether a topic is a card's whose card the HQ no longer has: the server sends no path for it,
+ * and its name is the card's slug. */
+export function isCardGone(topic: Topic): boolean {
+  return topic.kind === "card" && !topic.cardPath && !!topic.name;
+}
+
+/** A topic's title as the list, its bar and a reply's toast show it, never empty: a card's title
+ * from the board (its id when the board doesn't have it; its slug and `(card removed)` when the HQ
+ * no longer has the card, so the server sends no path), a free topic's own, a DM's two agents
+ * (`Fronty · Revy`), and Foreman's. Missing all that, its name, else its number. */
 export function topicTitle(topic: Topic, cards: Card[], teams: Team[], deployment: string): string {
+  return named(topic, cards, teams, deployment) || topic.name || `#${topic.id}`;
+}
+
+function named(topic: Topic, cards: Card[], teams: Team[], deployment: string): string {
   switch (topic.kind) {
     case "card": {
+      // A card topic's name is its card's slug: what is left once the card is gone.
+      if (isCardGone(topic)) return `${topic.name} (${cardGone})`;
       const path = topic.cardPath ?? "";
       return cards.find((c) => c.path === path)?.title || cardId(path);
     }
     case "free":
-      return topic.title || topic.name;
+      return topic.title ?? "";
     case "dm":
       return topic.members
         .map((m) => authorName(teams, topic.deploymentId ?? deployment, m))

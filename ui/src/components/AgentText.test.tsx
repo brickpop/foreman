@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FoldedText, firstLine, TextBox } from "./AgentText";
+import { firstLine } from "../app/text";
+import { FoldedText, TextBox } from "./AgentText";
 
 const html = (body: string) => renderToStaticMarkup(<FoldedText text={body} />);
 

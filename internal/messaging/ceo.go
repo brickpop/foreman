@@ -21,7 +21,7 @@ import (
 // topic is looked up within its project: another project's is not found.
 
 // ceo is how the CEO shows as an author, an opener and a reader.
-const ceo = "ceo"
+const ceo = store.FromCEO
 
 // invalid is a refusal of the CEO's request (home.ErrInvalid), about field
 // ("" for the request as a whole): one full sentence, saying what to do.
@@ -369,7 +369,7 @@ func (m *Messenger) waitingByTopic(ctx context.Context, deployment string) (map[
 // apiTopic is a topic as the API shows it.
 func apiTopic(t store.Topic, waiting []TopicWaiting, cardPath string) Topic {
 	out := Topic{ID: t.ID, Name: t.Name, Kind: t.Kind, Title: flat(clean(t.Title)), CardPath: cardPath, DeploymentID: t.DeploymentID,
-		Members: []string{}, Posts: t.Posts, Unread: t.LastOther > t.CEOReadID, ReadID: t.CEOReadID, Waiting: []TopicWaiting{}}
+		Members: []string{}, Posts: t.Posts, UnreadForCEO: t.UnreadForCEO, Unread: t.LastOther > t.CEOReadID, ReadID: t.CEOReadID, Waiting: []TopicWaiting{}}
 	if t.Kind == store.TopicDM {
 		out.Members = []string{t.MemberA, t.MemberB}
 	}
@@ -389,7 +389,7 @@ func apiTopic(t store.Topic, waiting []TopicWaiting, cardPath string) Topic {
 func (m *Messenger) apiPost(ctx context.Context, teams map[string]home.Team, msg store.Message) Post {
 	team := m.teamOf(ctx, teams, msg.DeploymentID)
 	p := Post{ID: msg.ID, TopicID: msg.TopicID, Author: msg.From, AuthorKind: authorKind(team, msg.From), DeploymentID: msg.DeploymentID,
-		Kind: msg.Kind, Text: clean(msg.Body), Back: msg.Back, RequestID: msg.RequestID, At: timeText(msg.CreatedAt), Tags: []PostTag{}}
+		Kind: msg.Kind, Text: clean(msg.Body), Back: msg.Back, RequestID: msg.RequestID, At: timeText(msg.CreatedAt), Tags: []PostTag{}, ForCEO: msg.ForCEO}
 	switch {
 	case msg.Kind == "handoff", msg.Kind == "post" && !strings.HasSuffix(msg.Artifact, ".md"):
 		p.Branch = msg.Artifact

@@ -9,14 +9,17 @@ import {
   type Post,
   type PostsPage,
   type Project,
+  type Team,
   type Topic,
 } from "../../api/client";
+import { replyFor } from "../../app/notifications";
+import { topicShown } from "../../app/topics";
 import { alertText, button, click, field, render, type } from "../../test/dom";
 
 // The Topics section as the CEO uses it: its list in the side panel, a topic beside it, and the
 // composer, on an in-memory server that answers as research/topics-adr.md §6 says.
 
-let search: { topic?: number; deployment?: string } = {};
+let search: { topic?: number; post?: number; deployment?: string } = {};
 const navigate = vi.fn((to: { search?: typeof search }) => {
   search = to.search ?? {};
 });
@@ -79,12 +82,14 @@ const post = (id: number, more: Partial<Post> = {}): Post => ({
   back: 0,
   at: minutesAgo(60 - id),
   tags: [],
+  forCeo: false,
   ...more,
 });
 
 const topic = (id: number, more: Partial<Topic> = {}): Topic => ({
   id,
   name: `t${id}`,
+  unreadForCeo: 0,
   kind: "free",
   title: `Topic ${id}`,
   members: ["leady@ledger", "revy@ledger"],
@@ -258,6 +263,38 @@ it("previews the first unread topic at its New divider, and marks it read once i
   expect(api.markRead).toHaveBeenCalledWith("ledger", 1, 12);
   // Read, it stays previewed rather than moving on.
   expect(row("Release plan")?.getAttribute("aria-current")).toBe("true");
+});
+
+it("counts the topic it shows as open, picked or previewed: a reply there raises no toast", async () => {
+  const reply = (topicId: number) =>
+    ({
+      type: "topic.post",
+      data: { projectId: "ledger", topicId, post: post(13, { topicId, forCeo: true }) },
+    }) as Parameters<typeof replyFor>[0];
+  const toastFor = (topicId: number) =>
+    replyFor(reply(topicId), [team] as unknown as Team[], topics, topicShown() ?? {});
+  // Nothing picked: the first unread topic is previewed, and counts as open.
+  await show();
+  expect(topicShown()).toEqual({ project: "ledger", topic: 1 });
+  expect(toastFor(1)).toBeUndefined();
+  expect(toastFor(2)).toBeDefined();
+});
+
+it("counts a picked topic as open", async () => {
+  search = { topic: 2 };
+  await show();
+  expect(topicShown()).toEqual({ project: "ledger", topic: 2 });
+});
+
+it("opens at the post a reply's toast names, rather than at New", async () => {
+  Element.prototype.scrollIntoView ??= () => {};
+  const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+  search = { topic: 1, post: 11 };
+  await show();
+  expect(scrolled.mock.contexts.map((el) => (el as Element).getAttribute("data-post"))).toEqual([
+    "11",
+  ]);
+  scrolled.mockRestore();
 });
 
 it("sends a post to the lead by default, showing it at once", async () => {

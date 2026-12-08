@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 import { openRequests } from "../app/inbox";
 import { projectName, repoName, repoTitle } from "../app/model";
 import { projectHome, type Section, sectionOf, sections, windowTitle } from "../app/project";
-import { useInstances, useProjects, useRequests, useReview } from "../app/queries";
+import { useInstances, useProjects, useRequests, useReview, useTopics } from "../app/queries";
 import { reviewShortId } from "../app/reviews";
 import { hasPanel } from "../app/sidePanel";
 import { Loading } from "../components/ui";
@@ -68,9 +68,12 @@ export function Project() {
     setSlot(el);
     return () => setSlot((now) => (now === el ? null : now));
   }, []);
-  // The window says which project it is, and how many things wait on the CEO there (the rail's
-  // badge, live); any other page is just Foreman.
-  const waiting = openRequests(useRequests().data ?? [], id).length;
+  // The window says which project it is, and how many things wait on the CEO there, live: the
+  // requests (the rail's badge) and the topics with a reply to the CEO unread (the CEO,
+  // 2026-12-07); any other page is just Foreman.
+  const waiting =
+    openRequests(useRequests().data ?? [], id).length +
+    (useTopics(id).data ?? []).filter((t) => t.unreadForCeo > 0).length;
   useEffect(() => {
     document.title = windowTitle(name, waiting);
   }, [name, waiting]);

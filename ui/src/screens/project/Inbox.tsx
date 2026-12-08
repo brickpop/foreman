@@ -9,7 +9,7 @@ import {
 } from "../../app/inbox";
 import { reviewOf } from "../../app/project";
 import { useRequests, useReviews, useTeams } from "../../app/queries";
-import { firstLine } from "../../components/AgentText";
+import { firstLine } from "../../app/text";
 import { CheckIcon } from "../../components/icons";
 import { Empty, Loading } from "../../components/ui";
 import { ProjectRequest } from "./Pipeline";

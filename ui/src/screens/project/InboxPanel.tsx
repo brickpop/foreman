@@ -7,7 +7,7 @@ import { reviewOf } from "../../app/project";
 import { useRepoName, useReviews, useTeams } from "../../app/queries";
 import { statusLabel } from "../../app/reviews";
 import { isNewTabClick } from "../../app/sidePanel";
-import { firstLine } from "../../components/AgentText";
+import { firstLine } from "../../app/text";
 import { BackIcon, CheckIcon } from "../../components/icons";
 import { DividerTitle, Loading } from "../../components/ui";
 import { FilesPane, useReviewTree } from "./ReviewTree";

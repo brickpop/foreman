@@ -43,6 +43,7 @@ type Message struct {
 	Back         int    // how many earlier posts its readers need
 	CreatedAt    time.Time
 	Tags         []Tag // whom it reaches, in the order they were added
+	ForCEO       bool  // it answers a tag the CEO wrote
 }
 
 // Tag is one agent a message reaches.
@@ -117,6 +118,9 @@ func (db *DB) Messages() Messages { return messages{db.sql} }
 
 type messages struct{ db *sql.DB }
 
+// FromCEO is the author of the CEO's messages.
+const FromCEO = "ceo"
+
 const messageColumns = "id, deployment_id, topic_id, ref, from_instance, kind, request_id, body, artifact_ref, back, created_at"
 
 func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
@@ -144,10 +148,11 @@ func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
 	tags := m.Tags
 	// Every message in the topic answers, except a contribution.
 	if m.TopicID != 0 && m.Kind != KindContribute {
-		authors, err := answer(ctx, tx, m)
+		authors, forCEO, err := answer(ctx, tx, m)
 		if err != nil {
 			return Message{}, err
 		}
+		m.ForCEO = forCEO
 		for _, a := range authors {
 			if !slices.ContainsFunc(tags, func(t Tag) bool { return t.Instance == a }) {
 				tags = append(tags, Tag{Instance: a})
@@ -167,44 +172,45 @@ func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
 
 // answer marks m as the answer to every tag its author waits on in m's
 // topic, from m's deployment, and returns those tags' authors that are agents
-// (an answer to the CEO's or Foreman's tag reaches no one).
-func answer(ctx context.Context, tx *sql.Tx, m Message) ([]string, error) {
+// (an answer to the CEO's or Foreman's tag reaches no one), and forCEO when
+// one of the tags is the CEO's.
+func answer(ctx context.Context, tx *sql.Tx, m Message) (authors []string, forCEO bool, err error) {
 	rows, err := tx.QueryContext(ctx, `UPDATE message_tags SET answered_by = ?
 		WHERE instance = ? AND `+stillWaits+`
 		AND message_id IN (SELECT id FROM team_messages WHERE topic_id = ? AND deployment_id = ? AND id != ?)
 		RETURNING message_id`, m.ID, m.From, m.TopicID, m.DeploymentID, m.ID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var answered []any
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, false, err
 		}
 		answered = append(answered, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil || len(answered) == 0 {
-		return nil, err
+		return nil, false, err
 	}
 	rows, err = tx.QueryContext(ctx, "SELECT from_instance FROM team_messages WHERE id IN ("+placeholders(len(answered))+") GROUP BY from_instance ORDER BY MIN(id)", answered...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
-	var authors []string
 	for rows.Next() {
 		var a string
 		if err := rows.Scan(&a); err != nil {
-			return nil, err
+			return nil, false, err
 		}
+		forCEO = forCEO || a == FromCEO
 		if strings.Contains(a, "@") && a != m.From && !slices.Contains(authors, a) {
 			authors = append(authors, a)
 		}
 	}
-	return authors, rows.Err()
+	return authors, forCEO, rows.Err()
 }
 
 func (s messages) Get(ctx context.Context, id int64) (Message, error) {
@@ -329,7 +335,33 @@ func (s messages) query(ctx context.Context, q string, args ...any) ([]Message, 
 	if err := rows.Err(); err != nil || len(list) == 0 {
 		return list, err
 	}
-	return list, s.tags(ctx, list)
+	if err := s.tags(ctx, list); err != nil {
+		return nil, err
+	}
+	return list, s.forCEO(ctx, list)
+}
+
+// forCEO marks the messages that answer a tag the CEO wrote.
+func (s messages) forCEO(ctx context.Context, list []Message) error {
+	ids := make([]any, len(list))
+	at := map[int64]int{}
+	for i, m := range list {
+		ids[i], at[m.ID] = m.ID, i
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT t.answered_by FROM message_tags t JOIN team_messages q ON q.id = t.message_id
+		WHERE q.from_instance = ? AND t.answered_by IN (`+placeholders(len(ids))+`)`, append([]any{FromCEO}, ids...)...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		list[at[id]].ForCEO = true
+	}
+	return rows.Err()
 }
 
 // tags fills in each message's tags.

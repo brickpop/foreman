@@ -106,8 +106,8 @@ Drawers and the side sheet overlay the content; they don't push it. Clicking out
 
 In-app mirrors of [notifications](./notifications.md), shown regardless of browser permission.
 
-- Toast panel: `--panel`, 1px `--line3`, radius 10, padding `12px 14px`, `--shadow`, pointer cursor. An 8px colored dot (top margin 6px), a title (600 13.5px) and a body (13px `--tx2`, line-height 1.4).
-- Dismissed automatically after **6.5 s**, on click, or with its **×** (top right, `--tx4`), which only dismisses it. A click on a toast tied to an instance opens that agent in its project's [Session](./sessions.md), one about a review opens it in the project's Inbox; every other toast navigates to the screen it is about (a board move opens the entry in the [Wiki reader](./wiki-reader.md), "project added" opens the project), so every toast click goes somewhere; the × is the way to dismiss without leaving the screen.
+- Toast panel: `--panel`, 1px `--line3`, radius 10, padding `12px 14px`, `--shadow`, pointer cursor. An 8px colored dot (top margin 6px), a title (600 13.5px) and a body (13px `--tx2`, line-height 1.4), each at most 2 lines, cut with "…" (Dessy, 2026-12-08: a post's first line can be a whole paragraph).
+- Dismissed automatically after **6.5 s** (a toast may set its own time: a [reply](./notifications.md#when-they-fire)'s is 3.5 s), never while the pointer or the focus is on it, its time counted again from the start once both have left (Dessy, 2026-12-08: WCAG 2.2.1), on click, or with its **×** (top right, `--tx4`), which only dismisses it. A click on a toast tied to an instance opens that agent in its project's [Session](./sessions.md), one about a review opens it in the project's Inbox; every other toast navigates to the screen it is about (a board move opens the entry in the [Wiki reader](./wiki-reader.md), "project added" opens the project), so every toast click goes somewhere; the × is the way to dismiss without leaving the screen.
 
 | Event | Title | Body | Dot |
 |---|---|---|---|

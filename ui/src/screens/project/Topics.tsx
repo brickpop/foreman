@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Post, Topic } from "../../api/client";
 import { useMarkRead, useTopicPosts } from "../../app/queries";
@@ -11,6 +11,7 @@ import {
   firstUnread,
   newDay,
   newestToRead,
+  showTopic,
 } from "../../app/topics";
 import { ActorName } from "../../components/topics/Actor";
 import { Composer } from "../../components/topics/Composer";
@@ -98,6 +99,11 @@ function TopicView({ topic }: { topic: Topic }) {
       }
     : view.noTeam;
 
+  // On the page, picked or previewed: a reply here is seen, so it raises no toast.
+  useEffect(() => {
+    return showTopic(view.project.id, topic.id);
+  }, [view.project.id, topic.id]);
+
   const scroller = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -106,12 +112,16 @@ function TopicView({ topic }: { topic: Topic }) {
   const atBottom = useRef(true);
   const heightBefore = useRef<number | undefined>(undefined);
 
-  // Opening: at the New divider when some posts are unread, else at the bottom.
+  // Opening: at the post asked for (a reply's toast) when it is loaded, else at the New divider
+  // when some posts are unread, else at the bottom.
+  const at = useSearch({ strict: false }).post;
   useLayoutEffect(() => {
     const el = scroller.current;
     if (placed.current || !el || all.length === 0) return;
     placed.current = true;
-    if (divider.current) divider.current.scrollIntoView({ block: "start" });
+    const asked = at && el.querySelector(`[data-post="${at}"]`);
+    if (asked) asked.scrollIntoView({ block: "center" });
+    else if (divider.current) divider.current.scrollIntoView({ block: "start" });
     else el.scrollTop = el.scrollHeight;
   });
   // An older page drawn above: the posts in view stay where they are.
@@ -230,7 +240,7 @@ function TopicView({ topic }: { topic: Topic }) {
               const day = newDay(prev, p);
               const isNew = p.id === unread?.id;
               return (
-                <div key={p.id} className="flex flex-col">
+                <div key={p.id} data-post={p.id} className="flex flex-col">
                   {day && <Divider>{day}</Divider>}
                   {isNew && (
                     <div

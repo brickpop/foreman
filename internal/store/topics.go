@@ -37,6 +37,7 @@ type Topic struct {
 	Posts        int     // how many messages it holds
 	Last         Message // its newest message, without tags; zero when it has none
 	LastOther    int64   // its newest message by anyone but the CEO; 0 when none
+	UnreadForCEO int     // its messages after CEOReadID that answer a tag the CEO wrote
 }
 
 // Topics is the topics table.
@@ -62,10 +63,13 @@ type topics struct{ db *sql.DB }
 
 const topicColumns = "id, project_id, deployment_id, kind, name, title, member_a, member_b, opened_by, created_at, ceo_read_id"
 
-// topicQuery reads topics with their message count and newest message.
+// topicQuery reads topics with their message count, newest message and
+// unread answers to the CEO.
 var topicQuery = `SELECT ` + qualified("topics", topicColumns) + `,
 	(SELECT COUNT(*) FROM team_messages WHERE topic_id = topics.id),
-	(SELECT COALESCE(MAX(id), 0) FROM team_messages WHERE topic_id = topics.id AND from_instance != 'ceo'),
+	(SELECT COALESCE(MAX(id), 0) FROM team_messages WHERE topic_id = topics.id AND from_instance != '` + FromCEO + `'),
+	(SELECT COUNT(DISTINCT t.answered_by) FROM message_tags t JOIN team_messages q ON q.id = t.message_id
+		WHERE q.topic_id = topics.id AND q.from_instance = '` + FromCEO + `' AND t.answered_by > COALESCE(topics.ceo_read_id, 0)),
 	COALESCE(m.id, 0), m.deployment_id, m.from_instance, m.kind, m.body, m.created_at FROM topics
 	LEFT JOIN team_messages m ON m.id = (SELECT MAX(id) FROM team_messages WHERE topic_id = topics.id)`
 
@@ -137,7 +141,7 @@ func scanTopic(row interface{ Scan(...any) error }) (Topic, error) {
 	var lastDeployment, lastFrom, lastKind, lastBody, lastAt sql.NullString
 	var read sql.NullInt64
 	err := row.Scan(&t.ID, &t.ProjectID, &deployment, &t.Kind, &t.Name, &title, &a, &b, &t.OpenedBy, &created, &read,
-		&t.Posts, &t.LastOther, &t.Last.ID, &lastDeployment, &lastFrom, &lastKind, &lastBody, &lastAt)
+		&t.Posts, &t.LastOther, &t.UnreadForCEO, &t.Last.ID, &lastDeployment, &lastFrom, &lastKind, &lastBody, &lastAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Topic{}, ErrNotFound
 	}

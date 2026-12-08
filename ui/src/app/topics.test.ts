@@ -12,8 +12,10 @@ import {
   lengthNote,
   newDay,
   newestToRead,
+  showTopic,
   topicMatches,
   topicSections,
+  topicShown,
   topicTitle,
   waitingOn,
 } from "./topics";
@@ -24,6 +26,7 @@ const daysAgo = (d: number) => new Date(now.getTime() - d * 24 * 3600 * 1000).to
 const topic = (id: number, kind: Topic["kind"], at: string, more: Partial<Topic> = {}): Topic => ({
   id,
   name: `t${id}`,
+  unreadForCeo: 0,
   kind,
   members: [],
   posts: 1,
@@ -240,5 +243,17 @@ describe("the composer's rules", () => {
 
   it("names nothing while the title is empty", () => {
     expect(freeTopicName("  ")).toBe("");
+  });
+});
+
+describe("the topic shown", () => {
+  it("is the page's until it goes, and a later page's cleanup doesn't clear another's", () => {
+    expect(topicShown()).toBeUndefined();
+    const first = showTopic("ledger", 1);
+    const second = showTopic("ledger", 2);
+    first(); // the old one leaving after the new one came
+    expect(topicShown()).toEqual({ project: "ledger", topic: 2 });
+    second();
+    expect(topicShown()).toBeUndefined();
   });
 });

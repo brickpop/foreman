@@ -62,9 +62,13 @@ const inbox = createRoute({
 
 const topics = createRoute({
   ...section("topics"),
-  // topic: the one open, by id; deployment: an earlier team whose DMs the list shows.
-  validateSearch: (s: Record<string, unknown>): { topic?: number; deployment?: string } => ({
+  // topic: the one open, by id; post: one of its posts it opens at (a reply's toast), both plain
+  // numbers; deployment: an earlier team whose DMs the list shows.
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { topic?: number; post?: number; deployment?: string } => ({
     topic: numberId(s.topic),
+    post: numberId(s.post),
     deployment: text(s.deployment),
   }),
   component: Topics,

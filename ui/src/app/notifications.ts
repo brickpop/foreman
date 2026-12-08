@@ -1,8 +1,18 @@
-import type { Deployment, Instance, Project, Request, Team } from "../api/client";
+import type {
+  Deployment,
+  Instance,
+  Project,
+  Request,
+  Team,
+  Topic,
+  TopicPostEvent,
+} from "../api/client";
 import type { Event } from "../api/types/events";
 import type { Notifications } from "../api/types/home";
 import type { Withdrawn } from "../api/types/workflow";
 import { agentOf, projectName } from "./model";
+import { firstLine } from "./text";
+import { authorName, topicTitle } from "./topics";
 
 // What the CEO hears about (wiki/product/features/notifications.md): one
 // notice per event worth it, shown as a toast always and as a browser
@@ -105,6 +115,41 @@ export function noticeFor(
     };
   }
   return undefined;
+}
+
+/** A reply's toast stays up 3.5 s, shorter than others (the CEO, 2026-12-07). */
+export const replyLifetime = 3500;
+
+/** An agent's post for the CEO, as its toast says it. */
+export type Reply = {
+  title: string;
+  body: string;
+  project: string;
+  topic: number;
+  post: number;
+};
+
+/** The toast a post deserves: one that answers a tag the CEO wrote (forCeo), unless its topic is
+ * the one open now. `topics` is the project's list as known, for the topic's title. */
+export function replyFor(
+  e: Event,
+  teams: Team[],
+  topics: Topic[],
+  open: { project?: string; topic?: number },
+): Reply | undefined {
+  if (e.type !== "topic.post") return undefined;
+  const { projectId, topicId, post } = e.data as TopicPostEvent;
+  if (!post.forCeo) return undefined;
+  if (open.project === projectId && open.topic === topicId) return undefined;
+  const topic = topics.find((t) => t.id === topicId);
+  const where = topic ? topicTitle(topic, [], teams, post.deploymentId) : "a topic";
+  return {
+    title: `${authorName(teams, post.deploymentId, post.author)} replied in ${where}`,
+    body: firstLine(post.text),
+    project: projectId,
+    topic: topicId,
+    post: post.id,
+  };
 }
 
 export type Permission = "on" | "blocked" | "turn on" | "n/a";

@@ -368,6 +368,58 @@ func TestTheCEOsReadPosition(t *testing.T) {
 	}
 }
 
+// A post for the CEO answers one of its tags (or several, and counts once):
+// topic.post and the page say so, and the topic counts it until the CEO
+// reads it. An answer to an agent's tag, the CEO's own post and a
+// contribution aren't for the CEO.
+func TestAPostForTheCEO(t *testing.T) {
+	f := newFixture(t)
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "build it", "tags": []string{"tove"}})
+	list, _ := f.m.ListTopics(ctx, "ledger", "")
+	cal, _ := topicNamed(list, "cal")
+	ceoPost, err := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "and the tests?", Tags: []string{"tove@ledger", "ivo@ledger"}})
+	if err != nil || ceoPost.ForCEO {
+		t.Fatalf("the CEO's post %+v %v", ceoPost, err)
+	}
+	counted := func() int {
+		list, _ := f.m.ListTopics(ctx, "ledger", "")
+		t, _ := topicNamed(list, "cal")
+		return t.UnreadForCEO
+	}
+	if _, err := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "and the docs?", Tags: []string{"tove@ledger"}}); err != nil {
+		t.Fatal(err)
+	}
+	answer := f.posted("tove@ledger", map[string]any{"topic": "cal", "text": "on it"}) // Mara's tag and both of the CEO's: one post for the CEO
+	if got := f.published("topic.post"); !got[len(got)-1].Data.(TopicPostEvent).Post.ForCEO {
+		t.Errorf("topic.post %+v: Tove's answer is for the CEO", got[len(got)-1].Data)
+	}
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "and the docs?", "tags": []string{"tove"}})
+	f.posted("tove@ledger", map[string]any{"topic": "cal", "text": "docs done"}) // answers Mara's tag alone
+	write := func() (string, error) { return "/files/shared/contributions/x.md", nil }
+	if _, err := f.m.Contribute(ctx, caller("ivo"), "cal", "Notes", write); err != nil {
+		t.Fatal(err)
+	}
+	if n := counted(); n != 1 {
+		t.Errorf("%d for the CEO unread, want Tove's answer", n)
+	}
+	ivo := f.posted("ivo@ledger", map[string]any{"topic": "cal", "text": "tests pass"})
+	page, _ := f.m.TopicPosts(ctx, "ledger", cal.ID, nil, 0)
+	for _, p := range page.Posts {
+		if want := p.ID == answer || p.ID == ivo; p.ForCEO != want {
+			t.Errorf("#%d %q: forCeo %v", p.ID, p.Text, p.ForCEO)
+		}
+	}
+	if n := counted(); n != 2 {
+		t.Errorf("%d for the CEO unread, want 2", n)
+	}
+	if err := f.m.MarkRead(ctx, "ledger", cal.ID, answer); err != nil || counted() != 1 {
+		t.Errorf("read up to Tove's answer: %d left %v", counted(), err)
+	}
+	if err := f.m.MarkRead(ctx, "ledger", cal.ID, ivo); err != nil || counted() != 0 {
+		t.Errorf("read to the end: %d left %v", counted(), err)
+	}
+}
+
 // Every post stored in a topic, an agent's included, reaches the UI as
 // topic.post, the post as the page shows it.
 func TestEveryPostIsPublished(t *testing.T) {

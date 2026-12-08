@@ -180,3 +180,20 @@ export function firstUnread(posts: Post[], readId: number): Post | undefined {
 export function newestToRead(posts: Post[]): Post | undefined {
   return [...posts].reverse().find((p) => p.authorKind !== "ceo" && p.id > 0);
 }
+
+/** The topic the Topics page shows now, picked or previewed, and its project: a reply there
+ * needs no toast. None while the page isn't open. */
+let shown: { project: string; topic: number } | undefined;
+
+export function topicShown(): { project: string; topic: number } | undefined {
+  return shown;
+}
+
+/** The Topics page shows this topic until the cleanup it returns runs. */
+export function showTopic(project: string, topic: number): () => void {
+  const mine = { project, topic };
+  shown = mine;
+  return () => {
+    if (shown === mine) shown = undefined;
+  };
+}

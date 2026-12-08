@@ -9,6 +9,7 @@ import { render } from "../test/dom";
 let outlet: ReactNode = null;
 let pathname = "/projects/ledger/repos";
 let requests: unknown[] = [];
+let topics: unknown[] = [];
 // The location's history state: set when the section or project keys moved here.
 let byKey = false;
 vi.mock("@tanstack/react-router", () => ({
@@ -26,6 +27,7 @@ vi.mock("../app/queries", () => ({
   useInstances: () => ({ data: [] }),
   useReview: () => ({ data: undefined }),
   useRequests: () => ({ data: requests }),
+  useTopics: () => ({ data: topics }),
 }));
 vi.mock("./project/SidePanel", () => ({ SidePanel: () => null, PanelToggle: () => null }));
 vi.mock("./project/ReviewTree", () => ({
@@ -123,6 +125,18 @@ it("says in the tab how many things wait on the CEO in the project, as they come
   requests = [];
   await rerender(<Project />);
   expect(document.title).toBe("Ledger · Foreman");
+  // A topic with a reply to the CEO unread counts, one per topic, until it is read.
+  topics = [
+    { id: 1, unread: true, unreadForCeo: 2 },
+    { id: 2, unread: true, unreadForCeo: 0 },
+  ];
+  requests = [open("q1")];
+  await rerender(<Project />);
+  expect(document.title).toBe("● 2 Ledger · Foreman");
+  topics = [{ id: 1, unread: false, unreadForCeo: 0 }];
+  await rerender(<Project />);
+  expect(document.title).toBe("● 1 Ledger · Foreman");
+  topics = [];
 });
 
 it("gives the focus to the new section after a key moved there, unless it stayed elsewhere", async () => {

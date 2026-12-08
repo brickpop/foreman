@@ -32,6 +32,7 @@ export interface Topic {
   unread: boolean; // the CEO hasn't read its newest post
   readId: number /* int64 */; // the newest post the CEO has read in it
   posts: number /* int */; // how many posts it holds
+  unreadForCeo: number /* int */; // its posts after readId that answer a tag the CEO wrote
   waiting: TopicWaiting[];
 }
 /**
@@ -68,6 +69,7 @@ export interface Post {
   requestId?: string; // the Inbox request it is about
   at: string;
   tags: PostTag[];
+  forCeo: boolean; // it answers a tag the CEO wrote
 }
 /**
  * PostTag is one agent a post reaches.

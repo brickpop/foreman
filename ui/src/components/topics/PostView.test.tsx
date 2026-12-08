@@ -32,6 +32,7 @@ const ctx: PostContext = {
 const post = (more: Partial<Post>): Post => ({
   id: 1,
   topicId: 1,
+  forCeo: false,
   author: "fronty@ledger",
   authorKind: "agent",
   deploymentId: "core@ledger",

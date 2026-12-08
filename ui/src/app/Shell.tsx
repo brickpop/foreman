@@ -1,12 +1,21 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import type { TopicPostEvent } from "../api/client";
 import { MenuIcon } from "../components/icons";
 import { NewProject } from "../components/NewProject";
 import { Rail } from "../components/Rail";
 import { Toasts, useToast } from "../components/Toasts";
-import { noticeFor, notifiesBrowser, showBrowserNotification } from "./notifications";
+import {
+  noticeFor,
+  notifiesBrowser,
+  replyFor,
+  replyLifetime,
+  showBrowserNotification,
+} from "./notifications";
 import { reviewOf, sessionOf } from "./project";
 import {
+  cachedTopics,
   useInstances,
   useLiveEvents,
   useLook,
@@ -15,6 +24,7 @@ import {
   useTeams,
 } from "./queries";
 import { railItemWidth, railWidth } from "./rail";
+import { topicShown } from "./topics";
 import { hasUnsentLine } from "./unsentLines";
 
 // The frame every screen lives in (wiki/product/features/app-shell.md): the
@@ -127,7 +137,27 @@ function LiveEvents() {
   const projects = useProjects();
   const settings = useSettings();
   useLook(); // the theme
+  const queries = useQueryClient();
   useLiveEvents((e) => {
+    // An agent's answer to the CEO's tag: a short toast, opening the topic at the post; none
+    // while the Topics page shows that topic, picked or previewed.
+    const project = e.type === "topic.post" ? (e.data as TopicPostEvent).projectId : "";
+    const reply = replyFor(e, teams.data ?? [], cachedTopics(queries, project), topicShown() ?? {});
+    if (reply) {
+      toast({
+        title: reply.title,
+        body: reply.body,
+        color: "var(--acc)",
+        lifetime: replyLifetime,
+        onOpen: () =>
+          navigate({
+            to: "/projects/$project/topics",
+            params: { project: reply.project },
+            search: { topic: reply.topic, post: reply.post },
+          }),
+      });
+      return;
+    }
     const n = noticeFor(e, teams.data ?? [], instances.data ?? [], projects.data ?? []);
     if (!n) return;
     // A review opens its page; otherwise who it is about, and with no

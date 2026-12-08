@@ -29,6 +29,7 @@ import type {
   TopicPostEvent,
   TopicReadEvent,
 } from "./types/messaging";
+
 import type { Profile } from "./types/profiles";
 import type {
   LogPage,

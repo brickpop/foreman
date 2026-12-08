@@ -794,6 +794,11 @@ export function useTopics(project: string, deployment?: string) {
   });
 }
 
+/** A project's topics as last loaded (the active team's), without asking: none when not loaded. */
+export function cachedTopics(queries: QueryClient, project: string): Topic[] {
+  return queries.getQueryData<Topic[]>([...topicsKey(project), "list", ""]) ?? [];
+}
+
 type PostsFrom = { before: number } | { after: number } | undefined;
 
 /** A topic's posts, oldest first, loaded a page at a time both ways: it starts at the first post
@@ -843,6 +848,7 @@ export function usePostToTopic(project: string, topic: number) {
         topicId: topic,
         author: "ceo",
         authorKind: "ceo",
+        forCeo: false,
         deploymentId: "",
         kind: "post",
         text,

@@ -12,13 +12,20 @@ const link = (href: string) =>
   appLink(href, { origin: own, project: "ledger", projectName: (id) => names[id] ?? id }, router);
 
 describe("a topic's address", () => {
-  it("names the topic by its plain number: ?topic=6, never quoted", () => {
+  it("names the topic, and the post it opens at, by plain numbers: ?topic=6, never quoted", () => {
     const at = router.buildLocation({
       to: "/projects/$project/topics",
       params: { project: "ledger" },
       search: { topic: 6 },
     });
     expect(at.href).toBe("/projects/ledger/topics?topic=6");
+    // A reply's toast opens it at a post: a plain number too.
+    const reply = router.buildLocation({
+      to: "/projects/$project/topics",
+      params: { project: "ledger" },
+      search: { topic: 7, post: 41 },
+    });
+    expect(reply.href).toBe("/projects/ledger/topics?topic=7&post=41");
   });
 });
 

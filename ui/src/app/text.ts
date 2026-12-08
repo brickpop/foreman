@@ -47,3 +47,13 @@ export function sentence(text: string): string {
   const t = text.trimEnd();
   return /[.!?…]$/.test(t) ? t : `${t}.`;
 }
+
+/** A text's first line as plain words: its Markdown marks dropped. */
+export function firstLine(text: string): string {
+  const line = text.split("\n").find((l) => l.trim()) ?? "";
+  return line
+    .replace(/^\s*(?:#+|>|[-*+]|\d+\.)\s+/, "")
+    .replace(/[*_`]/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .trim();
+}

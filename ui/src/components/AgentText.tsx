@@ -2,6 +2,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { firstLine } from "../app/text";
 
 // An agent's own text under its title (a request's body, a review's), as the
 // Markdown it is (the CEO, 2026-11-04), in the wiki's styles at a smaller
@@ -55,16 +56,6 @@ export function FoldedText({ text }: { text: string }) {
       )}
     </div>
   );
-}
-
-/** A text's first line as plain words: its Markdown marks dropped. */
-export function firstLine(text: string): string {
-  const line = text.split("\n").find((l) => l.trim()) ?? "";
-  return line
-    .replace(/^\s*(?:#+|>|[-*+]|\d+\.)\s+/, "")
-    .replace(/[*_`]/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .trim();
 }
 
 /** The text's first line in a box, the whole of it in a popover once clicked.

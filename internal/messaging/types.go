@@ -27,9 +27,10 @@ type Topic struct {
 	DeploymentID string         `json:"deploymentId,omitempty"` // a DM's
 	Members      []string       `json:"members"`                // a DM's two instances; empty for the others
 	Last         TopicLast      `json:"last"`
-	Unread       bool           `json:"unread"` // the CEO hasn't read its newest post
-	ReadID       int64          `json:"readId"` // the newest post the CEO has read in it
-	Posts        int            `json:"posts"`  // how many posts it holds
+	Unread       bool           `json:"unread"`       // the CEO hasn't read its newest post
+	ReadID       int64          `json:"readId"`       // the newest post the CEO has read in it
+	Posts        int            `json:"posts"`        // how many posts it holds
+	UnreadForCEO int            `json:"unreadForCeo"` // its posts after readId that answer a tag the CEO wrote
 	Waiting      []TopicWaiting `json:"waiting"`
 }
 
@@ -63,6 +64,7 @@ type Post struct {
 	RequestID    string    `json:"requestId,omitempty"` // the Inbox request it is about
 	At           string    `json:"at"`
 	Tags         []PostTag `json:"tags"`
+	ForCEO       bool      `json:"forCeo"` // it answers a tag the CEO wrote
 }
 
 // PostTag is one agent a post reaches.

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Instance, Project, Request, Team } from "../api/client";
-import { type Notice, noticeFor, notifiesBrowser, permission } from "./notifications";
+import type { Instance, Post, Project, Request, Team, Topic } from "../api/client";
+import { type Notice, noticeFor, notifiesBrowser, permission, replyFor } from "./notifications";
 
 const team = {
   id: "atlas",
@@ -207,5 +207,50 @@ describe("browser notifications", () => {
     expect(notifiesBrowser(notice, { ...toggles, finishes: false }, true)).toBe(false);
     vi.stubGlobal("Notification", { permission: "default" });
     expect(notifiesBrowser(notice, toggles, true)).toBe(false);
+  });
+});
+
+describe("replyFor", () => {
+  const reply = (post: Partial<Post>, topicId = 7) =>
+    ({
+      type: "topic.post",
+      data: {
+        projectId: "ledger",
+        topicId,
+        post: {
+          id: 41,
+          topicId,
+          author: "tove@ledger",
+          authorKind: "member",
+          deploymentId: "atlas@ledger",
+          kind: "post",
+          text: "**Done:** the budget is in.\n\nDetails below.",
+          tags: [],
+          forCeo: true,
+          ...post,
+        },
+      },
+    }) as unknown as Parameters<typeof replyFor>[0];
+  const topics = [{ id: 7, kind: "free", title: "Budget", name: "ceo:budget" }] as Topic[];
+
+  it("says who replied where, with the post's first line, for an answer to the CEO's tag", () => {
+    expect(replyFor(reply({}), [team], topics, {})).toEqual({
+      title: "Tove replied in Budget",
+      body: "Done: the budget is in.",
+      project: "ledger",
+      topic: 7,
+      post: 41,
+    });
+    // A topic not loaded yet still says the reply.
+    expect(replyFor(reply({}, 9), [team], topics, {})?.title).toBe("Tove replied in a topic");
+  });
+
+  it("stays quiet for any other post, or while that topic is open", () => {
+    expect(replyFor(reply({ forCeo: false }), [team], topics, {})).toBeUndefined();
+    expect(replyFor(reply({}), [team], topics, { project: "ledger", topic: 7 })).toBeUndefined();
+    // Another topic open, or the same id in another project: it shows.
+    expect(replyFor(reply({}), [team], topics, { project: "ledger", topic: 8 })).toBeDefined();
+    expect(replyFor(reply({}), [team], topics, { project: "payroll", topic: 7 })).toBeDefined();
+    expect(replyFor(request({}), [team], topics, {})).toBeUndefined();
   });
 });

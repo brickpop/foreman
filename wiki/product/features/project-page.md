@@ -8,7 +8,7 @@ tags: [feature, ui]
 
 The place where the CEO works: a project, its team at work, and everything about it, one click apart (the CEO, 2026-10-31: with Dashboard, Sessions and Reviews in the nav, then the projects, then the teams, moving between a session's reviews, board and settings was a maze). A project has one team at most ([Deployment](../models/deployment.md#invariants)), so its page is also that team's.
 
-The window's title names the project, first so a narrow tab still shows it: `<Project> · Foreman` (its readable name; the CEO, 2026-11-04). While things wait on the CEO there, it starts with a dot and how many: `● 2 <Project> · Foreman` (the CEO, 2026-11-30), the same count as the project's [badge](./app-shell.md#badges), following it live (`windowTitle` in `ui/src/app/project.ts`, its sign in one place). Every other page is `Foreman`.
+The window's title names the project, first so a narrow tab still shows it: `<Project> · Foreman` (its readable name; the CEO, 2026-11-04). While things wait on the CEO there, it starts with a dot and how many: `● 2 <Project> · Foreman` (the CEO, 2026-11-30): the open requests, as the project's [badge](./app-shell.md#badges) counts them, plus the topics with a reply to the CEO unread (`unreadForCeo` above 0; the CEO, 2026-12-07), one per topic, following them live (`windowTitle` in `ui/src/app/project.ts`, its sign in one place). Every other page is `Foreman`.
 
 ## Sections
 

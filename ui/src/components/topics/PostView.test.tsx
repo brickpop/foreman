@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterContextProvider } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
-import type { Instance, Post, Request } from "../../api/client";
+import {
+  ClientContext,
+  type ForemanClient,
+  type Instance,
+  type Post,
+  type Request,
+} from "../../api/client";
 import { router } from "../../app/router";
 import { render } from "../../test/dom";
 import { type PostContext, PostView } from "./PostView";
@@ -122,4 +130,27 @@ describe("an agent's post", () => {
     );
     expect(await status(post({ authorKind: "foreman" }), [running as Instance])).toBe(undefined);
   });
+});
+
+it("puts the time at the header's right end, still heard after the name", async () => {
+  await render(
+    <ClientContext.Provider value={{} as ForemanClient}>
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterContextProvider router={router}>
+          <PostView
+            post={post({ tags: [{ instance: "revy@ledger", waits: true, state: "delivered" }] })}
+            ctx={ctx}
+          />
+        </RouterContextProvider>
+      </QueryClientProvider>
+    </ClientContext.Provider>,
+  );
+  const header = document.querySelector("header");
+  const parts = [...(header?.children ?? [])].map((el) => el.tagName);
+  // Read in this order: who, when, whom it asks.
+  expect(parts).toEqual(["SPAN", "TIME", "SPAN"]);
+  // Shown last, pushed to the right end of the row.
+  const time = header?.querySelector("time");
+  expect(time?.classList.contains("order-last")).toBe(true);
+  expect(time?.classList.contains("ml-auto")).toBe(true);
 });

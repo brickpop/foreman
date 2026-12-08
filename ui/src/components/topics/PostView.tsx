@@ -81,7 +81,9 @@ export function PostView({
           className={continued ? "sr-only" : "flex flex-wrap items-baseline gap-x-2 gap-y-0.5"}
         >
           <Author post={post} ctx={ctx} linked={!continued} />
-          <time dateTime={post.at} className="text-[12px] text-tx3">
+          {/* At the row's right end, so the times line up down the topic (the CEO, 2026-12-08);
+              read where it stands, after the name. */}
+          <time dateTime={post.at} className="order-last ml-auto text-[12px] text-tx3">
             {sending ? "Sending…" : when(post.at)}
           </time>
           {asks.length > 0 && (

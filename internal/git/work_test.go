@@ -412,3 +412,27 @@ func TestName(t *testing.T) {
 		t.Errorf("option-like: %v", err)
 	}
 }
+
+// A conflicted file the agent replaced with a symlink out is never read: a
+// host file's conflict markers don't count (nor show whether it has any).
+func TestCommitNeverReadsThroughASymlinkInAConflict(t *testing.T) {
+	ctx := testCtx(t)
+	wts, g := conflict(t)
+	wt, mara := wts["mara"], Author{Name: "Mara", Email: "mara@x"}
+	if _, err := g.Merge(ctx, wt, "wt/tove/main", mara); err != nil {
+		t.Fatal(err)
+	}
+	host := filepath.Join(t.TempDir(), "host.txt")
+	write(t, host, "<<<<<<< ours\nthe CEO's\n>>>>>>> theirs\n")
+	write(t, filepath.Join(wt, "my file.txt"), "resolved\n")
+	if err := os.Remove(filepath.Join(wt, "README")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(host, filepath.Join(wt, "README")); err != nil {
+		t.Fatal(err)
+	}
+	var left *ConflictsError
+	if _, err := g.CommitAll(ctx, wt, "resolved", mara); errors.As(err, &left) {
+		t.Errorf("read the host file through the symlink: %v", left.Files)
+	}
+}

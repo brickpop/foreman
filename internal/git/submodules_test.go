@@ -76,7 +76,7 @@ func TestSyncChecksOutThePinsWithoutTouchingTheReposConfig(t *testing.T) {
 	ctx := testCtx(t)
 	r, _, _, _, wts := withSubmodule(t, "tove")
 	wt := wts["tove"]
-	if !emptyOrMissing(filepath.Join(wt, "lib/dep")) {
+	if !emptyOrMissing(wt, filepath.Join(wt, "lib/dep")) {
 		t.Fatal("a new worktree came with its submodule: the test proves nothing")
 	}
 	config := read(t, filepath.Join(r, ".git/config"))
@@ -87,7 +87,7 @@ func TestSyncChecksOutThePinsWithoutTouchingTheReposConfig(t *testing.T) {
 		t.Errorf("lib/dep at %q, want the pinned v1", got)
 	}
 	// Its git data is the worktree's own, under the repo's .git, mounted read-only in the container.
-	if target, _ := gitFile(filepath.Join(wt, "lib/dep")); !strings.Contains(target, filepath.Join(".git", "worktrees")) {
+	if target, _ := gitFile(wt, filepath.Join(wt, "lib/dep")); !strings.Contains(target, filepath.Join(".git", "worktrees")) {
 		t.Errorf("lib/dep's git dir is %s", target)
 	}
 	if read(t, filepath.Join(r, ".git/config")) != config {
@@ -113,7 +113,7 @@ func TestSyncFetchesOnlyOverHTTPS(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Errorf("a file:// submodule fetched with the default protocols: %v", err)
 	}
-	if !emptyOrMissing(filepath.Join(wts["tove"], "lib/dep")) {
+	if !emptyOrMissing(wts["tove"], filepath.Join(wts["tove"], "lib/dep")) {
 		t.Error("lib/dep was filled anyway")
 	}
 }
@@ -517,7 +517,7 @@ func TestTheFallbackDoesntFetchNestedLocalURLs(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(wt, "lib/outer/lib.sol")); err != nil {
 		t.Errorf("lib/outer didn't come from the CEO's checkout: %v", err)
 	}
-	if !emptyOrMissing(filepath.Join(wt, "lib/outer/lib/inner")) {
+	if !emptyOrMissing(wt, filepath.Join(wt, "lib/outer/lib/inner")) {
 		t.Error("the nested submodule came from a local path")
 	}
 }
@@ -773,7 +773,7 @@ func TestRemoveWorktreeWithASubmodule(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if emptyOrMissing(filepath.Join(wts["tove"], "lib/dep")) {
+	if emptyOrMissing(wts["tove"], filepath.Join(wts["tove"], "lib/dep")) {
 		t.Fatal("the submodule isn't checked out: the test proves nothing")
 	}
 	write(t, filepath.Join(wts["mara"], "lib/dep", "draft.txt"), "not committed\n")

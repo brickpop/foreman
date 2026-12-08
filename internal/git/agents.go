@@ -215,7 +215,7 @@ func OwnWorktree(repo, worktree string) bool {
 		return false
 	}
 	modules := filepath.Join(record, "modules")
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = walkIn(root, root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -238,10 +238,10 @@ var errNotOwn = errors.New("not Foreman's")
 // gitLink is where dir's .git points, as a real path, when it is a plain
 // file (not a folder, not a symlink).
 func gitLink(dir string) (string, bool) {
-	if info, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || !info.Mode().IsRegular() {
+	if info, err := lstatIn(dir, filepath.Join(dir, ".git")); err != nil || !info.Mode().IsRegular() {
 		return "", false
 	}
-	return gitFile(dir)
+	return gitFile(dir, dir)
 }
 
 // repairRecord links a worktree and its record again after one of them
@@ -255,10 +255,10 @@ func gitLink(dir string) (string, bool) {
 // agent's file.
 func repairRecord(common, worktree string) bool {
 	link := filepath.Join(worktree, ".git")
-	if info, err := os.Lstat(link); err != nil || !info.Mode().IsRegular() {
+	if info, err := lstatIn(worktree, link); err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	data, err := os.ReadFile(link)
+	data, err := readIn(worktree, link, maxGitFile)
 	if err != nil {
 		return false
 	}

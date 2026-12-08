@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/brickpop/foreman/internal/harness"
 	"github.com/brickpop/foreman/internal/runner"
@@ -431,4 +434,26 @@ func TestAccountNeverReadsThroughASymlink(t *testing.T) {
 		}
 	}
 	t.Logf("launch: %v", err)
+}
+
+// A FIFO the agent put at its .claude.json fails the launch at once, saying
+// so: it never hangs it.
+func TestAccountNeverWaitsOnAFIFO(t *testing.T) {
+	a, s := setup(t)
+	if err := os.MkdirAll(ConfigDir(s.Dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(ConfigDir(s.Dir), ".claude.json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := a.Launch(s); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "account record") {
+			t.Errorf("launch: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the launch blocked on a FIFO")
+	}
 }

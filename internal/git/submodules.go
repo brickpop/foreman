@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/brickpop/foreman/internal/fsroot"
 )
 
 // Submodules in the agents' worktrees
@@ -518,7 +520,7 @@ func dropLeftovers(ctx context.Context, dir string) error {
 	}
 	for _, p := range nested {
 		sub := filepath.Join(dir, p)
-		target, ok := gitFile(sub)
+		target, ok := gitFile(dir, sub)
 		if !ok || !strings.HasPrefix(target, modules+string(filepath.Separator)) {
 			continue
 		}
@@ -532,9 +534,13 @@ func dropLeftovers(ctx context.Context, dir string) error {
 	return nil
 }
 
-// gitFile is where sub's .git file points, as a real path, if it is a file.
-func gitFile(sub string) (string, bool) {
-	data, err := os.ReadFile(filepath.Join(sub, ".git"))
+// maxGitFile is the most of a .git file ("gitdir: <path>") Foreman reads.
+const maxGitFile = 4096
+
+// gitFile is where sub's .git file points, as a real path, if it is a
+// file: read inside top, never through a symlink out or from a FIFO.
+func gitFile(top, sub string) (string, bool) {
+	data, err := readIn(top, filepath.Join(sub, ".git"), maxGitFile)
 	if err != nil {
 		return "", false
 	}
@@ -616,7 +622,7 @@ func removedSubmodules(ctx context.Context, dir string) ([]string, error) {
 			gone = append(gone, path)
 		case err != nil:
 			return nil, err
-		case !st.IsDir() || (!checkedOut(sub) && !emptyOrMissing(sub)):
+		case !st.IsDir() || (!checkedOut(dir, sub) && !emptyOrMissing(dir, sub)):
 			replaced = append(replaced, path)
 		}
 	}
@@ -667,7 +673,7 @@ func submoduleStates(ctx context.Context, dir string) ([]subState, error) {
 			continue
 		}
 		sub := filepath.Join(dir, path)
-		if !checkedOut(sub) {
+		if !checkedOut(dir, sub) {
 			continue
 		}
 		head, err := run(ctx, sub, "rev-parse", "HEAD")
@@ -691,8 +697,8 @@ func submoduleStates(ctx context.Context, dir string) ([]subState, error) {
 // checkedOut says whether the submodule folder sub is checked out: it has a
 // .git, and in a sandbox a submodule git folder Foreman made names it
 // (locate).
-func checkedOut(sub string) bool {
-	if _, err := os.Lstat(filepath.Join(sub, ".git")); err != nil {
+func checkedOut(top, sub string) bool {
+	if _, err := lstatIn(top, filepath.Join(sub, ".git")); err != nil {
 		return false
 	}
 	_, _, err := locate(sub)
@@ -730,7 +736,7 @@ func (g *CLI) SetSubmodule(ctx context.Context, dir, path, ref, url, message str
 		if !g.allowed(url) {
 			return "", fmt.Errorf("%w: %s (only %s)", ErrBadURL, url, strings.Join(g.protocols(), ", "))
 		}
-		if entries != "" || !emptyOrMissing(sub) {
+		if entries != "" || !emptyOrMissing(dir, sub) {
 			return "", ErrSubmoduleExists
 		}
 		if gitmodules, err = committedGitmodules(ctx, dir); err != nil {
@@ -760,7 +766,7 @@ func (g *CLI) SetSubmodule(ctx context.Context, dir, path, ref, url, message str
 		if !strings.HasPrefix(entries, "160000 ") {
 			return "", ErrNotSubmodule
 		}
-		if !checkedOut(sub) {
+		if !checkedOut(dir, sub) {
 			if err := g.update(ctx, dir, false, path); err != nil {
 				return "", err
 			}
@@ -820,9 +826,14 @@ func (g *CLI) resolve(ctx context.Context, sub, ref string) (string, error) {
 	return "", fmt.Errorf("%w: %s", ErrUnknownRef, ref)
 }
 
-func emptyOrMissing(dir string) bool {
-	entries, err := os.ReadDir(dir)
-	return err != nil || len(entries) == 0
+// emptyOrMissing says whether sub, inside top, is an empty folder or isn't
+// there. Anything else there (a file, a FIFO, a symlink out) is neither.
+func emptyOrMissing(top, sub string) bool {
+	entries, err := readDirIn(top, sub)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	return err == nil && len(entries) == 0
 }
 
 // protocols are what Foreman fetches over: https only, unless the CLI says
@@ -919,43 +930,18 @@ func committedGitmodules(ctx context.Context, dir string) ([]byte, error) {
 		}
 		committed = []byte(blob)
 	}
-	worktree, present, err := readRegular(filepath.Join(dir, ".gitmodules"), maxGitmodules)
-	if err != nil {
+	worktree, err := readIn(dir, filepath.Join(dir, ".gitmodules"), maxGitmodules)
+	present := !errors.Is(err, fs.ErrNotExist)
+	switch {
+	case errors.Is(err, fsroot.ErrNotRegular), errors.Is(err, fsroot.ErrTooLarge), errors.Is(err, fsroot.ErrOutside):
+		worktree = nil // a FIFO, one too long, a symlink out: a change
+	case err != nil && present:
 		return nil, err
 	}
 	if present != (entry != "") || !bytes.Equal(worktree, committed) {
 		return nil, ErrGitmodulesChanged
 	}
 	return committed, nil
-}
-
-// readRegular reads a regular file at most limit bytes long, through no
-// symlink and without waiting on a FIFO. present is false when nothing is
-// at path; anything but a regular file (or one too long) reads as nil, still
-// present.
-func readRegular(path string, limit int64) (data []byte, present bool, err error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil, false, nil
-	case errors.Is(err, syscall.ELOOP), errors.Is(err, syscall.ENXIO):
-		return nil, true, nil // a symlink; a socket
-	case err != nil:
-		return nil, true, err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, true, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, true, nil
-	}
-	data, err = io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || int64(len(data)) > limit {
-		return nil, true, err
-	}
-	return data, true, nil
 }
 
 // addToGitmodules adds the submodule at path, from url, to gitmodules (the

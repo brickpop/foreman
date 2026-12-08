@@ -15,6 +15,7 @@ import (
 	"github.com/agentic-wiki/wiki/index"
 	"github.com/fsnotify/fsnotify"
 
+	"github.com/brickpop/foreman/internal/fsroot"
 	"github.com/brickpop/foreman/internal/home"
 )
 
@@ -76,7 +77,7 @@ func (w *Wikis) Watch(ctx context.Context, projects func() []string, publish fun
 				// and read, since files may land in it before its watch does.
 				folder := e.Has(fsnotify.Create) && isDir(e.Name)
 				if folder && s.follows(e.Name) {
-					w.addTree(e.Name, s.follows)
+					w.addTree(s.dir, e.Name, s.follows)
 				}
 				if folder || relevant(e.Name) {
 					dirty[project] = true
@@ -136,7 +137,7 @@ func (w *Wikis) follow(projects []string) {
 		// The folder holding the wiki too, so a wiki folder made later is seen.
 		_ = w.watcher.Add(filepath.Dir(dir))
 		s := snapshot(dir, idx)
-		w.addTree(dir, s.follows)
+		w.addTree(dir, dir, s.follows)
 		w.mu.Lock()
 		w.watched[project] = s
 		w.mu.Unlock()
@@ -152,7 +153,7 @@ func (w *Wikis) rewatch(project string) {
 	if s == nil {
 		return
 	}
-	w.addTree(s.dir, s.follows)
+	w.addTree(s.dir, s.dir, s.follows)
 	w.unwatch(s.dir, s.follows)
 }
 
@@ -200,7 +201,7 @@ func snapshot(dir string, idx *index.Index) *watched {
 			s.versions[rel(e.Path)] = home.Version([]byte(raw))
 		}
 	}
-	if raw, err := os.ReadFile(filepath.Join(dir, "wiki.toml")); err == nil {
+	if raw, err := fsroot.ReadIn(dir, "wiki.toml", maxWikiToml); err == nil {
 		s.versions["wiki.toml"] = home.Version(raw)
 	}
 	for _, e := range idx.Entries {
@@ -266,12 +267,24 @@ func relevant(file string) bool {
 	return ext == ".md" || base == "wiki.toml" || images[ext] != ""
 }
 
-// addTree watches root and every folder under it that follows says to.
-func (w *Wikis) addTree(root string, follows func(folder string) bool) {
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+// addTree watches folder, in the wiki at dir, and every folder under it
+// that follows says to. The lead writes the HQ: it is walked inside dir
+// (fsroot), never into a symlinked folder, never waiting on a FIFO.
+func (w *Wikis) addTree(dir, folder string, follows func(folder string) bool) {
+	rel, err := filepath.Rel(dir, folder)
+	if err != nil || !filepath.IsLocal(rel) {
+		return
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	_ = fsroot.WalkDir(root, rel, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
 			return nil // watch what can be watched
 		}
+		p = filepath.Join(dir, filepath.FromSlash(p))
 		if !follows(p) {
 			return fs.SkipDir
 		}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -199,6 +200,46 @@ func TestABrokenProjectFileKeepsItsLastGoodConfig(t *testing.T) {
 	p, _ = h.Project("ledger")
 	if p.Version != "" || !hasProblem(p.Problems, "project.toml: not found in "+p.Path) {
 		t.Errorf("without project.toml: %+v", p)
+	}
+}
+
+// The lead writes the HQ: a project.toml it made a symlink out is never
+// read (the host file's text never shows as its source), and a FIFO never
+// hangs the load. Either is a problem the CEO sees.
+func TestProjectFileIsReadOnlyInsideTheHQ(t *testing.T) {
+	h := loaded(t, nil)
+	p, _, err := h.NewProject(ctx, "ledger", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(p.Path, "project.toml")
+	host := filepath.Join(t.TempDir(), "host.toml")
+	writeFile(t, host, "checks = \"the CEO's\"\n")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(host, file); err != nil {
+		t.Fatal(err)
+	}
+	h.reload()
+	if p, _ = h.Project("ledger"); strings.Contains(p.Source, "the CEO's") || len(p.Problems) == 0 {
+		t.Errorf("through a symlink out: %+v", p)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { h.reload(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the load blocked on a FIFO")
+	}
+	if p, _ = h.Project("ledger"); !hasProblem(p.Problems, "not a regular file") {
+		t.Errorf("a FIFO: %+v", p.Problems)
 	}
 }
 

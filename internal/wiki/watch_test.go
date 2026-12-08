@@ -292,3 +292,22 @@ func TestWatchSkipsHiddenFoldersBeforeTheWikiExists(t *testing.T) {
 	want := []string{dir, filepath.Join(dir, "notes")}
 	eventually(t, "the bare wiki's folders never settled", func() bool { return slices.Equal(ws.watchedUnder(dir), want) })
 }
+
+// The lead writes the HQ: a folder it links out of the wiki is never walked,
+// so nothing outside is watched.
+func TestWatchNeverFollowsAFolderOut(t *testing.T) {
+	ws := watch(t, "ledger")
+	dir, outside := ws.dir("ledger"), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(outside, "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, map[string]string{"a.md": note("")})
+	ws.next(t)
+	ws.wikis.rewatch("ledger")
+	if got := ws.watchedUnder(outside); len(got) != 0 {
+		t.Errorf("watched outside the wiki: %v", got)
+	}
+}

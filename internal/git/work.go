@@ -304,7 +304,9 @@ func (g *CLI) CommitAll(ctx context.Context, dir, message string, by Author) (st
 }
 
 // markersLeft are the files of an unfinished merge whose conflict markers
-// are still in them.
+// are still in them. Each is read inside the worktree, as the agent left it:
+// only a regular file up to maxMarkersFile is checked, so a FIFO or a symlink
+// out is never read (git add then refuses what isn't a file).
 func (g *CLI) markersLeft(ctx context.Context, dir string) ([]string, error) {
 	unmerged, err := g.unmerged(ctx, dir)
 	if err != nil {
@@ -312,9 +314,9 @@ func (g *CLI) markersLeft(ctx context.Context, dir string) ([]string, error) {
 	}
 	var left []string
 	for _, f := range unmerged {
-		data, err := os.ReadFile(filepath.Join(dir, f))
+		data, err := readIn(dir, filepath.Join(dir, f), maxMarkersFile)
 		if err != nil {
-			continue // deleted: resolved by removing it
+			continue // deleted (resolved by removing it), or not a file to check
 		}
 		if hasMarkers(string(data)) {
 			left = append(left, f)
@@ -331,6 +333,9 @@ func (g *CLI) unmerged(ctx context.Context, dir string) ([]string, error) {
 	}
 	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), nil
 }
+
+// maxMarkersFile is the largest conflicted file checked for markers.
+const maxMarkersFile = 16 << 20
 
 func hasMarkers(text string) bool {
 	for _, line := range strings.Split(text, "\n") {

@@ -94,3 +94,33 @@ func lstatIn(top, path string) (info fs.FileInfo, err error) {
 func replaceIn(top, path string, data []byte) error {
 	return inRoot(top, path, func(root *os.Root, rel string) error { return fsroot.Replace(root, rel, data, 0o644) })
 }
+
+// readIn reads the regular file path inside top, at most limit bytes
+// (fsroot.Read): never through a symlink out, never waiting on a FIFO.
+func readIn(top, path string, limit int64) (data []byte, err error) {
+	err = inRoot(top, path, func(root *os.Root, rel string) error {
+		data, err = fsroot.Read(root, rel, limit)
+		return err
+	})
+	return data, err
+}
+
+// readDirIn lists the folder path inside top (fsroot.ReadDir).
+func readDirIn(top, path string) (entries []fs.DirEntry, err error) {
+	err = inRoot(top, path, func(root *os.Root, rel string) error {
+		entries, err = fsroot.ReadDir(root, rel)
+		return err
+	})
+	return entries, err
+}
+
+// walkIn walks the folder path inside top (fsroot.WalkDir), giving fn each
+// path as under path: never into a symlinked folder, never waiting on a FIFO.
+func walkIn(top, path string, fn fs.WalkDirFunc) error {
+	return inRoot(top, path, func(root *os.Root, rel string) error {
+		return fsroot.WalkDir(root, rel, func(p string, d fs.DirEntry, err error) error {
+			inside, _ := filepath.Rel(rel, filepath.FromSlash(p))
+			return fn(filepath.Join(path, inside), d, err)
+		})
+	})
+}

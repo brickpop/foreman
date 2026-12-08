@@ -7,9 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/agentic-wiki/wiki/index"
+
+	"github.com/brickpop/foreman/internal/fsroot"
 )
 
 // A card move that fails for a reason other than a refusal or a bad request
@@ -113,5 +117,47 @@ func TestASwappedPageIsRefused(t *testing.T) {
 	}
 	if read(t, outside) != task("status: todo\n") {
 		t.Error("the write went through the link")
+	}
+}
+
+// The lead writes the HQ: a wiki.toml it made a FIFO never hangs a read, and
+// one it made a symlink out is never read, nor rewritten, by the migration.
+func TestMigrationReadsOnlyTheWikisOwnFile(t *testing.T) {
+	w, dir := fixture(t, map[string]string{"wiki.toml": "spec = \"0.1\"\n"})
+	host := filepath.Join(t.TempDir(), "host.toml")
+	if err := os.WriteFile(host, []byte(oldBoards), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	toml := filepath.Join(dir, "wiki.toml")
+	if err := os.Remove(toml); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(host, toml); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.migrate(dir); err == nil {
+		t.Error("a wiki.toml linked out of the HQ was read")
+	}
+	if got := read(t, host); got != oldBoards {
+		t.Errorf("the host file = %q, want it untouched", got)
+	}
+	if err := os.Remove(toml); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(toml, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		snapshot(dir, &index.Index{}) // the watcher's read of wiki.toml
+		done <- w.migrate(dir)
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, fsroot.ErrNotRegular) {
+			t.Errorf("migrate: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("blocked on a FIFO")
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/brickpop/foreman/internal/fsroot"
 	"github.com/brickpop/foreman/internal/harness"
 	"github.com/brickpop/foreman/internal/runner"
 )
@@ -107,17 +108,6 @@ func (a Adapter) Launch(s harness.Session) (harness.Launch, error) {
 	return l, nil
 }
 
-// readIn reads the file rel inside dir, through nothing that leads out of
-// it; os.ErrNotExist when dir or the file isn't there.
-func readIn(dir, rel string) ([]byte, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	return root.ReadFile(rel)
-}
-
 // noUpdates keeps Claude Code from updating itself in a container: it
 // changes only with an image rebuild, which Foreman controls (found
 // 2026-12-02: 2.1.332 updated itself to 2.1.334, which refused --continue).
@@ -151,20 +141,21 @@ func dropSessionRecords(dir string) error {
 // account is the instance's .claude.json: its own (history and all) once it
 // has one, else the login's account record; either way with onboarding done
 // and the sandbox trusted, so no dialog stops the session. The instance's own
-// is read inside its harness folder dir (os.Root), which the agent writes: a
+// is read inside its harness folder dir (fsroot), which the agent writes: a
 // symlink there to a host file (one with the CEO's credentials) must never
-// be read, then written back where the agent reads it.
+// be read, then written back where the agent reads it, and a FIFO must not
+// hang the launch. The login's is read the same way, inside its folder.
 func account(dir, login, sandbox string) ([]byte, error) {
 	record := map[string]any{}
-	data, err := readIn(dir, filepath.Join(filepath.Base(ConfigDir(dir)), ".claude.json"))
+	data, err := fsroot.ReadIn(dir, filepath.Join(filepath.Base(ConfigDir(dir)), ".claude.json"), maxAccount)
 	if errors.Is(err, os.ErrNotExist) {
-		data, err = os.ReadFile(filepath.Join(login, ".claude.json"))
+		data, err = fsroot.ReadIn(login, ".claude.json", maxAccount)
 		if errors.Is(err, os.ErrNotExist) {
 			data, err = []byte("{}"), nil
 		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("claude code account record: %w", err)
 	}
 	if err := json.Unmarshal(data, &record); err != nil {
 		return nil, fmt.Errorf("claude code account record: %w", err)
@@ -183,6 +174,10 @@ func account(dir, login, sandbox string) ([]byte, error) {
 	record["projects"] = projects
 	return json.MarshalIndent(record, "", "  ")
 }
+
+// maxAccount is the most of a .claude.json Foreman reads: the conversation
+// history it holds grows, but stays far below.
+const maxAccount = 64 << 20
 
 // hookEvents are the Claude Code hooks Foreman follows (experiment D).
 var hookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop"}

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/brickpop/foreman/internal/fsroot"
 )
 
 // Conversations are a harness's saved conversations in an instance's config
@@ -29,9 +31,14 @@ func (c Conversations) FreshStart() File {
 // start to continue: one that wasn't there at its fresh start. A harness asked to
 // continue without one may fail (Claude Code) or pick up an older one (Pi).
 func (c Conversations) Continues() bool {
-	before, _ := os.ReadFile(filepath.Join(c.Dir, freshStart))
+	root, err := os.OpenRoot(filepath.Dir(c.Dir))
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	before, _ := fsroot.Read(root, filepath.Join(filepath.Base(c.Dir), freshStart), maxFreshStart)
 	old := strings.Split(string(before), "\n")
-	for _, f := range c.list() {
+	for _, f := range c.in(root) {
 		if !slices.Contains(old, f) {
 			return true
 		}
@@ -39,10 +46,27 @@ func (c Conversations) Continues() bool {
 	return false
 }
 
+// maxFreshStart is the most of foreman-fresh-start Foreman reads.
+const maxFreshStart = 1 << 20
+
 func (c Conversations) list() []string {
-	found, _ := filepath.Glob(filepath.Join(c.Dir, c.Glob))
+	root, err := os.OpenRoot(filepath.Dir(c.Dir))
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	return c.in(root)
+}
+
+// in lists the conversations, relative to the config dir. The agent writes
+// the instance's harness folder, which holds the config dir, so both are
+// read inside it (root): a config dir or a folder in it that the agent made
+// a symlink out names no host file.
+func (c Conversations) in(root *os.Root) []string {
+	base := filepath.Base(c.Dir)
+	found, _ := fsroot.Glob(root, filepath.ToSlash(filepath.Join(base, c.Glob)))
 	for i, f := range found {
-		found[i], _ = filepath.Rel(c.Dir, f)
+		found[i], _ = filepath.Rel(base, filepath.FromSlash(f))
 	}
 	return found
 }

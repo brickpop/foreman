@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -20,6 +21,9 @@ import (
 
 	"github.com/brickpop/foreman/internal/fsroot"
 )
+
+// maxWikiToml is the most of a wiki.toml Foreman reads.
+const maxWikiToml = 1 << 20
 
 // renameMessage is the commit message of the rewrite.
 const renameMessage = "Rename [tool.wikiview] tables in wiki.toml to [[board]] and [[graph]]"
@@ -80,9 +84,11 @@ func (w *Wikis) migrate(dir string) error {
 		return nil // no wiki here: build says so
 	}
 	defer root.Close()
-	raw, err := root.ReadFile("wiki.toml")
-	if err != nil {
+	raw, err := fsroot.Read(root, "wiki.toml", maxWikiToml)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil // no wiki here: build says so
+	} else if err != nil {
+		return fmt.Errorf("wiki.toml: %w", err)
 	}
 	renamed := renameTables(string(raw))
 	if renamed == string(raw) {
@@ -91,9 +97,6 @@ func (w *Wikis) migrate(dir string) error {
 	info, err := root.Lstat("wiki.toml")
 	if err != nil {
 		return err
-	}
-	if !info.Mode().IsRegular() {
-		return errors.New("wiki.toml is not a regular file")
 	}
 	ctx := context.Background()
 	pending, err := w.git.Changed(ctx, dir, "wiki.toml")

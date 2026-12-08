@@ -409,7 +409,7 @@ func (t tool) open(ctx context.Context, r home.Repo, branch string) (repo, error
 	if m := t.c.Instance.MountedRepos; m != nil && !slices.Contains(m, r.ID) {
 		return wt, &unmountedError{repo: r.ID}
 	}
-	if entries, err := os.ReadDir(wt.dir); err == nil && len(entries) > 0 {
+	if entries, err := fsroot.ReadDirIn(t.sandbox(), r.ID); err == nil && len(entries) > 0 {
 		return wt, &filledError{repo: r.ID, dir: wt.dir}
 	}
 	if err := t.w.Git.Prepare(ctx, r.Path, wt.dir, branch, t.project.Default(r.ID)); err != nil {

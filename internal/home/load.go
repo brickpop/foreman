@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/brickpop/foreman/internal/fsroot"
 	"github.com/brickpop/foreman/internal/profiles"
 	"github.com/brickpop/foreman/internal/store"
 )
@@ -346,11 +348,16 @@ func (h *Home) project(ctx context.Context, id string, r Record, here store.Proj
 		p.Profile = profiles.Default
 	}
 	p.Here = exists(p.Path)
-	data, err := os.ReadFile(filepath.Join(p.Path, "project.toml"))
-	if err != nil {
+	// The lead writes the HQ: read inside it, never through a symlink out or from a FIFO.
+	data, err := fsroot.ReadIn(p.Path, "project.toml", maxProjectFile)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		p.Config, _ = ParseProject(nil)
 		p.Problems = []string{fmt.Sprintf("project.toml: not found in %s", p.Path)}
-	} else {
+	case err != nil:
+		p.Config, _ = ParseProject(nil)
+		p.Problems = []string{fmt.Sprintf("project.toml in %s: %v", p.Path, err)}
+	default:
 		p.Version, p.Source = Version(data), string(data)
 		p.Config, p.Problems = ParseProject(data)
 	}
@@ -676,3 +683,6 @@ func union[V any](a, b map[string]V) map[string]V {
 	}
 	return m
 }
+
+// maxProjectFile is the most of a project.toml Foreman reads.
+const maxProjectFile = 1 << 20

@@ -1,6 +1,5 @@
 /* Design tokens: wiki/product/design/design-system.md is the source of truth. */
 @import "tailwindcss";
-@import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
 /* One token set for both themes: light-dark(<light>, <dark>) picks by the
@@ -156,7 +155,9 @@
   --color-attnSoft: var(--attnSoft);
   --color-attnLine: var(--attnLine);
   --shadow-overlay: var(--shadow);
-  --font-sans: "Geist Variable", system-ui, sans-serif;
+  /* The system's own UI font (the CEO, 2026-12-09: lighter to read, as Slack or GitHub): no web
+     font to load. */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --font-mono: "Geist Mono Variable", monospace;
 }
 
@@ -187,6 +188,9 @@ body {
   color: var(--tx);
   font-family: var(--font-sans);
   font-size: 14px;
+  /* Thinner light-on-dark text on macOS, as native apps draw it (the CEO, 2026-12-09). */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 a {
   color: var(--accTx);

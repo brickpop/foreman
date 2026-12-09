@@ -224,7 +224,7 @@ function TopicView({ topic }: { topic: Topic }) {
           const el = e.currentTarget;
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
-        className="min-h-0 flex-1 overflow-auto px-6 py-4"
+        className="relative min-h-0 flex-1 overflow-auto px-6 py-4"
       >
         <div className="mx-auto flex max-w-[760px] flex-col gap-1">
           <div ref={top} />

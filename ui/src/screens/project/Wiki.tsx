@@ -78,7 +78,7 @@ export function Wiki() {
             the panel to fit, clipping the entry instead of scrolling it. */}
       <div
         ref={article}
-        className="min-h-0 min-w-0 flex-1 overflow-auto max-[760px]:overflow-visible"
+        className="relative min-h-0 min-w-0 flex-1 overflow-auto max-[760px]:overflow-visible"
       >
         {/* A card's comments: beside the entry from 1280px (320px wide), under it narrower. */}
         <div className="flex flex-col gap-6 min-[1280px]:flex-row min-[1280px]:items-start">

@@ -250,7 +250,11 @@ export function Review() {
       <div className="flex min-h-0 flex-1">
         {/* The padding is inside, not on the scrolling pane: a pane's own padding
             would hold a stuck file header 20px below its top, lines showing above. */}
-        <div ref={pane} onScroll={findReading} className="min-w-0 flex-1 overflow-auto px-8">
+        <div
+          ref={pane}
+          onScroll={findReading}
+          className="relative min-w-0 flex-1 overflow-auto px-8"
+        >
           <div className="flex flex-col gap-5 py-5">
             {diff.error && <p className="text-err">{diff.error.message}</p>}
             {diff.isPending && <Loading rows={8} />}

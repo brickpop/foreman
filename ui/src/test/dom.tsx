@@ -95,3 +95,25 @@ export async function click(el: HTMLElement, keys?: MouseEventInit): Promise<voi
 async function settle(): Promise<void> {
   for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
 }
+
+const positioned = /(^|\s)(relative|absolute|fixed|sticky)(\s|$)/;
+const scrolls = /(^|\s)overflow(-[xy])?-(auto|scroll|hidden|clip)(\s|$)/;
+
+/** The absolutely placed elements under root (an sr-only label, say) that escape the scroller
+ * they sit in: their containing block, the nearest positioned ancestor, lies above that scroller,
+ * under root or above it, so they count in an outer box's overflow and can make it scroll (the
+ * CEO's double scrollbar, 2026-12-09). Every scroll area is positioned, so none should. happy-dom has no layout: it reads the
+ * classes, base ones only (a `max-[760px]:` variant is left out). */
+export function escapingScrollers(root: Element): Element[] {
+  const base = (el: Element) => [...el.classList].filter((c) => !c.includes(":")).join(" ");
+  return [...root.querySelectorAll(".sr-only, .absolute")].filter((el) => {
+    let passed = false;
+    for (let a = el.parentElement; a && a !== root.parentElement; a = a.parentElement) {
+      const cls = base(a);
+      if (positioned.test(cls)) return passed;
+      if (scrolls.test(cls)) passed = true;
+    }
+    // No positioned ancestor at all: past a scroller, it escapes to the page itself.
+    return passed;
+  });
+}

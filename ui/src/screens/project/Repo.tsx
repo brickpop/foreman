@@ -85,12 +85,12 @@ export function Repo() {
             <SyncBar project={project} repo={repo} branch={at.branch} />
           </BarActions>
           {search.history ? (
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div className="relative min-h-0 flex-1 overflow-auto">
               <History project={project.id} at={at} />
             </div>
           ) : (
             // The branch's files are in the side panel (RepoFiles).
-            <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+            <div className="relative min-h-0 min-w-0 flex-1 overflow-auto">
               {search.path?.endsWith("/") ? (
                 <FolderView
                   project={project.id}

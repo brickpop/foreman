@@ -139,6 +139,7 @@ Fonts: **Geist** (400/500/600/700) for UI and **Geist Mono** (variable) for code
 - Max widths: Dashboard 1080px; Team Deployments and Members 920px; a project's Repos and Team 920px; Settings 760px; Project settings' left column 520px; Playbook 760px; File 860px; the wiki article and a project's description 780px; `wiki.toml` panel 620px.
 - Vertical gaps: 40px between Dashboard sections; 36px between Settings sections and between the Team section's parts; 28 / 24 / 20px elsewhere. List gaps 10px; inline gaps 6–14px.
 - Row padding: list rows `14px 4px` or `16px 6px`; table-like rows `12px 16px`; settings rows `14px 0` or `12px 0` with a bottom border.
+- **Every layout scroll area is `relative`** (`overflow-auto` with `relative`: Shell's `main`, the rail's list, a section's area, the side panel, the posts list, a review's panes, the Wiki, Repo and Chief of Staff panes; the CEO's double scrollbar, 2026-12-09; a popover or a dialog is placed by its own rules): an absolutely placed element inside it, such as an `sr-only` label, then takes it as its containing block and stays in its scroll. Otherwise one past the fold sticks out of an outer box and makes it scroll. `escapingScrollers` (`ui/src/test/dom.tsx`) checks this in tests.
 
 ## Surfaces
 

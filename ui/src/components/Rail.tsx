@@ -200,7 +200,7 @@ function Scroller({ open, children }: { open?: string; children: ReactNode }) {
       style={{
         maskImage: `linear-gradient(${edge(more.above)}, #000 12px, #000 calc(100% - 12px), ${edge(more.below)})`,
       }}
-      className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <div ref={inner} className="flex flex-col gap-1 pb-1">
         {children}

@@ -77,11 +77,14 @@ function PanelBody({ section, onPicked }: { section: Section; onPicked: () => vo
       className="relative flex w-(--panel-w) shrink-0 max-[760px]:w-0"
       style={{ "--panel-w": `${width}px` } as React.CSSProperties}
     >
+      {/* Positioned, as every scroll area (design-system.md#spacing-and-layout): else its hidden labels took
+          the frame (positioned for the width handle) as their containing block, and one past the
+          fold made the page scroll too (the CEO, 2026-12-09). */}
       <section
         ref={panel}
         id={sidePanelId}
         aria-label={review ? "Changed files" : panelName(section)}
-        className="flex w-full flex-col overflow-auto border-r border-line bg-side px-2 py-3 max-[760px]:fixed max-[760px]:inset-y-0 max-[760px]:left-0 max-[760px]:z-40 max-[760px]:w-[260px] max-[760px]:shadow-overlay"
+        className="relative flex w-full flex-col overflow-auto border-r border-line bg-side px-2 py-3 max-[760px]:fixed max-[760px]:inset-y-0 max-[760px]:left-0 max-[760px]:z-40 max-[760px]:w-[260px] max-[760px]:shadow-overlay"
       >
         {section === "wiki" ? (
           <WikiFiles onPicked={onPicked} />

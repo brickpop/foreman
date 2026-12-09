@@ -89,7 +89,9 @@ export function Shell() {
         />
         {/* Under 760px the content starts below the menu button; a project's page
             starts with its bar, which leaves the button room on its left instead. */}
-        <main className={`min-h-0 min-w-0 overflow-auto ${inProject ? "" : "max-[760px]:pt-12"}`}>
+        <main
+          className={`relative min-h-0 min-w-0 overflow-auto ${inProject ? "" : "max-[760px]:pt-12"}`}
+        >
           <Outlet />
         </main>
       </div>

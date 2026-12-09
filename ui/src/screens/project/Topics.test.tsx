@@ -14,7 +14,16 @@ import {
 } from "../../api/client";
 import { replyFor } from "../../app/notifications";
 import { topicShown } from "../../app/topics";
-import { alertText, button, buttons, click, field, render, type } from "../../test/dom";
+import {
+  alertText,
+  button,
+  buttons,
+  click,
+  escapingScrollers,
+  field,
+  render,
+  type,
+} from "../../test/dom";
 
 // The Topics section as the CEO uses it: its list in the side panel, a topic beside it, and the
 // composer, on an in-memory server that answers as research/topics-adr.md §6 says.
@@ -59,6 +68,7 @@ vi.mock("./useProject", () => ({ useProject: () => project }));
 const { Topics } = await import("./Topics");
 const { TopicsPanel } = await import("./TopicsPanel");
 const { CardComments } = await import("./CardComments");
+const { SidePanel } = await import("./SidePanel");
 
 const project = { id: "ledger", name: "Ledger", repos: [] } as unknown as Project;
 const team = {
@@ -940,4 +950,29 @@ it("previews a row's last post as plain words, Foreman's without its From Forema
   expect(row("Review")?.textContent).toContain("Revy: APPROVE on x_y");
   expect(row("Foreman")?.textContent).toContain("Foreman: lead/a/b was merged");
   expect(row("Foreman")?.textContent).not.toContain("From Foreman");
+});
+
+it("keeps the side panel's hidden labels inside its own scroll, so the page shows no second scrollbar", async () => {
+  // An unread row's ", unread", placed absolutely (sr-only): its containing block must be the
+  // panel's scroller, not the panel's frame, or a row past the fold makes the page scroll.
+  topics = [...topics, ...Array.from({ length: 9 }, (_, i) => topic(30 + i, { unread: true }))];
+  await show(<SidePanel section="topics" />);
+  expect(document.querySelectorAll(".sr-only").length).toBeGreaterThan(0);
+  expect(escapingScrollers(document.body)).toEqual([]);
+});
+
+it("keeps every hidden label of a topic page inside the scroll it sits in", async () => {
+  // A post that asks (its "to"), its author's status, and a grouped one (its whole header hidden).
+  posts[1] = [
+    post(10, { tags: [{ instance: "revy@ledger", waits: true, state: "delivered" }] }),
+    post(11),
+  ];
+  await show(
+    <>
+      <SidePanel section="topics" />
+      <Topics />
+    </>,
+  );
+  expect(document.querySelectorAll("article .sr-only").length).toBeGreaterThan(2);
+  expect(escapingScrollers(document.body)).toEqual([]);
 });

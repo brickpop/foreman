@@ -170,7 +170,7 @@ function Preview({
   const change = members[tab];
   return (
     <aside className="flex min-h-0 w-[60%] max-w-[760px] flex-col border-l border-line bg-panel max-[900px]:w-full max-[900px]:max-w-none">
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-6 py-5">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-6 py-5">
         <div className="flex flex-col gap-1">
           <span className="text-[12px] font-medium text-tx4">
             {isNew ? "New team" : `Changes to ${proposal.current?.name}`}

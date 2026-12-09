@@ -102,7 +102,7 @@ export function Project() {
               ref={area}
               tabIndex={-1}
               aria-label={section?.label ?? name}
-              className="min-h-0 flex-1 overflow-auto outline-none"
+              className="relative min-h-0 flex-1 overflow-auto outline-none"
             >
               <Outlet />
             </section>

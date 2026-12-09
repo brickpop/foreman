@@ -21,6 +21,9 @@ export type TerminalHandle = {
   text(): string;
   /** Types text into the session, as the keyboard would (line input). */
   send(text: string): void;
+  /** Types text as the CEO's own paste goes in (an image's path): a bracketed paste when the
+   * harness asked for one. */
+  paste(text: string): void;
   /** Puts the keyboard in the terminal. */
   focus(): void;
 };
@@ -66,6 +69,9 @@ export function Terminal({
     },
     send(text) {
       connection.current?.send(text);
+    },
+    paste(text) {
+      xterm.current?.paste(text);
     },
     focus() {
       xterm.current?.focus();

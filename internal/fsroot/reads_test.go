@@ -32,6 +32,7 @@ var hostReads = map[string]listed{
 	"internal/git/agents.go followMove os.ReadFile":              {1, "a worktree record's gitdir, on the host"},
 	"internal/git/submodules.go addToGitmodules os.ReadFile":     {1, "Foreman's own temporary copy"},
 	"internal/harness/pi/pi.go readModels os.ReadFile":           {1, "a Pi profile folder, which no container mounts"},
+	"internal/inbox/inbox.go create (*os.Root).OpenFile":         {1, "a new upload file (O_EXCL) in the inbox, which agents mount read-only"},
 	"internal/home/browse.go Browse os.ReadDir":                  {1, "the CEO's folder picker: names only, in the CEO's home"},
 	"internal/home/folder.go foremanFolder os.ReadFile":          {1, "Foreman's settings"},
 	"internal/home/home.go secret os.ReadFile":                   {1, "Foreman's secret, in its home"},

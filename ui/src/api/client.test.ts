@@ -33,6 +33,39 @@ describe("httpClient", () => {
     expect(calls[0].headers).toEqual({ "Content-Type": "application/json" });
   });
 
+  it("adds an image to the inbox as multipart, the source before the file", async () => {
+    const saved = { name: "shot.png", path: "/home/ceo/foreman/projects/p/files/inbox/shot.png" };
+    const calls = stubFetch(201, { files: [saved] });
+    const file = new File(["png"], "shot.png", { type: "image/png" });
+    expect(await httpClient("http://x").home.addToInbox("a b", file, "drop")).toEqual(saved);
+    expect(calls[0]).toMatchObject({ url: "http://x/api/projects/a%20b/inbox", method: "POST" });
+    // No Content-Type of ours: the browser sets multipart's, with its boundary.
+    expect(calls[0].headers).toBeUndefined();
+    const form = calls[0].body as unknown as FormData;
+    expect([...form.keys()]).toEqual(["source", "file"]);
+    expect(form.get("source")).toBe("drop");
+    expect((form.get("file") as File).name).toBe("shot.png");
+  });
+
+  it("fails, as with no answer, when the server sends back no file", async () => {
+    stubFetch(201, { files: [] });
+    const file = new File(["png"], "shot.png", { type: "image/png" });
+    const added = httpClient("http://x").home.addToInbox("p", file, "drop");
+    await expect(added).rejects.not.toBeInstanceOf(ApiError);
+  });
+
+  it("gives the server's sentence when it refuses an image", async () => {
+    stubFetch(413, {
+      error: "shot.png is too big: the limit is 5 MB per image.",
+      code: "TOO_LARGE",
+    });
+    const file = new File(["png"], "shot.png", { type: "image/png" });
+    const refused = httpClient("http://x").home.addToInbox("p", file, "paste");
+    await expect(refused).rejects.toThrow(
+      new ApiError("shot.png is too big: the limit is 5 MB per image.", "TOO_LARGE"),
+    );
+  });
+
   it("asks which agents would continue, escaping the query", async () => {
     const calls = stubFetch(200, { agents: ["mara"] });
     expect(await httpClient("http://x").agents.continuing("a&b", "ledger")).toEqual(["mara"]);

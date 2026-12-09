@@ -580,6 +580,19 @@ export function Tip({
   );
 }
 
+/** Over a drop target while files are dragged over it (a Session's agent area):
+ * a dashed accent border on the accent's tint, the target still showing under it, and the line
+ * on an opaque pill, so the terminal's text never shows through the words (Dessy). */
+export function DropHint() {
+  return (
+    <div className="pointer-events-none absolute inset-0 grid place-items-center rounded-lg border-2 border-dashed border-accTx bg-accSoft">
+      <span className="rounded-lg border border-line2 bg-panel px-3 py-1.5 text-[13px] font-medium text-tx">
+        Drop to add the image
+      </span>
+    </div>
+  );
+}
+
 /** A list's section title and its count, as a divider (the CEO, 2026-11-30): grey, a thin rule
  * filling the row, so only the entries read as links. The Inbox's and Topics' lists. */
 export function DividerTitle({ count, children }: { count?: number; children: ReactNode }) {

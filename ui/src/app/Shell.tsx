@@ -6,6 +6,7 @@ import { MenuIcon } from "../components/icons";
 import { NewProject } from "../components/NewProject";
 import { Rail } from "../components/Rail";
 import { Toasts, useToast } from "../components/Toasts";
+import { refuseStrayFileDrops } from "./images";
 import {
   noticeFor,
   notifiesBrowser,
@@ -39,6 +40,10 @@ export function Shell() {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [menu]);
+  // A file dropped where nothing takes it doesn't open in the tab, leaving Foreman.
+  useEffect(() => {
+    return refuseStrayFileDrops(window);
+  }, []);
   const [newProject, setNewProject] = useState(false);
   const inProject = !!useParams({ strict: false }).project;
   return (

@@ -19,6 +19,7 @@ import type {
   Soul,
   Team,
 } from "./types/home";
+import type { Image as InboxImage } from "./types/inbox";
 import type {
   Draft,
   NewTopic,
@@ -29,7 +30,6 @@ import type {
   TopicPostEvent,
   TopicReadEvent,
 } from "./types/messaging";
-
 import type { Profile } from "./types/profiles";
 import type {
   LogPage,
@@ -158,6 +158,9 @@ export interface HomeArea {
   /** Clones the HQ of a project not on this machine from the origin its
    * record keeps; its code repos are then located or cloned on Repos. */
   bringHere(project: string): Promise<Project>;
+  /** Saves one image, dropped or pasted, in the project's files/inbox: its saved name and its
+   * absolute path, the same in the agents' containers. */
+  addToInbox(project: string, file: File, source: ImageSource): Promise<InboxFile>;
   /** Removes a project and its history, keeping its folder: its HQ too when
    * deleteHQ, its agents' worktrees when deleteWorktrees. */
   removeProject(
@@ -426,6 +429,12 @@ export interface ReposArea {
  * its path and checks it is that agent's: the page never names one. */
 export type WorktreeTarget = { instance: string; repo: string };
 
+/** An image saved in a project's files/inbox (generated from internal/inbox). */
+export type InboxFile = InboxImage;
+
+/** How an image came: a drop keeps its name; a paste gets one from the server. */
+export type ImageSource = "drop" | "paste";
+
 /** A folder to open on the desktop: an agent's worktree, or one of a project's
  * file folders. */
 export type OpenTarget =
@@ -463,10 +472,12 @@ export interface ForemanClient {
 /** The client that talks to the Foreman server the page was loaded from. */
 export function httpClient(origin: string = window.location.origin): ForemanClient {
   const request = async (method: string, path: string, body?: unknown): Promise<Response> => {
+    // A form (a file) goes as multipart, with the browser's own Content-Type.
+    const form = body instanceof FormData;
     const r = await fetch(origin + path, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || form ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined || form ? body : JSON.stringify(body),
     });
     if (!r.ok) {
       // The API's error format: {error, code}.
@@ -513,6 +524,16 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
       },
       bringHere: async (project) =>
         (await request("POST", `/api/projects/${id(project)}/bring`)).json() as Promise<Project>,
+      addToInbox: async (project, file, source) => {
+        const form = new FormData();
+        form.set("source", source); // before the file: the server reads it first
+        form.set("file", file);
+        const r = await request("POST", `/api/projects/${id(project)}/inbox`, form);
+        const { files } = (await r.json()) as { files?: InboxFile[] };
+        // One file is always sent back; an answer without it is no answer.
+        if (!files?.[0]) throw new Error("No saved file in the answer");
+        return files[0];
+      },
       removeProject: (project, { deleteHQ, deleteWorktrees }) => {
         const q = new URLSearchParams();
         if (deleteHQ) q.set("deleteHQ", "true");

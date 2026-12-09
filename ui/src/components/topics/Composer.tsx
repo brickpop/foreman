@@ -3,6 +3,7 @@ import { ApiError, type Topic } from "../../api/client";
 import { useCreateTopic, usePostToTopic } from "../../app/queries";
 import type { Accent } from "../../app/theme";
 import { lengthNote, tooLongText } from "../../app/topics";
+import { typeInto, useImageDrop } from "../../app/useImageDrop";
 import { DeployDialog } from "../DeployDialog";
 import { useMentions } from "../Mentions";
 import { Button, ServerError } from "../ui";
@@ -77,6 +78,11 @@ export function Composer({
       if (mate && !tags.includes(mate.instance)) setTags([...tags, mate.instance]);
     },
   });
+  // An image dropped or pasted: its path typed at the cursor.
+  const image = useImageDrop(project, {
+    insert: (t) => input.current && typeInto(input.current, setText, t),
+    focus: () => input.current?.focus(),
+  });
   if (noTeam)
     return (
       <div className="flex items-center gap-3 rounded-lg border border-line bg-panel px-3.5 py-3 text-[13px] text-tx2">
@@ -99,7 +105,8 @@ export function Composer({
   const refusedText = refused?.field === "text" ? refused.message : undefined;
   const other = send.error && !refusedTags && !refusedText ? send.error : null;
   const noTags = tags.length === 0;
-  const ready = text.trim() !== "" && !noTags && !note.tooLong && !send.isPending;
+  // Not while an image is being added: the post would leave without its path.
+  const ready = text.trim() !== "" && !noTags && !note.tooLong && !send.isPending && !image.adding;
   const submit = () => {
     if (!ready) return;
     const sent = { text: text.trim(), tags };
@@ -120,6 +127,14 @@ export function Composer({
     : refusedText
       ? { text: refusedText, err: true }
       : undefined;
+  // The image's state comes first: dragged over, being added, or why it wasn't.
+  const shown = image.over
+    ? { text: "Drop to add the image", err: false }
+    : image.adding
+      ? { text: "Adding the image…", err: false }
+      : image.error
+        ? { text: image.error, err: true }
+        : status;
   return (
     <form
       className="flex flex-col gap-1.5"
@@ -141,7 +156,8 @@ export function Composer({
         {mentions.list}
         {/* One box: the text, then the hint or why it can't go, and Send. */}
         <div
-          className={`flex flex-col rounded-xl border bg-panel has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus ${status?.err ? "border-err" : "border-line2"}`}
+          {...image.zone}
+          className={`flex flex-col rounded-xl border bg-panel has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus ${image.over ? "border-dashed border-accTx" : shown?.err ? "border-err" : "border-line2"}`}
         >
           <textarea
             ref={input}
@@ -150,7 +166,9 @@ export function Composer({
             onChange={(e) => {
               setText(e.target.value);
               mentions.changed(e.target.value, e.target.selectionStart);
+              image.clear();
             }}
+            onPaste={image.onPaste}
             onKeyDown={(e) => {
               if (mentions.key(e)) return;
               if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
@@ -168,12 +186,13 @@ export function Composer({
             <span
               id={`${ids}-status`}
               aria-live="polite"
-              className={`min-w-0 flex-1 text-[12px] ${status?.err ? "text-err" : "text-tx4"}`}
+              className={`min-w-0 flex-1 text-[12px] ${shown?.err ? "text-err" : "text-tx4"}`}
             >
-              {status?.text ??
+              {shown?.text ??
                 (note.left !== undefined
                   ? `${note.left} left`
                   : "Enter to send · Shift+Enter for a new line · @ to tag")}
+              {image.added && <span className="sr-only"> Image added</span>}
             </span>
             <Button type="submit" variant="primary" disabled={!ready}>
               Send

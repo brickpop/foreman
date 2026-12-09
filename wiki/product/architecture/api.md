@@ -41,6 +41,7 @@ GET    /api/projects/:id/repos/:repo/file     ?ref=&path= a file at a ref: {path
 GET    /api/projects/:id/repos/:repo/image    ?ref=&path= an image file at a ref (the wiki's image types, up to 10 MB; a symlink never), under the wiki images' headers; 404 for anything else
 GET    /api/projects/:id/repos/:repo/log      ?ref=&skip=[&all=1] a page of history (with all, every branch's, the ref unread), newest first: {commits, next, total} (total: the commits it holds in all), 50 commits, each with its parents; 404 NOT_FOUND for an unknown project, repo, ref or path
 GET    /api/projects/:id/scaffold             the scaffold files the project's HQ lacks ([{file, why, required}]: `index.md`, `wiki.toml`…); POST creates them, never overwriting, commits them as the CEO, and answers what is still missing
+POST   /api/projects/:id/inbox                multipart: a field source (drop | paste), then one part file → one image the CEO drops or pastes, saved in the project's files/inbox, which every agent mounts read-only (201 {files: [{name, path}]}, path the same on the host and in the containers; 400 NOT_AN_IMAGE, the content isn't PNG, JPEG, GIF, WebP or SVG; 413 TOO_LARGE, over 5 MB, or the body over its cap; 400 TOO_MANY, a second file; 400 INVALID, not this form; 404 NOT_FOUND; 500 INTERNAL). Nothing is saved on a refusal; each refusal is one sentence the UI shows as it is. A drop keeps its name, cleaned; a paste is named pasted-<local time>; a taken name gets -2, -3 and on; the extension comes from the content; metadata is stripped (Security → Uploaded images)
 GET    /api/folders                           ?path=&project= a folder for picking repos, inside $HOME (none: the folder Foreman was started in): {path, home, repo, added?, foreman?, entries: [{name, path, repo, foreman?}]}; foreman: what Foreman's own folder it is (Foreman's HQ, Foreman's projects, the agents' worktrees: never a code repo's); added: with a project, its repo this folder already is, by real path (400 INVALID outside $HOME, 404 for an unknown project)
 GET    /api/folders/branches                  ?path= a repo folder's branches, to pick its default branch: {branches, current} (current: its checkout's, "" when detached; 400 INVALID outside $HOME or inside Foreman's home)
 
@@ -134,20 +135,24 @@ Resource ids: project = its name (unique in any case); team = team id; instance 
 | Status | Meaning |
 |---|---|
 | 200 / 201 / 204 | Success / created / no content |
-| 400 `VALIDATION_ERROR` | Malformed body or parameters |
-| 403 `FORBIDDEN_ORIGIN` / 401 `UNAUTHORIZED` | Failed Host/Origin check or missing access token ([Security](./security.md)) |
+| 400 `INVALID` | A refusal of what the request asks, its sentence saying why (with `details.field` on the project and repo endpoints) |
+| 400 `BAD_REQUEST` | A body that isn't the JSON the route expects |
+| 401 / 403 | Missing access token, or a failed Host or Origin check: a plain-text answer from the access guard, not this format ([Security](./security.md)) |
 | 404 `NOT_FOUND` | Unknown project, team, instance, entry…, or an endpoint the server doesn't have (never the web app's page) |
-| 409 `VERSION_CONFLICT` | Guarded write against a stale version |
+| 409 `CONFLICT` | Guarded write against a stale version |
+| 409 `EXISTS` / `DEPLOYED` | A name already taken; a project or team a running team needs |
 | 409 `ALREADY_DEPLOYED` | Deploying a team to a project it's already on |
 | 400 `CANT_DEPLOY` | A deploy that can't go ahead: the team or the project has problems (a code repo missing or changed is one) |
 | 409 `NOT_READY` | Deploying or waking an agent before Podman runs and the instances are restored ([First run](../features/first-run.md)) |
-| 500 `SERVER_ERROR` | Anything unexpected (logged with details server-side) |
+| 500 `INTERNAL` | Anything unexpected (logged with details server-side) |
+
+Other codes belong to one route, and are listed with it above.
 
 ## Version-guarded writes
 
 Every file-backed object the UI can change (wiki entry, team definition, settings, instructions) is served with a `version`: the `wiki` engine's `FileVersion` of the file, the first 16 bytes (128 bits) of its SHA-256, as 32 hex characters. Writes send the version they were based on:
 - matching version → write, respond with the new version;
-- different version → `409 VERSION_CONFLICT` with the current version; the UI shows an error and reloads the object. Never last-writer-wins.
+- different version → `409 CONFLICT`; the UI shows an error and reloads the object. Never last-writer-wins.
 
 Wiki writes are carried out by the [wiki engine](./wiki-engine.md) (single-field frontmatter rewrite, single-character checkbox flip). A checkbox is identified by its source line, the way the engine keys checkboxes, and the version guard makes that safe: if the entry changed since the UI read it, the line may have moved, and the write is refused with `409`. (The PRD sent an `index`.)
 

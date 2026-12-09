@@ -87,6 +87,14 @@ The agent shown fills the section under its tabs. The team's messages are in the
 | Lead | `Tell <Name> what you need. They’ll delegate.` |
 | Other member | `Direct instruction to <Name>…` |
 
+**Images** (the CEO, 2026-12-09): one image (PNG, JPEG, GIF, WebP or SVG, up to 5 MB) is saved in the project's `files/inbox` (`POST /api/projects/:id/inbox`, [API](../architecture/api.md)) and its path typed, with no Enter.
+- **Target:** the agent's whole area (terminal, Line, status line), for a drop or a paste (Ctrl/Cmd+V). The path goes into Line, at its cursor, while Line is open, else to the prompt, as the CEO's own paste goes in. An agent with no session yet (starting, asleep, stopped, queued) takes none: its path would go nowhere. After a drop, the keyboard goes where the path will go.
+- **Paste:** a file is added when no plain text comes with it, or only its name (a file copied in Finder); other plain text pastes as usual, even with an image beside it (a spreadsheet's cells copy as both).
+- **Path text** (`ui/src/app/images.ts`, `pathText`): unquoted, a `\` before every character outside `A–Z a–z 0–9 / . _ -`, one space before (so it never starts with `/`, Line included) and one after. Claude Code attaches a pasted path written so, a space, an apostrophe or non-ASCII included (Backy's probes, 2026-12-09). Only a paste attaches: Line types its text as keys, so the agent gets the path as text and opens it with its Read tool. A path holding a control character is never typed.
+- **Highlight**, while files are dragged over the area: a dashed 2px `--accTx` border on `--accSoft`, and `Drop to add the image` in the middle on an opaque pill (`--panel`, 1px `--line2`, radius 8, 13px 500 `--tx`), so the terminal never shows through the words (`DropHint`; Dessy).
+- **Status line**, under the terminal or Line, only while it has something to say (12.5px `--tx3`, `px-4 py-1.5`, `aria-live`): `Adding the image…`, then nothing, screen readers hearing `Image added`; or why the image wasn't added (`--err`), with × (`Dismiss`), cleared too by the next drop.
+- **Errors:** Foreman checks the count (one), the size and the browser's type before sending, in the server's own sentences (a paste is `The pasted file`, a drop with no name `The dropped file`), and shows the server's refusal as it is. A drop with no file in it does nothing. While an image is being added, a drag shows no highlight, and another drop or image paste does nothing.
+
 ## Talking to the team
 
 - Typing to the **lead** is a request; the lead delegates through [Team tools](../architecture/team-tools.md) (`ask`, `handoff`).

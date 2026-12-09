@@ -31,13 +31,23 @@ import {
 } from "../../app/sessions";
 import { keyLabel, matches } from "../../app/shortcuts";
 import { setUnsentLine, useUnsentLine } from "../../app/unsentLines";
+import { typeInto, useImageDrop } from "../../app/useImageDrop";
 import { DeployDialog } from "../../components/DeployDialog";
 import { PlayIcon, PromptIcon, TeamIcon } from "../../components/icons";
 import { useMentions } from "../../components/Mentions";
 import { ReloadButton } from "../../components/ReloadButton";
 import { Terminal, type TerminalHandle } from "../../components/Terminal";
 import { useToast } from "../../components/Toasts";
-import { Button, CopyButton, Dot, Empty, LeadTag, Loading, Spinner } from "../../components/ui";
+import {
+  Button,
+  CopyButton,
+  Dot,
+  DropHint,
+  Empty,
+  LeadTag,
+  Loading,
+  Spinner,
+} from "../../components/ui";
 import { ProjectBar } from "../Project";
 import { AgentBranch, HeaderActions } from "./SessionHeader";
 import { useProject } from "./useProject";
@@ -268,7 +278,7 @@ function AgentTabs({
 }
 
 /** The agent shown: its controls (into the tabs row's slot), its terminal. */
-function AgentSession({
+export function AgentSession({
   instance,
   teams,
   lead,
@@ -344,6 +354,16 @@ function AgentSession({
     mutationFn: (text: string) => client.agents.line(instance.id, text),
     onSuccess: () => setLine(""),
   });
+  // An image dropped on the agent's area or pasted: its path goes into Line while it's open,
+  // else to the prompt. Only once the session has started: before, its path would go nowhere.
+  const takesImages = !asleep && instance.status !== "starting";
+  const image = useImageDrop(useProject().id, {
+    insert: (text) => {
+      if (!lineMode) return terminal.current?.paste(text);
+      if (lineInput.current) typeInto(lineInput.current, setLine, text);
+    },
+    focus: () => (lineMode ? lineInput.current?.focus() : terminal.current?.focus()),
+  });
   const agent = agentOf(teams, instance.deploymentId, instance.id);
   // @ in the line offers the teammates' names (the agent's own left out).
   const teammates = Object.entries(agent?.team.config.agents ?? {})
@@ -381,7 +401,10 @@ function AgentSession({
           </span>,
           controls,
         )}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-term">
+      <div
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-term"
+        {...(takesImages ? image.zone : {})}
+      >
         {instance.status === "queued" ? (
           <Queued name={name} />
         ) : asleep ? (
@@ -394,7 +417,12 @@ function AgentSession({
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             {instance.status === "starting" && <Starting name={name} />}
-            <div className="min-h-0 min-w-0 flex-1 px-4 py-3">
+            {/* An image paste is caught before the terminal's own (capture), so the clipboard's
+                text isn't typed as well. */}
+            <div
+              className="min-h-0 min-w-0 flex-1 px-4 py-3"
+              onPasteCapture={takesImages ? image.onPaste : undefined}
+            >
               <Terminal instance={instance.id} newline={newline} ref={terminal} />
             </div>
           </div>
@@ -445,6 +473,7 @@ function AgentSession({
                   setLine(e.target.value);
                   mentions.changed(e.target.value, e.target.selectionStart);
                 }}
+                onPaste={takesImages ? image.onPaste : undefined}
                 onKeyDown={(e) => {
                   // While names are offered, they take the arrows, Enter, Tab and Escape.
                   if (mentions.key(e)) return;
@@ -466,6 +495,32 @@ function AgentSession({
             )}
           </div>
         )}
+        {!asleep && (
+          // The image being added, or why it wasn't, under the terminal or Line: there only while
+          // there is something to say, always there for screen readers.
+          <div
+            aria-live="polite"
+            className={
+              image.adding || image.error
+                ? `flex items-center gap-2 px-4 py-1.5 text-[12.5px] ${image.error ? "text-err" : "text-tx3"}`
+                : "sr-only"
+            }
+          >
+            {image.adding ? (
+              "Adding the image…"
+            ) : image.error ? (
+              <>
+                <span className="flex-1">{image.error}</span>
+                <IconButton onClick={image.clear} label="Dismiss">
+                  ×
+                </IconButton>
+              </>
+            ) : (
+              image.added && "Image added"
+            )}
+          </div>
+        )}
+        {image.over && <DropHint />}
       </div>
     </section>
   );

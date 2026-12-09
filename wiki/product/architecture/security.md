@@ -59,6 +59,21 @@ The Session header opens an agent's worktrees and the project's files in the des
   - The access guard covers it like every route: Host allowlist, Origin check and token; a test posts from another site's page, another port, another host, and without the token.
   - **Accepted (the CEO, 2026-11-28): what the shell itself runs.** Foreman starts no command, but the CEO's shell does, in the agent's live worktree. A git-aware prompt runs git there, and the agent can change a `.git` after the server's check, so that git runs what the agent planted; the shell's git, unlike Foreman's, follows every `.git` it finds. Python venv auto-activation, a `.envrc` and other tools that run code in a folder do the same, as does any shell the CEO opens there by hand (a known limit, in the README's Security section too). While the agent is working, a line under the Worktrees ▾ rows says so: "Live worktrees: the agent is actively working on them.".
 
+### Uploaded images
+
+The CEO drops or pastes an image on a Session or in the Topics composer, and `POST /api/projects/:id/inbox` saves it in the project's `files/inbox` (`internal/inbox`).
+
+- **Untrusted content.** An image copied from the web gets the trust agents give every file from the CEO in the inbox, and text inside it can carry a prompt injection.
+- **Only what shows the image is kept, pixels untouched.** A photo's location, device, time and author would go to the agents and on to the model provider. Foreman keeps a list of blocks, not a list to drop, and copies each as it is, with no decoding or re-encoding:
+  - **JPEG:** `APP0` (JFIF), `APP2` only when it is an ICC profile, `APP14` (Adobe), and the segments that decode the image, every scan's data included. It stops at the end of the image (`EOI`), so what follows goes: a Motion Photo's video, with its location and sound, or an MPF photo's second JPEG. EXIF and XMP (`APP1`), IPTC (`APP13`), MPF and comments go. **Known limit:** a truncated JPEG, one with no `EOI` (a download cut short), is refused as not an image.
+  - **PNG:** the critical chunks and those colour, transparency or animation need (`tRNS`, `gAMA`, `cHRM`, `sRGB`, `iCCP`, `cICP`, `mDCV`, `cLLI`, `sBIT`, `pHYs`, `bKGD`, `acTL`, `fcTL`, `fdAT`), nothing after `IEND`. Text, EXIF, time and content credentials (`caBX`) go.
+  - **WebP:** the image, its alpha, animation and colour profile (`VP8 `, `VP8L`, `VP8X`, `ALPH`, `ANIM`, `ANMF`, `ICCP`), with the `VP8X` flags of EXIF and XMP cleared.
+  - **GIF and SVG are saved as sent.** An SVG's `<metadata>` is text the agent reads. **Known limit:** a GIF can carry XMP in an application extension, which stays; it is rare, and a GIF has no EXIF.
+  - **Known limit:** a kept ICC colour profile (JPEG `APP2`, PNG `iCCP`, WebP `ICCP`) can name the device that made it, never a location or time.
+- **Checked by content, never by the browser.** The type comes from the file's first bytes (an SVG: well-formed UTF-8 XML whose first element is `svg`, read with `encoding/xml`, which resolves no external entity), never from its MIME type or name; the extension comes from the content too. 5 MB per image, the body capped before it is read, streamed to a temporary file, never held in memory.
+- **No name leaves the inbox.** The name is cut to its last part and cleaned to `A–Z a–z 0–9 . _ -`, never hidden; it is linked inside an `os.Root` at the inbox, never over a file (`-2`, `-3` and on). Agents mount the inbox read-only, so none can plant a link there. Nothing is saved on a refusal; a crash's temporary `.upload-*` file is removed by a later upload after an hour.
+- **Behind the access guard,** like every state-changing request. No route serves the inbox back.
+
 ### Container shell
 
 The Session header's Agent shell button copies a command for a shell inside an agent's container, in its sandbox (the folder holding its repos), for the CEO to paste into their own terminal ([Sessions → Agent shell, Worktrees and Project folders](../features/sessions.md#agent-shell-worktrees-and-project-folders)). Copy only, one per session, no tmux: Foreman never runs it (the CEO, 2026-11-28). It sees what the agent sees and runs nothing on the host but the CEO's own `podman`, so it avoids a host shell in the agent's folder ([Opening folders](#opening-folders)).

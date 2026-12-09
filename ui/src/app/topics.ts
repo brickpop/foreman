@@ -39,6 +39,20 @@ export function topicSections(
   };
 }
 
+/** Each section's topics shown before its Show more (the CEO, 2026-12-09: the direct messages
+ * sat far below); Earlier, quiet topics, starts folded. */
+export const sectionFirst: Record<keyof TopicSections, number> = {
+  topics: 10,
+  direct: 10,
+  earlier: 0,
+};
+
+/** A section folded: its first `first` topics, and any after them that must show (`keep`: unread,
+ * waiting on an answer, the one open), in their place. */
+export function foldSection(topics: Topic[], first: number, keep: (t: Topic) => boolean): Topic[] {
+  return topics.filter((t, i) => i < first || keep(t));
+}
+
 /** Whether a wiki path is a card, which can have comments: backlog/<slug>.md, or archived under
  * backlog/archive/ (where the server looks for it: research/topics-adr.md §2, Names). A folder's
  * index.md is its navigation, never a card. */

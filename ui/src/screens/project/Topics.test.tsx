@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type MouseEvent, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   ClientContext,
@@ -14,7 +14,7 @@ import {
 } from "../../api/client";
 import { replyFor } from "../../app/notifications";
 import { topicShown } from "../../app/topics";
-import { alertText, button, click, field, render, type } from "../../test/dom";
+import { alertText, button, buttons, click, field, render, type } from "../../test/dom";
 
 // The Topics section as the CEO uses it: its list in the side panel, a topic beside it, and the
 // composer, on an in-memory server that answers as research/topics-adr.md §6 says.
@@ -675,7 +675,7 @@ it("finds quiet topics too while the filter has words; lists stopped teams with 
   ];
   await show();
   expect(row("Old plan")).toBeUndefined();
-  expect(button("Show 1 more")).toBeTruthy();
+  expect(button("Show more")).toBeTruthy();
   await type(field("Find a topic"), "old");
   expect(row("Old plan")).toBeTruthy();
 
@@ -799,4 +799,79 @@ it("leaves an earlier team's people under the bar as labels", async () => {
   );
   expect(people).toEqual([]);
   expect(text()).toContain("leady");
+});
+
+describe("a long list", () => {
+  /** n quiet topics of a kind, newest first, titled by their place: "free 3:". */
+  const many = (n: number, kind: string, from: number) =>
+    Array.from({ length: n }, (_, i) =>
+      topic(from + i, {
+        title: `${kind} ${i + 1}:`,
+        kind,
+        members: [],
+        last: { author: "leady@ledger", text: "", at: minutesAgo(from + i) },
+      }),
+    );
+  /** The places of the free topics showing, in order. */
+  const shownFree = () =>
+    [...document.querySelectorAll("[data-topic]")]
+      .map((r) => r.textContent?.match(/^free (\d+):/)?.[1])
+      .filter(Boolean);
+  /** How many rows show in all. */
+  const rows = () => document.querySelectorAll("[data-topic]").length;
+  /** Lets the frame after a click run (the focus moves then). */
+  const frame = () => act(async () => new Promise((r) => setTimeout(r, 20)));
+
+  it("shows each section's 10 newest, then Show more unfolds it for good, from the keyboard too", async () => {
+    topics = [...many(13, "free", 100), ...many(11, "dm", 200)];
+    await show(<TopicsPanel onPicked={() => {}} />);
+    expect(shownFree()).toHaveLength(10);
+    // A DM is named by its agents: the rows past Topics' are Direct's.
+    expect(rows()).toBe(20);
+    expect(buttons("Show more")).toHaveLength(2);
+    await press(buttons("Show more")[0]);
+    await frame();
+    expect(shownFree()).toHaveLength(13);
+    // The first topic it brought has the keyboard, and Topics has no Show more left.
+    expect(document.activeElement?.textContent).toMatch(/^free 11:/);
+    expect(buttons("Show more")).toHaveLength(1);
+    expect(buttons("Show fewer")).toEqual([]);
+    // Direct unfolds apart from Topics.
+    expect(rows()).toBe(23);
+  });
+
+  it("always shows an unread topic, one waiting on an answer and the open one", async () => {
+    topics = many(14, "free", 100);
+    topics[11] = { ...topics[11], unread: true };
+    topics[12] = {
+      ...topics[12],
+      waiting: [{ instance: "revy@ledger", since: minutesAgo(5), messageId: 1 }],
+    };
+    search = { topic: topics[13].id };
+    await show(<TopicsPanel onPicked={() => {}} />);
+    expect(shownFree()).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "12",
+      "13",
+      "14",
+    ]);
+    expect(button("Show more")).toBeTruthy();
+  });
+
+  it("shows every match while the filter has words, with no Show more", async () => {
+    topics = many(13, "free", 100);
+    await show(<TopicsPanel onPicked={() => {}} />);
+    await type(field("Find a topic"), "free");
+    expect(shownFree()).toHaveLength(13);
+    expect(buttons("Show more")).toEqual([]);
+  });
 });

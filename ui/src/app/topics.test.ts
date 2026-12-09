@@ -7,6 +7,7 @@ import {
   continues,
   defaultTags,
   firstUnread,
+  foldSection,
   freeTopicName,
   isCardPath,
   lengthNote,
@@ -147,6 +148,19 @@ describe("topicSections", () => {
     expect(topicSections(moved, now, { id: 1, at: daysAgo(1) }).topics.map((t) => t.id)).toEqual([
       3, 1,
     ]);
+  });
+});
+
+describe("foldSection", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1 }) as Topic);
+
+  it("shows a section's first ones, and any after them that must show, in their place", () => {
+    const keep = (t: Topic) => t.id === 12;
+    expect(foldSection(ids(13), 10, keep).map((t) => t.id)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12,
+    ]);
+    expect(foldSection(ids(4), 10, keep)).toHaveLength(4);
+    expect(foldSection(ids(13), 0, keep).map((t) => t.id)).toEqual([12]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, useRef, useState } from "react";
 import type { Topic } from "../../api/client";
 import { ago } from "../../app/model";
 import { useStoppedDeployments } from "../../app/queries";
@@ -8,7 +8,9 @@ import { sentence } from "../../app/text";
 import {
   authorName,
   cardGone,
+  foldSection,
   isCardGone,
+  sectionFirst,
   topicMatches,
   topicSections,
   waitingOn,
@@ -61,12 +63,17 @@ export function TopicsPanel({ onPicked }: { onPicked: () => void }) {
   );
 }
 
-/** Earlier's topics shown before Show more: none, as it starts collapsed. */
-const earlierFirst = 0;
+/** The list's sections, in order, with their titles. */
+const sections = [
+  ["topics", "Topics"],
+  ["direct", "Direct"],
+  ["earlier", "Earlier"],
+] as const;
 
 function TopicList({ onPicked, words }: { onPicked: () => void; words: string }) {
   const view = useTopicsList();
-  const [allEarlier, setAllEarlier] = useState(false);
+  // The sections Show more unfolded, until the list is left.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const list = useRef<HTMLDivElement>(null);
   // The open topic keeps its place while new posts come in it: its newest post when it opened.
   const opened = useRef<{ id: number; at: string }>(undefined);
@@ -84,11 +91,18 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
   if (view.list.isPending) return <Loading rows={4} />;
   const found = view.topics.filter((t) => topicMatches(t, view.title(t), words));
   const s = topicSections(found, new Date(), view.picked ? opened.current : undefined);
-  // While the filter holds words, Earlier's matches show at once: it finds quiet topics too.
-  const earlier = allEarlier || words.trim() ? s.earlier : s.earlier.slice(0, earlierFirst);
-  const more = s.earlier.length - earlier.length;
   const shown = view.pickedId ?? view.previewed?.id;
-  const all = [...s.topics, ...s.direct, ...earlier];
+  // Folded, a section shows its first topics and those that must show: unread, waiting on an
+  // answer, the one open. While the filter holds words, every match shows: it finds them all.
+  const keep = (t: Topic) => t.unread || t.waiting.length > 0 || t.id === shown;
+  const parts = sections.map(([key, title]) => ({
+    key,
+    title,
+    topics: s[key],
+    shown:
+      unfolded.has(key) || words.trim() ? s[key] : foldSection(s[key], sectionFirst[key], keep),
+  }));
+  const all = parts.flatMap((p) => p.shown);
   const stop = shown ?? all[0]?.id;
   const row = (t: Topic) => (
     <Row
@@ -128,38 +142,33 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
       {found.length === 0 && (
         <p className="m-0 px-2 pt-3 text-[12.5px] text-tx3">No topic matches "{words.trim()}".</p>
       )}
-      {s.topics.length > 0 && (
-        <>
-          <DividerTitle count={s.topics.length}>Topics</DividerTitle>
-          {s.topics.map(row)}
-        </>
-      )}
-      {s.direct.length > 0 && (
-        <>
-          <DividerTitle count={s.direct.length}>Direct</DividerTitle>
-          {s.direct.map(row)}
-        </>
-      )}
-      {s.earlier.length > 0 && (
-        <>
-          <DividerTitle count={s.earlier.length}>Earlier</DividerTitle>
-          {earlier.map(row)}
-          {more > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setAllEarlier(true);
-                // The first topic it brought takes the focus.
-                requestAnimationFrame(() =>
-                  list.current?.querySelectorAll<HTMLElement>("[data-topic]")[all.length]?.focus(),
-                );
-              }}
-              className="flex h-7 items-center rounded-md px-2 text-left text-[12.5px] text-tx3 outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
-            >
-              Show {more} more
-            </button>
-          )}
-        </>
+      {parts.map(
+        (p) =>
+          p.topics.length > 0 && (
+            <Fragment key={p.key}>
+              <DividerTitle count={p.topics.length}>{p.title}</DividerTitle>
+              {p.shown.map(row)}
+              {/* Shown while some topics are hidden. It unfolds the section until the list is left (the CEO, 2026-12-09). */}
+              {p.shown.length < p.topics.length && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnfolded(new Set(unfolded).add(p.key));
+                    // The first topic it brought takes the focus, as the button goes.
+                    const brought = p.topics.find((t) => !p.shown.includes(t));
+                    requestAnimationFrame(() =>
+                      list.current
+                        ?.querySelector<HTMLElement>(`[data-topic="${brought?.id}"]`)
+                        ?.focus(),
+                    );
+                  }}
+                  className="flex h-7 items-center rounded-md px-2 text-left text-[12.5px] text-tx3 outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
+                >
+                  Show more
+                </button>
+              )}
+            </Fragment>
+          ),
       )}
       <EarlierTeams />
     </div>

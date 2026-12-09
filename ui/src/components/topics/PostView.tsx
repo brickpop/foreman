@@ -2,13 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 import type { Instance, Post, PostTag, Request, Team } from "../../api/client";
 import { agentOf, instanceStatusLabel, waitingReason, when } from "../../app/model";
-import { reviewOf, sessionOf } from "../../app/project";
+import { reviewOf } from "../../app/project";
 import { type SendingPost, useStopWaiting } from "../../app/queries";
 import { sentence } from "../../app/text";
 import type { Accent } from "../../app/theme";
 import { authorName } from "../../app/topics";
 import { Button, buttonClass, Dot, LeadTag } from "../ui";
-import { ActorName, Avatar } from "./Actor";
+import { ActorName, AgentName, Avatar } from "./Actor";
 import { PostText } from "./PostText";
 
 // A post in a topic (wiki/product/features/topics.md#a-post): an avatar, then a header (who wrote
@@ -92,9 +92,14 @@ export function PostView({
               {asks.map((t, i) => (
                 <span key={t.instance}>
                   {i > 0 && ", "}
-                  <ActorName hue={hue(t.instance)} className="font-medium">
+                  <AgentName
+                    instance={t.instance}
+                    hue={hue(t.instance)}
+                    linked={!continued && team === ctx.team}
+                    className="font-medium"
+                  >
                     @{authorName(ctx.teams, team, t.instance)}
-                  </ActorName>
+                  </AgentName>
                 </span>
               ))}
             </span>
@@ -146,19 +151,9 @@ function Author({ post, ctx, linked }: { post: Post; ctx: PostContext; linked: b
   // A grouped post's header is out of sight: its name is text, never a Tab stop nobody sees.
   return (
     <span className="inline-flex items-baseline gap-1.5">
-      {earlier || !linked ? (
-        <ActorName hue={hue} className={label}>
-          {name}
-        </ActorName>
-      ) : (
-        <Link
-          {...sessionOf(post.author)}
-          data-accent={hue}
-          className={`${label} !text-hueBoxTx hover:underline focus-visible:outline-focus`}
-        >
-          {name}
-        </Link>
-      )}
+      <AgentName instance={post.author} hue={hue} linked={linked && !earlier} className={label}>
+        {name}
+      </AgentName>
       <span className="self-center">
         <Dot status={status} title={instanceStatusLabel(status)} />
       </span>
@@ -249,6 +244,12 @@ function TagLine({ tag, post, ctx }: { tag: PostTag; post: Post; ctx: PostContex
   }, [refused]);
   const team = post.deploymentId || ctx.team;
   const name = agentOf(ctx.teams, team, tag.instance)?.soul.name ?? tag.instance.split("@")[0];
+  // The name in the line, opening the agent as the author's does, in the line's colour.
+  const who = (
+    <AgentName instance={tag.instance} linked={team === ctx.team} inText className="font-medium">
+      {name}
+    </AgentName>
+  );
   // A refusal stays in view even when the reload shows the tag answered meanwhile.
   const refusal = stop.error && (
     <div role="alert">
@@ -275,7 +276,7 @@ function TagLine({ tag, post, ctx }: { tag: PostTag; post: Post; ctx: PostContex
     </Button>
   );
   if (tag.state === "expired")
-    return <Status tone="err">The team stopped before {name} answered.</Status>;
+    return <Status tone="err">The team stopped before {who} answered.</Status>;
   const why =
     tag.state === "queued"
       ? waitingReason(
@@ -291,12 +292,13 @@ function TagLine({ tag, post, ctx }: { tag: PostTag; post: Post; ctx: PostContex
       {tag.state === "failed" ? (
         // A tag that failed to deliver still waits: it can be stopped too.
         <Status tone="err">
-          {sentence(`Couldn't deliver to ${name}${tag.reason ? `: ${tag.reason}` : ""}`)}
+          Couldn't deliver to {who}
+          {sentence(tag.reason ? `: ${tag.reason}` : "")}
           {stopButton}
         </Status>
       ) : (
         <Status tone="attn">
-          Waiting on {name}
+          Waiting on {who}
           {why ? `: ${why}` : ""}
           {stopButton}
         </Status>

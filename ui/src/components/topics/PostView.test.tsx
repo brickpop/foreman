@@ -154,3 +154,85 @@ it("puts the time at the header's right end, still heard after the name", async 
   expect(time?.classList.contains("order-last")).toBe(true);
   expect(time?.classList.contains("ml-auto")).toBe(true);
 });
+
+describe("every agent name in a post", () => {
+  /** The post's links to a Session, as [text, href], each by where it sits. */
+  async function sessionLinks(p: Post, continued = false) {
+    await render(
+      <ClientContext.Provider value={{} as ForemanClient}>
+        <QueryClientProvider client={new QueryClient()}>
+          <RouterContextProvider router={router}>
+            <PostView post={p} ctx={ctx} continued={continued} />
+          </RouterContextProvider>
+        </QueryClientProvider>
+      </ClientContext.Provider>,
+    );
+    const found = [...document.querySelectorAll("a")]
+      .filter((a) => a.getAttribute("href")?.includes("/session"))
+      .map((a) => [a.closest("header") ? "header" : "line", a.textContent, a.getAttribute("href")]);
+    document.body.replaceChildren();
+    return found;
+  }
+  const asks = post({
+    author: "ceo",
+    authorKind: "ceo",
+    tags: [
+      { instance: "revy@ledger", waits: true, state: "delivered" },
+      { instance: "audy@ledger", waits: true, state: "failed", reason: "it crashed" },
+    ],
+  });
+
+  it("opens the agent: whom a post asks, and whom it waits on or couldn't reach", async () => {
+    expect(await sessionLinks(asks)).toEqual([
+      ["header", "@revy", "/projects/ledger/session?agent=revy"],
+      ["header", "@audy", "/projects/ledger/session?agent=audy"],
+      ["line", "revy", "/projects/ledger/session?agent=revy"],
+      ["line", "audy", "/projects/ledger/session?agent=audy"],
+    ]);
+  });
+
+  it("says a failed delivery in one sentence around the name", async () => {
+    await render(
+      <ClientContext.Provider value={{} as ForemanClient}>
+        <QueryClientProvider client={new QueryClient()}>
+          <RouterContextProvider router={router}>
+            <PostView post={asks} ctx={ctx} />
+          </RouterContextProvider>
+        </QueryClientProvider>
+      </ClientContext.Provider>,
+    );
+    expect(document.body.textContent).toContain("Couldn't deliver to audy: it crashed.");
+    expect(document.body.textContent).toContain("Waiting on revy");
+  });
+
+  it("leaves an earlier team's agents as labels", async () => {
+    const old = { ...asks, deploymentId: "old@ledger" };
+    expect(await sessionLinks(old)).toEqual([]);
+  });
+
+  it("links no name in a grouped post's header, out of sight", async () => {
+    expect((await sessionLinks(asks, true)).filter(([where]) => where === "header")).toEqual([]);
+  });
+});
+
+it("keeps a tag line's colour on the agent's name, always underlined", async () => {
+  await render(
+    <ClientContext.Provider value={{} as ForemanClient}>
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterContextProvider router={router}>
+          <PostView
+            post={post({ tags: [{ instance: "revy@ledger", waits: true, state: "delivered" }] })}
+            ctx={{ ...ctx, hue: () => "teal" }}
+          />
+        </RouterContextProvider>
+      </QueryClientProvider>
+    </ClientContext.Provider>,
+  );
+  const [inHeader, inLine] = [...document.querySelectorAll("a")].filter((a) =>
+    a.textContent?.includes("revy"),
+  );
+  expect(inHeader.getAttribute("data-accent")).toBe("teal");
+  expect(inLine.getAttribute("data-accent")).toBeNull();
+  expect(inLine.classList.contains("!text-current")).toBe(true);
+  expect(inLine.classList.contains("underline")).toBe(true);
+});

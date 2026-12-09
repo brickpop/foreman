@@ -776,3 +776,27 @@ it("says Open in Topics when a card's comments are all on screen", async () => {
   expect(text()).toContain("Open in Topics");
   expect(text()).not.toContain("Show all");
 });
+
+it("opens an agent from the people under the bar, as from its post", async () => {
+  posts[1] = [post(10, { tags: [{ instance: "revy@ledger", waits: false, state: "delivered" }] })];
+  await show();
+  /** The people row's names that are links, outside the posts. */
+  const people = () =>
+    [...document.querySelectorAll("a")].filter(
+      (a) => !a.closest("article") && !a.closest("[data-topic]") && a.textContent !== "Open card",
+    );
+  expect(people().map((a) => a.textContent)).toEqual(["Leady", "Revy"]);
+  await click(people()[1]);
+  expect(search).toEqual({ agent: "revy" });
+});
+
+it("leaves an earlier team's people under the bar as labels", async () => {
+  topics[0] = { ...topics[0], deploymentId: "old@ledger" };
+  posts[1] = [post(10, { deploymentId: "old@ledger" })];
+  await show();
+  const people = [...document.querySelectorAll("a")].filter(
+    (a) => !a.closest("article") && !a.closest("[data-topic]"),
+  );
+  expect(people).toEqual([]);
+  expect(text()).toContain("leady");
+});

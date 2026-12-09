@@ -1,4 +1,6 @@
-import type { ComponentProps } from "react";
+import { Link } from "@tanstack/react-router";
+import type { ComponentProps, ReactNode } from "react";
+import { sessionOf } from "../../app/project";
 import type { Accent } from "../../app/theme";
 
 // Who writes and is tagged in topics, in their own colour (app/topics actorHue), the same on every
@@ -25,6 +27,45 @@ export function ActorName({
   ...props
 }: ComponentProps<"span"> & { hue?: Accent }) {
   return <span data-accent={hue} className={`text-hueBoxTx ${className}`} {...props} />;
+}
+
+/** An agent's name in its colour, opening its Session, wherever a topic shows it (the CEO,
+ * 2026-12-09). Not linked, a label: an earlier team's agent, which has no session now, or a name
+ * out of sight (a grouped post's header), which would be a Tab stop nobody sees. inText: inside a
+ * line of its own colour (a tag's Waiting on), it keeps that colour and is always underlined
+ * (Dessy, 2026-12-09). */
+export function AgentName({
+  instance,
+  hue,
+  linked,
+  inText = false,
+  className = "",
+  children,
+}: {
+  instance: string;
+  hue?: Accent;
+  linked: boolean;
+  inText?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (!linked)
+    return inText ? (
+      <span className={className}>{children}</span>
+    ) : (
+      <ActorName hue={hue} className={className}>
+        {children}
+      </ActorName>
+    );
+  return (
+    <Link
+      {...sessionOf(instance)}
+      data-accent={inText ? undefined : hue}
+      className={`${className} ${inText ? "!text-current underline underline-offset-2" : "!text-hueBoxTx hover:underline"} focus-visible:outline-focus`}
+    >
+      {children}
+    </Link>
+  );
 }
 
 /** An actor as a chip, on its tint: the topic's people, the composer's To. */

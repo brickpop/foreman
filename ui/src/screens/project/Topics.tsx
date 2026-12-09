@@ -14,7 +14,7 @@ import {
   newestToRead,
   showTopic,
 } from "../../app/topics";
-import { ActorName } from "../../components/topics/Actor";
+import { AgentName } from "../../components/topics/Actor";
 import { Composer } from "../../components/topics/Composer";
 import { PostView } from "../../components/topics/PostView";
 import { Button, buttonClass, Empty, Loading } from "../../components/ui";
@@ -204,7 +204,9 @@ function TopicView({ topic }: { topic: Topic }) {
         {inIt(topic, all).map((m, i) => (
           <span key={m} className="text-[13px] font-semibold">
             {i > 0 && <span className="pr-1.5 font-normal text-tx4">·</span>}
-            <ActorName hue={view.hue(team, m)}>{authorName(view.teams, team, m)}</ActorName>
+            <AgentName instance={m} hue={view.hue(team, m)} linked={team === view.team}>
+              {authorName(view.teams, team, m)}
+            </AgentName>
           </span>
         ))}
         {topic.kind === "card" && topic.cardPath && (

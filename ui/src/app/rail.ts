@@ -16,6 +16,10 @@ export const railWidth = 56;
 /** The width of each rail item, centered in the rail. */
 export const railItemWidth = 40;
 
+/** The size of what fills a rail item, centered in it: Home's tile, a project's box, an icon's
+ * square (the open section shows raised there), so they are all one width (the CEO, 2026-12-09). */
+export const railBoxWidth = 36;
+
 export type RailProject = {
   id: string;
   /** How it shows (projectName). */

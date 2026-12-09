@@ -23,7 +23,7 @@ import {
   useSettings,
   useTeams,
 } from "./queries";
-import { railItemWidth, railWidth } from "./rail";
+import { railBoxWidth, railItemWidth, railWidth } from "./rail";
 import { topicShown } from "./topics";
 import { hasUnsentLine } from "./unsentLines";
 
@@ -55,6 +55,7 @@ export function Shell() {
           {
             "--rail-w": `${railWidth}px`,
             "--rail-item": `${railItemWidth}px`,
+            "--rail-box": `${railBoxWidth}px`,
           } as React.CSSProperties
         }
       >

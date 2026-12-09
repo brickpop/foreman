@@ -192,6 +192,22 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+/* Monospace text keeps the system's own smoothing: antialiased, it looks dull (the CEO,
+   2026-12-09). xterm draws with its DOM renderer, so `.xterm` reaches the terminal text. */
+.xterm,
+code,
+kbd,
+samp,
+pre,
+.font-mono {
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+}
+/* UI text inside monospace text (a comment in a diff) is antialiased again. */
+.font-sans {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
 a {
   color: var(--accTx);
   text-decoration: none;

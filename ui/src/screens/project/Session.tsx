@@ -128,17 +128,8 @@ export function Session() {
       <div className="flex h-(--barH) shrink-0 items-center gap-2.5 border-b border-line px-4 max-[760px]:pl-14">
         <Dot status={d.status} title={instanceStatusLabel(d.status)} />
         <h1 className="m-0 min-w-16 truncate text-[15px] font-semibold">
-          {projectNameOf(project)}{" "}
-          <span className="font-normal text-tx3">
-            ·{" "}
-            <Link
-              to="/projects/$project/team"
-              params={{ project }}
-              className="hover:text-tx hover:underline"
-            >
-              {d.team}
-            </Link>
-          </span>
+          {/* The project alone: its team shows in the tabs' agents (the CEO, 2026-12-09). */}
+          {projectNameOf(project)}
         </h1>
         {instance && <AgentBranch key={instance.id} shown={instance} />}
         {d.needsYou && <Dot title="Needs you" />}

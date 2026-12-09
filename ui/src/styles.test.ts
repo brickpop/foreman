@@ -178,6 +178,52 @@ describe("the palettes", () => {
       }
     });
 
+    // A side panel list row under the pointer (--accHover, over --side): its text stays
+    // readable, and it stands out from the panel clearly less than a picked row, picked with
+    // --accSoft (file trees, branches) or --raised (the Inbox). Accent text there turns --tx (the
+    // Inbox's titles): the accent alone falls short on its own tint.
+    it(`keeps ${theme}'s side panel rows readable under the pointer`, () => {
+      const hoverShares = css
+        .match(
+          /--accHover: light-dark\(\s*color-mix\(in srgb, var\(--accTx\) (\d+)%, transparent\),\s*color-mix\(in srgb, var\(--accTx\) (\d+)%/,
+        )
+        ?.slice(1)
+        .map(Number);
+      const hoverShare = (hoverShares?.[i] ?? 0) / 100;
+      const softShare =
+        Number(css.match(/--accSoft: color-mix\(in srgb, var\(--accTx\) (\d+)%/)?.[1]) / 100;
+      expect(hoverShare).toBeGreaterThan(0);
+      const short: string[] = [];
+      for (const accent of accents) {
+        const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
+        const side = root.side[i];
+        const hover = mix(own.accTx[i], side, hoverShare);
+        // How far from the panel each stands: the hover at most three quarters of a picked row's.
+        const away = (fill: string) => contrast(fill, side) - 1;
+        for (const [picked, fill] of Object.entries({
+          accSoft: mix(own.accTx[i], side, softShare),
+          raised: root.raised[i],
+        }))
+          if (away(hover) > away(fill) * 0.75)
+            short.push(
+              `${accent} hover ${away(hover).toFixed(3)} vs ${picked} ${away(fill).toFixed(3)}`,
+            );
+        for (const [name, color] of Object.entries({
+          tx: root.tx[i],
+          tx2: root.tx2[i],
+          tx3: root.tx3[i],
+          tx4: root.tx4[i],
+          // A branch's "uncommitted changes" (Repo).
+          attnTx: root.attnTx[i],
+          // An earlier team's stop reason (Topics).
+          err: root.err[i],
+        }))
+          if (contrast(color, hover) < 4.5)
+            short.push(`${accent} ${name} ${contrast(color, hover).toFixed(2)}`);
+      }
+      expect(short).toEqual([]);
+    });
+
     it(`keeps every accent readable in ${theme}`, () => {
       for (const accent of accents) {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };

@@ -218,7 +218,7 @@ function BranchItem({
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`flex min-w-0 flex-col rounded-md px-2 py-1 text-left ${on ? "bg-accSoft" : "hover:bg-hover"}`}
+      className={`flex min-w-0 flex-col rounded-md px-2 py-1 text-left ${on ? "bg-accSoft" : "hover:bg-accHover"}`}
     >
       <span className={`truncate font-mono text-[12.5px] ${on ? "text-accTx" : "text-tx2"}`}>
         {b.name}

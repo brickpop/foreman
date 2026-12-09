@@ -34,7 +34,7 @@ function ReviewFiles() {
         params={{ project: project.id }}
         // Not "current": the review is.
         activeOptions={{ exact: true }}
-        className="flex h-[28px] shrink-0 items-center gap-[6px] rounded-md border border-transparent px-2 text-[13px] !text-tx3 outline-none hover:bg-hover hover:!text-tx focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+        className="flex h-[28px] shrink-0 items-center gap-[6px] rounded-md border border-transparent px-2 text-[13px] !text-tx3 outline-none hover:bg-accHover hover:!text-tx focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
       >
         <BackIcon />
         Inbox
@@ -187,7 +187,7 @@ function Entry({
   const repoName = useRepoName(project.id);
   const navigate = useNavigate();
   const look = `group flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
-    selected ? "bg-raised" : "hover:bg-hover"
+    selected ? "bg-raised" : "hover:bg-accHover"
   }`;
   const at = (title: string) => ({
     "aria-current": current,

@@ -197,7 +197,7 @@ function Row({
       tabIndex={stop ? 0 : -1}
       onClick={(e) => isNewTabClick(e) || onPicked()}
       className={`group flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
-        selected ? "bg-raised" : "hover:bg-hover"
+        selected ? "bg-raised" : "hover:bg-accHover"
       }`}
     >
       <span className="flex min-w-0 items-baseline gap-2">
@@ -269,7 +269,7 @@ function EarlierTeams() {
               params={{ project: view.project.id }}
               search={{ deployment: d.id }}
               title={`${name} · stopped ${ago(d.stoppedAt)}${why}`}
-              className="flex min-w-0 flex-col rounded-md px-2 py-1.5 hover:bg-hover"
+              className="flex min-w-0 flex-col rounded-md px-2 py-1.5 hover:bg-accHover"
             >
               <span className="truncate text-[13px] !text-tx2">{name}</span>
               <span className="truncate text-[11.5px] text-tx4">
@@ -294,7 +294,7 @@ function EarlierTeam({ onPicked, words }: { onPicked: () => void; words: string 
       <Link
         to="/projects/$project/topics"
         params={{ project: view.project.id }}
-        className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] !text-tx3 outline-none hover:bg-hover hover:!text-tx focus-visible:outline-2 focus-visible:outline-focus"
+        className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] !text-tx3 outline-none hover:bg-accHover hover:!text-tx focus-visible:outline-2 focus-visible:outline-focus"
       >
         <BackIcon />
         Topics

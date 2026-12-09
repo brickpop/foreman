@@ -40,6 +40,13 @@
   --infoSoft: color-mix(in srgb, var(--info) 7%, transparent);
   --infoLine: color-mix(in srgb, var(--info) 28%, transparent);
   --accSoft: color-mix(in srgb, var(--accTx) 14%, transparent);
+  /* A side panel list row under the pointer: a faint accent tint, clearly weaker than a picked
+     row (--accSoft, or the Inbox's --raised): 4% in light, where --raised is faint itself, 7% in
+     dark (the CEO, 2026-12-08; Dessy). */
+  --accHover: light-dark(
+    color-mix(in srgb, var(--accTx) 4%, transparent),
+    color-mix(in srgb, var(--accTx) 7%, transparent)
+  );
   /* The focus ring: the app's accent as text (3:1 or more on every surface,
      styles.test.ts), set here once, so an element with a hue of its own
      (data-accent: an agent's chip, a project's box) keeps it. */
@@ -129,6 +136,7 @@
   --color-accTx: var(--accTx);
   --color-accInk: var(--accInk);
   --color-accSoft: var(--accSoft);
+  --color-accHover: var(--accHover);
   --color-hueBox: var(--hueBox);
   --color-hueBoxTx: var(--hueBoxTx);
   --color-accLine: var(--accLine);

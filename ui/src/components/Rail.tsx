@@ -63,10 +63,14 @@ const icons: Record<Section, { Icon: (p: { size?: string }) => ReactElement; nam
 const iconSize = "size-[20px]";
 const homeIconSize = "size-[18px]";
 
-/** A 20px icon's padding, centering it in the 40px item; a 30px box's. In the narrow
- * overlay, where items start from the left, they keep icons and boxes in one column. */
-const iconPad = "px-[10px]";
-const boxPad = "px-[5px]";
+/** An item's padding, centering its 30px square (an icon's, a box) in the 40px item. In the
+ * narrow overlay, where items start from the left, it keeps icons and boxes in one column. */
+const itemPad = "px-[5px]";
+
+/** An icon's 30px square: the open section shows raised there, so an open section is as wide as
+ * Home's tile and a box, in the overlay too (the CEO, 2026-12-08). */
+const iconSquare =
+  "grid size-[30px] shrink-0 place-items-center rounded-md group-data-[status=active]/item:bg-raised";
 
 /** A box's mark: over the 30px square's top right corner, 4px past it. */
 const boxCorner = "top-[1px] right-[1px]";
@@ -79,13 +83,13 @@ const railInset = (railWidth - railItemWidth) / 2;
 const narrowOnly = "hidden max-[760px]:inline";
 
 // !: links take the accent colour by default (styles.css); the open section (Link's
-// data-status) shows raised.
-// A square, as tall as it is wide, its icon or box centered in it, so the open section's
-// background sits evenly around it; from the left where the names show (the narrow overlay).
+// data-status) shows raised, on its icon's square (iconSquare).
+// A square, as tall as it is wide, its icon or box centered in it; from the left where the
+// names show (the narrow overlay).
 // Hovered, no background (the CEO, 2026-11-29): an icon, and a name, turn --tx; a box lightens
 // (group/item, ProjectBox).
 const railItem =
-  "group/item relative flex h-(--rail-item) shrink-0 items-center justify-center gap-3 rounded-md max-[760px]:justify-start !text-tx3 outline-none hover:!text-tx focus-visible:outline-2 focus-visible:outline-focus data-[status=active]:bg-raised data-[status=active]:!text-tx";
+  "group/item relative flex h-(--rail-item) shrink-0 items-center justify-center gap-3 rounded-md max-[760px]:justify-start !text-tx3 outline-none hover:!text-tx focus-visible:outline-2 focus-visible:outline-focus data-[status=active]:!text-tx";
 
 export function Rail({ onNewProject }: { onNewProject: () => void }) {
   const projects = useProjects();
@@ -129,9 +133,11 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
             type="button"
             onClick={onNewProject}
             aria-label="New project"
-            className={`${railItem} ${iconPad}`}
+            className={`${railItem} ${itemPad}`}
           >
-            <PlusIcon size={iconSize} />
+            <span className={iconSquare}>
+              <PlusIcon size={iconSize} />
+            </span>
             <span className={narrowOnly}>New project</span>
           </button>
         </RailTip>
@@ -140,9 +146,11 @@ export function Rail({ onNewProject }: { onNewProject: () => void }) {
             to="/settings"
             aria-label="Foreman settings"
             draggable={false}
-            className={`${railItem} ${iconPad}`}
+            className={`${railItem} ${itemPad}`}
           >
-            <GearIcon size={iconSize} />
+            <span className={iconSquare}>
+              <GearIcon size={iconSize} />
+            </span>
             <span className={narrowOnly}>Foreman settings</span>
           </Link>
         </RailTip>
@@ -259,9 +267,11 @@ function Sections({ project }: { project: RailProject }) {
           to={`/projects/$project/${s.path}`}
           params={{ project: project.id }}
           aria-label={`${name}${markLabel(mark)}`}
-          className={`${railItem} ${iconPad}`}
+          className={`${railItem} ${itemPad}`}
         >
-          <Icon size={iconSize} />
+          <span className={iconSquare}>
+            <Icon size={iconSize} />
+          </span>
           <span className={narrowOnly}>{name}</span>
           <MarkOn mark={mark} />
         </Link>
@@ -320,10 +330,13 @@ function Tile({ model, open }: { model: RailModel; open?: string }) {
         to="/"
         aria-label="Foreman, Dashboard"
         activeOptions={{ exact: true }}
-        // The Dashboard shows raised, as an open section does; the ring is the keyboard's.
-        className="group relative mt-2 mb-2 flex h-(--rail-item) items-center justify-center gap-[9px] rounded-md px-[5px] outline-none max-[760px]:justify-start data-[status=active]:bg-raised"
+        className="group relative mt-2 mb-2 flex h-(--rail-item) items-center justify-center gap-[9px] rounded-md px-[5px] outline-none max-[760px]:justify-start"
       >
-        <span className="grid size-[30px] shrink-0 place-items-center rounded-md bg-acc text-accInk ring-focus ring-offset-2 ring-offset-side group-hover:lift group-focus-visible:ring-2">
+        {/* Its tile is filled with the accent already, so the open Dashboard frames it instead:
+            a 2px --raised ring right around its 30px tile, as an open section raises a 30px square
+            (Dessy, 2026-12-08). The keyboard's ring is --focus, 2px out, so the two differ; `!`
+            keeps it --focus while the Dashboard is open too. */}
+        <span className="grid size-[30px] shrink-0 place-items-center rounded-md bg-acc text-accInk group-hover:lift group-data-[status=active]:ring-2 group-data-[status=active]:ring-raised group-focus-visible:ring-2 group-focus-visible:ring-focus! group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-side">
           <HomeIcon size={homeIconSize} />
         </span>
         <span className={`${narrowOnly} text-[15px] font-semibold !text-tx`}>Foreman</span>
@@ -344,8 +357,7 @@ function ProjectItem({ project: p, open = false }: { project: RailProject; open?
         to={open ? "/projects/$project/session" : landingOf(p)}
         params={{ project: p.id }}
         aria-label={`${p.name}${open ? ", open" : ""}${markLabel(mark)}`}
-        // Not raised on its Session page: the Session icon is.
-        className={`${railItem} ${boxPad} ${open ? "data-[status=active]:bg-transparent" : ""}`}
+        className={`${railItem} ${itemPad}`}
       >
         <ProjectBox project={p} />
         <span className={`${narrowOnly} min-w-0 truncate`}>{p.name}</span>
@@ -368,9 +380,11 @@ function HiddenMenu({ projects }: { projects: RailProject[] }) {
       <RailTip text={railTip(name, mark)}>
         <Menu.Trigger
           aria-label={`${name}${markLabel(mark)}`}
-          className={`${railItem} ${iconPad} max-[760px]:hidden`}
+          className={`${railItem} ${itemPad} max-[760px]:hidden`}
         >
-          <Chevron open size={iconSize} />
+          <span className={iconSquare}>
+            <Chevron open size={iconSize} />
+          </span>
           <MarkOn mark={mark} />
         </Menu.Trigger>
       </RailTip>
@@ -425,9 +439,11 @@ function HiddenList({ projects }: { projects: RailProject[] }) {
           e.stopPropagation(); // keeps the overlay open
           setUnfolded(!unfolded);
         }}
-        className={`${railItem} ${iconPad}`}
+        className={`${railItem} ${itemPad}`}
       >
-        <Chevron open={unfolded} size={iconSize} />
+        <span className={iconSquare}>
+          <Chevron open={unfolded} size={iconSize} />
+        </span>
         <span>{name}</span>
         {!unfolded && <MarkOn mark={mark} />}
       </button>

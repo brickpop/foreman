@@ -102,11 +102,20 @@ type Messages interface {
 	// still to deliver, oldest first.
 	Queued(ctx context.Context, deployment, instance string) ([]Message, error)
 	// SetState moves instance's tags on messages to a state; delivered also
-	// stamps the time.
+	// stamps the time. A stopped tag stays stopped, but for one superseded
+	// (ReasonSuperseded) moved back to queued.
 	SetState(ctx context.Context, instance string, ids []int64, state, reason string) error
+	// Supersede stops instance's tags that a newer post waits on instead:
+	// a tag still waiting, already delivered (or failed), whose post's
+	// author has since tagged instance again in the same topic, from the
+	// same deployment. Only the newest post waits. A queued tag is left to
+	// its delivery, then superseded.
+	Supersede(ctx context.Context, instance string) error
 	// StopWaiting ends instance's tag on the message while it still waits
-	// (stopped: unanswered, never delivered from then on); stopped says it
-	// did, false for a tag that no longer waits or doesn't exist.
+	// (stopped: unanswered, never delivered from then on), and the older
+	// ones of the same author in its topic that still wait on instance.
+	// stopped says it did, false for a tag that no longer waits or doesn't
+	// exist.
 	StopWaiting(ctx context.Context, message int64, instance string) (stopped bool, err error)
 	// Expire ends what waits in a deployment: its queued tags, and its tags
 	// still waiting for an answer. It returns those messages.
@@ -166,8 +175,33 @@ func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
 			return Message{}, err
 		}
 		m.Tags = append(m.Tags, t)
+		if t.Waits {
+			if _, err := tx.ExecContext(ctx, supersede, t.Instance, t.Instance); err != nil {
+				return Message{}, err
+			}
+		}
 	}
 	return m, tx.Commit()
+}
+
+// ReasonSuperseded is the reason of a tag stopped because a newer post of
+// its author waits instead. Unlike the CEO's own stop, it can be taken back:
+// a delivery whose typing fails queues it again (SetState).
+const ReasonSuperseded = "superseded"
+
+// supersede stops the tags of an instance (the first and second argument)
+// that a newer post of the same author, topic and deployment waits on
+// instead, once they are no longer queued (Messages.Supersede).
+const supersede = `UPDATE message_tags SET state = 'stopped', reason = '` + ReasonSuperseded + `'
+	WHERE instance = ? AND state != 'queued' AND ` + stillWaits + `
+	AND EXISTS (SELECT 1 FROM team_messages o
+		JOIN team_messages n ON n.topic_id = o.topic_id AND n.from_instance = o.from_instance AND n.deployment_id = o.deployment_id AND n.id > o.id
+		JOIN message_tags nt ON nt.message_id = n.id AND nt.instance = ? AND nt.waits = 1
+		WHERE o.id = message_tags.message_id)`
+
+func (s messages) Supersede(ctx context.Context, instance string) error {
+	_, err := s.db.ExecContext(ctx, supersede, instance, instance)
+	return err
 }
 
 // answer marks m as the answer to every tag its author waits on in m's
@@ -272,9 +306,13 @@ func (s messages) SetState(ctx context.Context, instance string, ids []int64, st
 		delivered = timeText(time.Now())
 	}
 	for _, id := range ids {
-		// A stopped tag stays stopped: a delivery under way when the CEO stopped it changes nothing.
-		if _, err := s.db.ExecContext(ctx, "UPDATE message_tags SET state = ?, reason = ?, delivered_at = COALESCE(?, delivered_at) WHERE message_id = ? AND instance = ? AND state != 'stopped'",
-			state, nullText(reason), delivered, id, instance); err != nil {
+		// A stopped tag stays stopped: a delivery under way when the CEO
+		// stopped it changes nothing. But a tag a newer post superseded
+		// while its delivery was being typed is queued again when that
+		// typing failed: it was never delivered.
+		if _, err := s.db.ExecContext(ctx, `UPDATE message_tags SET state = ?, reason = ?, delivered_at = COALESCE(?, delivered_at)
+			WHERE message_id = ? AND instance = ? AND (state != 'stopped' OR (? = 'queued' AND reason = '`+ReasonSuperseded+`'))`,
+			state, nullText(reason), delivered, id, instance, state); err != nil {
 			return err
 		}
 	}
@@ -282,12 +320,29 @@ func (s messages) SetState(ctx context.Context, instance string, ids []int64, st
 }
 
 func (s messages) StopWaiting(ctx context.Context, message int64, instance string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, "UPDATE message_tags SET state = 'stopped', reason = NULL WHERE message_id = ? AND instance = ? AND "+stillWaits, message, instance)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
-	n, err := res.RowsAffected()
-	return n == 1, err
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, "UPDATE message_tags SET state = 'stopped', reason = NULL WHERE message_id = ? AND instance = ? AND "+stillWaits, message, instance)
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return false, err
+	}
+	// The older tags of instance from the same author in the topic, which
+	// this one superseded (still queued, so not yet stopped): nothing waits
+	// behind it. The CEO's stop, so final like the first: no reason.
+	if _, err := tx.ExecContext(ctx, `UPDATE message_tags SET state = 'stopped', reason = NULL
+		WHERE instance = ? AND `+stillWaits+`
+		AND message_id IN (SELECT o.id FROM team_messages o JOIN team_messages n
+			ON n.topic_id = o.topic_id AND n.from_instance = o.from_instance AND n.deployment_id = o.deployment_id AND o.id < n.id
+			WHERE n.id = ?)`, instance, message); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
 func (s messages) Expire(ctx context.Context, deploymentID, reason string) ([]Message, error) {

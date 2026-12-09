@@ -67,6 +67,7 @@ type sessions struct {
 	woken    []string // each wake asked, failed ones too
 	fail     bool     // typing fails
 	wakeFail bool     // waking fails
+	during   func()   // runs once, in the next typing, before it fails or types
 }
 
 func (s *sessions) Wake(_ context.Context, id string) error {
@@ -86,6 +87,13 @@ func (s *sessions) setWakeFail(fail bool) {
 }
 
 func (s *sessions) Type(id string, p []byte) error {
+	s.mu.Lock()
+	during := s.during
+	s.during = nil
+	s.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail {
@@ -373,6 +381,228 @@ func TestAnAsleepTeammateIsWokenThenGetsItsMessage(t *testing.T) {
 	f.setStatus("ivo@ledger", "idle")
 	f.m.StatusChanged("ivo@ledger", "idle")
 	f.eventually("delivered after waking", func() bool { return strings.HasPrefix(f.s.of("ivo@ledger"), "#1 in dm:ivo+mara from Mara (tag)") })
+}
+
+// An answer that tags its asker only mentions them: the asker gets it as an
+// answer, and nothing waits on them. A third agent tagged in it still waits,
+// a tag in a post that answers nothing still waits, and so do the CEO's.
+func TestAnAnswerMentionsItsAsker(t *testing.T) {
+	f := newFixture(t)
+	for _, a := range []string{"mara", "tove", "ivo"} {
+		f.setStatus(a+"@ledger", "idle")
+	}
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "review it", "tags": []string{"tove"}})
+	text := f.ok("tove@ledger", "post", map[string]any{"topic": "cal", "text": "looks good, Ivo to check the tests", "tags": []string{"mara", "ivo"}})
+	if !strings.HasSuffix(text, ": it reaches Mara (answer), Ivo (tag).") {
+		t.Errorf("result %q", text)
+	}
+	f.eventually("the answer reaches mara", func() bool { return strings.Contains(f.s.of("mara@ledger"), "from Tove (answer)") })
+	waits := func(instance string) bool {
+		list, _ := f.db.Messages().AllWaiting(ctx, "atlas@ledger")
+		for _, msg := range list {
+			for _, tag := range msg.Tags {
+				if tag.Instance == instance && tag.Waiting() {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if waits("mara@ledger") || !waits("ivo@ledger") || waits("tove@ledger") {
+		t.Errorf("waiting: mara %v, ivo %v, tove %v; want only ivo", waits("mara@ledger"), waits("ivo@ledger"), waits("tove@ledger"))
+	}
+	// Tove asks again, answering nothing: her tag of Mara waits.
+	f.posted("tove@ledger", map[string]any{"topic": "dm:mara+tove", "text": "and the docs?", "tags": []string{"mara"}})
+	if !waits("mara@ledger") {
+		t.Error("a tag in a post that answers nothing doesn't wait")
+	}
+	// The CEO's tag of Tove, who wrote in cal, waits as ever.
+	list, _ := f.m.ListTopics(ctx, "ledger", "")
+	cal, _ := topicNamed(list, "cal")
+	post, err := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "and the tests?", Tags: []string{"tove@ledger"}})
+	if err != nil || len(post.Tags) != 1 || !post.Tags[0].Waits {
+		t.Errorf("the CEO's tag: %+v %v", post.Tags, err)
+	}
+}
+
+// A newer post of the same author, in the same topic, that tags the same
+// agent again waits instead of the older one: only the newest shows
+// "Waiting on". A tag still queued is delivered first, then ends. Another
+// author's tag stays, and the CEO's "Stop waiting" leaves nothing behind.
+func TestANewerTagReplacesTheOlderWait(t *testing.T) {
+	f := newFixture(t)
+	waitingOn := func(instance string) []int64 {
+		list, _ := f.db.Messages().AllWaiting(ctx, "atlas@ledger")
+		var ids []int64
+		for _, msg := range list {
+			for _, tag := range msg.Tags {
+				if tag.Instance == instance && tag.Waiting() {
+					ids = append(ids, msg.ID)
+				}
+			}
+		}
+		return ids
+	}
+	// Delivered, then tagged again: the older wait ends at once.
+	f.setStatus("tove@ledger", "idle")
+	first := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "build it", "tags": []string{"tove"}})
+	f.eventually("delivered", func() bool { return f.state(first, "tove@ledger") == store.MessageDelivered })
+	second := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "and the docs", "tags": []string{"tove"}})
+	if got := waitingOn("tove@ledger"); !slices.Equal(got, []int64{second}) || f.state(first, "tove@ledger") != store.MessageStopped {
+		t.Errorf("waiting on tove: %v, the first %s", got, f.state(first, "tove@ledger"))
+	}
+	// Another author's tag of tove in the same topic stays.
+	f.posted("tove@ledger", map[string]any{"topic": "cal", "text": "on it"}) // answers both
+	f.setStatus("ivo@ledger", "idle")
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "help Tove", "tags": []string{"ivo"}})
+	ivos := f.posted("ivo@ledger", map[string]any{"topic": "cal", "text": "Tove, which tests?", "tags": []string{"tove"}})
+	f.setStatus("tove@ledger", "running") // busy: what comes now is queued
+	third := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "one more", "tags": []string{"tove"}})
+	fourth := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "and another", "tags": []string{"tove"}})
+	if got := waitingOn("tove@ledger"); !slices.Equal(got, []int64{ivos, third, fourth}) {
+		t.Errorf("both queued wait until delivered: %v", got)
+	}
+	f.s.clear("tove@ledger")
+	f.setStatus("tove@ledger", "idle")
+	f.m.StatusChanged("tove@ledger", "idle")
+	f.eventually("delivered", func() bool { return strings.Contains(f.s.of("tove@ledger"), "and another") })
+	if got := f.s.of("tove@ledger"); !strings.Contains(got, "one more") {
+		t.Errorf("the older post wasn't delivered: %q", got)
+	}
+	f.eventually("only the newest waits", func() bool { return slices.Equal(waitingOn("tove@ledger"), []int64{ivos, fourth}) })
+
+	// The CEO tags tove twice while she's busy, then stops waiting on the
+	// newer: the older, still queued, ends too.
+	f.ok("tove@ledger", "post", map[string]any{"topic": "cal", "text": "done"})
+	f.setStatus("tove@ledger", "running")
+	list, _ := f.m.ListTopics(ctx, "ledger", "")
+	cal, _ := topicNamed(list, "cal")
+	older, _ := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "status?", Tags: []string{"tove@ledger"}})
+	newer, _ := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "status, please?", Tags: []string{"tove@ledger"}})
+	if _, err := f.m.StopWaiting(ctx, "ledger", cal.ID, newer.ID, "tove@ledger"); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitingOn("tove@ledger"); slices.Contains(got, older.ID) || slices.Contains(got, newer.ID) {
+		t.Errorf("still waiting after the stop: %v", got)
+	}
+}
+
+// A newer post supersedes only within its topic and deployment: Mara's tag
+// of Tove in cal still waits after she tags Tove elsewhere; the CEO's stop in
+// one topic leaves its tag in another; the same instance id in another
+// team's deployment supersedes nothing.
+func TestSupersedingStaysInItsTopicAndDeployment(t *testing.T) {
+	f := newFixture(t)
+	f.setStatus("tove@ledger", "idle")
+	inCal := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "build it", "tags": []string{"tove"}})
+	f.eventually("delivered", func() bool { return f.state(inCal, "tove@ledger") == store.MessageDelivered })
+	f.posted("mara@ledger", map[string]any{"topic": "dm:mara+tove", "text": "and lunch?", "tags": []string{"tove"}})
+	if got := f.state(inCal, "tove@ledger"); got != store.MessageDelivered {
+		t.Errorf("a tag in another topic stopped cal's: %s", got)
+	}
+
+	list, _ := f.m.ListTopics(ctx, "ledger", "")
+	cal, _ := topicNamed(list, "cal")
+	other, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Plan", Text: "plan it", Tags: []string{"tove@ledger"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calPost, _ := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "and the tests?", Tags: []string{"tove@ledger"}})
+	if _, err := f.m.StopWaiting(ctx, "ledger", cal.ID, calPost.ID, "tove@ledger"); err != nil {
+		t.Fatal(err)
+	}
+	plan, _ := f.m.TopicPosts(ctx, "ledger", other.ID, nil, 0)
+	if tags := plan.Posts[0].Tags; len(tags) != 1 || tags[0].State == store.MessageStopped {
+		t.Errorf("the stop in cal reached Plan: %+v", tags)
+	}
+
+	// Tove of atlas and Tove of beacon share an instance id and the topic.
+	add := func(deployment string) store.Message {
+		msg, err := f.db.Messages().Add(ctx, store.NewMessage{Message: store.Message{DeploymentID: deployment, TopicID: cal.ID, From: "tove@ledger",
+			Kind: "post", Body: "rhea?", Tags: []store.Tag{{Instance: "rhea@ledger", Waits: true}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return msg
+	}
+	atlas := add("atlas@ledger")
+	if err := f.db.Messages().SetState(ctx, "rhea@ledger", []int64{atlas.ID}, store.MessageDelivered, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Deployments().Stop(ctx, "atlas@ledger", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Deployments().Deploy(ctx, "beacon", "ledger"); err != nil {
+		t.Fatal(err)
+	}
+	add("beacon@ledger")
+	if got := f.state(atlas.ID, "rhea@ledger"); got != store.MessageDelivered {
+		t.Errorf("another deployment's post stopped atlas's tag: %s", got)
+	}
+}
+
+// A newer post's tag can supersede an older one while its delivery is being
+// typed. When that typing fails, the older tag is queued again, then
+// delivered: the agent never loses it.
+func TestASupersededTagSurvivesAFailedTyping(t *testing.T) {
+	f := newFixture(t)
+	older := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "the older one", "tags": []string{"tove"}}) // tove busy: queued
+	msg, _ := f.db.Messages().Get(ctx, older)
+	f.s.mu.Lock()
+	f.s.fail = true
+	f.s.during = func() { // a newer post lands mid-typing
+		_, err := f.db.Messages().Add(ctx, store.NewMessage{Message: store.Message{DeploymentID: "atlas@ledger", TopicID: msg.TopicID, From: "mara@ledger",
+			Kind: "post", Body: "the newer one", Tags: []store.Tag{{Instance: "tove@ledger", Waits: true}}}})
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	f.s.mu.Unlock()
+	f.setStatus("tove@ledger", "idle")
+	f.m.StatusChanged("tove@ledger", "idle")
+	f.eventually("the failed typing queues the older tag again", func() bool { return f.state(older, "tove@ledger") == store.MessageQueued })
+	f.s.setFail(false)
+	f.m.StatusChanged("tove@ledger", "idle")
+	f.eventually("both delivered", func() bool {
+		got := f.s.of("tove@ledger")
+		return strings.Contains(got, "the older one") && strings.Contains(got, "the newer one")
+	})
+	f.eventually("then the older one superseded", func() bool { return f.state(older, "tove@ledger") == store.MessageStopped })
+}
+
+// The CEO's Stop waiting stays final, even when it lands while the older
+// tag's delivery is being typed and that typing fails: the older tag, which
+// the stop ended too, is never queued again. (Messenger.StopWaiting waits
+// for a delivery to end, so this calls the store's directly: its guarantee
+// alone.)
+func TestTheCEOsStopSurvivesAFailedTyping(t *testing.T) {
+	f := newFixture(t)
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "the card's topic"})
+	list, _ := f.m.ListTopics(ctx, "ledger", "")
+	cal, _ := topicNamed(list, "cal")
+	older, err := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "the older one", Tags: []string{"tove@ledger"}}) // tove busy: queued
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer, err := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "the newer one", Tags: []string{"tove@ledger"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.mu.Lock()
+	f.s.fail = true
+	f.s.during = func() {
+		if stopped, err := f.db.Messages().StopWaiting(ctx, newer.ID, "tove@ledger"); !stopped || err != nil {
+			t.Errorf("stop: %v %v", stopped, err)
+		}
+	}
+	f.s.mu.Unlock()
+	f.setStatus("tove@ledger", "idle")
+	f.m.StatusChanged("tove@ledger", "idle")
+	f.eventually("the stop", func() bool { return f.state(newer.ID, "tove@ledger") == store.MessageStopped })
+	time.Sleep(30 * time.Millisecond) // the failed typing's re-queue
+	if got := f.state(older.ID, "tove@ledger"); got != store.MessageStopped {
+		t.Errorf("the older tag after the failed typing: %s", got)
+	}
 }
 
 // An answer needs no tag: it reaches only the authors of the tags it

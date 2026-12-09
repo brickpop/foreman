@@ -139,7 +139,7 @@ func (m *Messenger) Contribute(ctx context.Context, c teamtools.Caller, topic, t
 	// Filed and posted: no error from here on, so the author never files it
 	// twice. A tag owed that can't be read leaves Owes at 0.
 	if waiting, err := m.waitingIn(ctx, c, msg.TopicID); err == nil && len(waiting) > 0 {
-		out.Owes = waiting[0]
+		out.Owes = waiting[0].ID
 	}
 	return out, nil
 }

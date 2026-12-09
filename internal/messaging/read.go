@@ -203,8 +203,8 @@ func (m *Messenger) header(c teamtools.Caller, team home.Team, msg store.Message
 }
 
 // tagState is how a header shows a tag that waits: answered, waiting,
-// expired or stopped (the CEO stopped waiting on it); a tag that only
-// delivers shows as a name.
+// expired or stopped (the CEO stopped waiting on it, or a newer post of its
+// author waits instead). A tag that only delivers shows as a name.
 func tagState(t store.Tag) string {
 	switch {
 	case !t.Waits:

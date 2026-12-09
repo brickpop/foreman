@@ -15,8 +15,9 @@ import (
 // post is the post tool (wiki/product/architecture/team-tools.md): one rule
 // for where a member writes, a topic where it is tagged and hasn't answered,
 // a DM of its own, or a topic it opens; the lead writes in any topic it sees
-// but foreman. Its tags wait for an answer; its post answers its own waiting
-// tags there, and reaches their authors.
+// but foreman. Its tags wait for an answer, but for a tag of an author it
+// answers, a mention; its post answers its own waiting tags there, and
+// reaches their authors.
 func (m *Messenger) post(ctx context.Context, c teamtools.Caller, name, text string, tagged []string, backArg *int, artifact string) agentlink.Result {
 	back := 0
 	if backArg != nil {
@@ -66,6 +67,7 @@ func (m *Messenger) post(ctx context.Context, c teamtools.Caller, name, text str
 			return res
 		}
 	}
+	mentionAskers(tags, waiting)
 	if topic.Kind == store.TopicDM {
 		// Nobody else can read a DM: a tag of a third agent would wait forever.
 		for _, t := range tags {
@@ -116,18 +118,29 @@ func mayPost(c teamtools.Caller, topic store.Topic, waiting bool) (agentlink.Res
 
 // waitingIn is the messages whose tags wait on the caller's answer in topic,
 // oldest first (none for a topic not made yet), from its own deployment.
-func (m *Messenger) waitingIn(ctx context.Context, c teamtools.Caller, topic int64) ([]int64, error) {
+func (m *Messenger) waitingIn(ctx context.Context, c teamtools.Caller, topic int64) ([]store.Message, error) {
 	if topic == 0 {
 		return nil, nil
 	}
 	list, err := m.Messages.Waiting(ctx, c.Deployment.ID, c.Instance.ID)
-	var ids []int64
+	var in []store.Message
 	for _, msg := range list {
 		if msg.TopicID == topic {
-			ids = append(ids, msg.ID)
+			in = append(in, msg)
 		}
 	}
-	return ids, err
+	return in, err
+}
+
+// mentionAskers makes a tag of whoever the post answers a mention: the post
+// reaches the asker as any answer does, and nothing waits on them (the CEO,
+// 2026-12-09). Tags of anyone else still wait.
+func mentionAskers(tags []store.Tag, answered []store.Message) {
+	for i := range tags {
+		if slices.ContainsFunc(answered, func(msg store.Message) bool { return msg.From == tags[i].Instance }) {
+			tags[i].Waits = false
+		}
+	}
 }
 
 // reach says whom a post reaches, and why.

@@ -77,7 +77,7 @@ export interface Post {
 export interface PostTag {
   instance: string;
   waits: boolean; // waits for an answer; else it only delivers
-  state: string; // queued, delivered, expired, failed, stopped (the CEO stopped waiting on it)
+  state: string; // queued, delivered, expired, failed, stopped (the CEO stopped waiting on it, or a newer post of its author waits instead)
   reason?: string;
   answeredBy?: number /* int64 */; // the post that answered it
 }

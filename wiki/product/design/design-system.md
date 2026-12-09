@@ -112,6 +112,7 @@ Fonts: **Geist** (400/500/600/700) for UI and **Geist Mono** (variable) for code
 | Meta mono (paths, branches) | Mono 400 11.5–12.5px, `--tx4` or `--tx3` |
 | Terminal | Mono 400 13px / line-height 1.6 |
 | `<pre>` (YAML, prompt, code) | Mono 400 12.5px / line-height 1.6–1.65 |
+| Inline code (rendered Markdown) | Mono 0.88em, `--synString` on `--raised`, radius 5, padding `1px 5px` (the CEO, 2026-12-09: a step apart from the text) |
 | Folder-tree `<pre>` | Mono 400 13px / line-height 1.7, `white-space: pre` |
 | Callout label | 11.5px / 600 / .05em / uppercase |
 

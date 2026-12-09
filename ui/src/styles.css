@@ -340,10 +340,13 @@ a {
   cursor: pointer;
   vertical-align: -2px;
 }
+/* Inline code in its own colour, a step apart from the text around it (the CEO, 2026-12-09): the
+   colour the highlighter gives inline code in a Markdown source. */
 .wiki code {
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--raised);
+  color: var(--synString);
   font-family: var(--font-mono);
   font-size: 0.88em;
 }
@@ -359,6 +362,7 @@ a {
 .wiki pre code {
   padding: 0;
   background: none;
+  color: inherit;
 }
 .wiki img {
   max-width: 100%;

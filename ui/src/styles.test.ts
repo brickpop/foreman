@@ -144,6 +144,10 @@ describe("the palettes", () => {
           expect(contrast(root[name][i], under), `${name} on ${surface}`).toBeGreaterThanOrEqual(
             4.5,
           );
+      // Inline code in rendered Markdown: --synString on its --raised chip.
+      expect(contrast(root.synString[i], root.raised[i]), "inline code").toBeGreaterThanOrEqual(
+        4.5,
+      );
     });
 
     // Text on the accent's tint (--accSoft) is --tx, wherever the tint sits: an accent

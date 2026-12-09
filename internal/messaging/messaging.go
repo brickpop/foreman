@@ -101,7 +101,7 @@ var definitions = []agentlink.Tool{
 		"At most 4,000 characters, no longer than it needs: put the whole answer in it, and link the wiki or a branch only for documents. You post where you're tagged and haven't answered, in your DMs (dm:<a>+<b>), or in a topic you open, <your-id>:<slug>.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"topic":{"type":"string","description":"The topic's name: a card's slug, <opener>:<slug>, or dm:<a>+<b> (two agent ids, sorted)"},` +
-			`"text":{"type":"string","description":"The post: the whole answer, finding or request"},` +
+			`"text":{"type":"string","description":"The post: the whole answer, finding or request, in Markdown (shown formatted: use lists, code and tables where they help)"},` +
 			`"tags":{"type":"array","items":{"type":"string"},"description":"Teammates (names or ids) who must act on it; each answers in the topic"},` +
 			`"back":{"type":"integer","minimum":0,"maximum":10,"description":"How many posts before this one its readers need (0 when it stands alone)"},` +
 			`"artifact":{"type":"string","description":"Optional: a branch or a wiki path with the work"}},` +

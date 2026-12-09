@@ -4,8 +4,8 @@ import { Dot } from "./ui";
 // A project as the rail and the project switcher show it: its box and its mark.
 
 /** A project's box: its initials in its own hue, the same every time (styles.css scopes an
- * accent, and the box's tokens, to any element with data-accent). 30px in the rail (Dessy,
- * 2026-11-28), lighter, its initials --tx, while its rail item (group/item) is
+ * accent, and the box's tokens, to any element with data-accent). The rail item's size in the
+ * rail (the CEO, 2026-12-09), lighter, its initials --tx, while its rail item (group/item) is
  * hovered; 20px when small, in lists. */
 export function ProjectBox({
   project: p,
@@ -19,7 +19,7 @@ export function ProjectBox({
       aria-hidden="true"
       data-accent={hueOf(p.id)}
       className={`grid shrink-0 place-items-center rounded-md bg-hueBox group-hover/item:text-tx group-hover/item:lift font-sans font-semibold tracking-tight text-hueBoxTx ${
-        small ? "size-5 text-[8.5px]" : "size-[30px] text-[12px]"
+        small ? "size-5 text-[8.5px]" : "size-(--rail-item) text-[16px]"
       }`}
     >
       {projectInitials(p.name, p.id)}

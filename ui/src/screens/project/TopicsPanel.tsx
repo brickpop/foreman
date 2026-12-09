@@ -215,10 +215,12 @@ function Row({
         selected ? "bg-accSoft" : "hover:bg-accHover"
       }`}
     >
-      {/* Unread: an accent dot by the title's first line; read, the column stays empty, so every
-          title starts at the same place. */}
+      {/* By the title's first line: unread, a filled accent dot; read, the same dot as a ring (the
+          CEO, 2026-12-09), so every row has its mark and every title starts at the same place. */}
       <span aria-hidden="true" className="flex h-[1lh] w-2 shrink-0 items-center text-[13.5px]">
-        {t.unread && <span className="size-2 rounded-full bg-accTx" />}
+        <span
+          className={`size-2 rounded-full border-[1.5px] border-accTx ${t.unread ? "bg-accTx" : ""}`}
+        />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-2">

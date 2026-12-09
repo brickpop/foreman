@@ -888,9 +888,11 @@ it("marks an unread row with a dot on its left, read rows keeping the place; sec
     // No hue or amber: the dot is the row's only colour.
     expect(r.querySelector("[data-accent], [class*='attnTx'], [class*='hueBoxTx']")).toBeNull();
   }
-  const dot = (r?: HTMLElement) => r?.firstElementChild?.querySelector(".bg-accTx");
-  expect(dot(row("Board polish"))).toBeTruthy();
-  expect(dot(row("Auth cleanup"))).toBeFalsy();
+  // Unread, a filled dot; read, the same dot as a ring.
+  const dot = (r?: HTMLElement) => r?.firstElementChild?.querySelector(".border-accTx");
+  expect(dot(row("Board polish"))?.classList.contains("bg-accTx")).toBe(true);
+  expect(dot(row("Auth cleanup"))).toBeTruthy();
+  expect(dot(row("Auth cleanup"))?.classList.contains("bg-accTx")).toBe(false);
   // No dot at the end of the second line any more.
   expect(row("Board polish")?.querySelectorAll(".rounded-full")).toHaveLength(1);
   // The unread time in --tx 600, a read one not.

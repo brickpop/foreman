@@ -143,3 +143,15 @@ it("picks a question with Enter, saying so to the page, so its answer box takes 
     expect.objectContaining({ search: { request: "q1" }, state: { answer: true } }),
   );
 });
+
+it("shows every entry's title in the text colour, up to two lines, over one muted line", async () => {
+  await show([question("q1", "Which separator?"), question("q2", "Ship it?")], [done(1)]);
+  for (const entry of entries()) {
+    const [title, about] = entry.children;
+    expect(title.classList.contains("text-tx")).toBe(true);
+    expect(title.classList.contains("line-clamp-2")).toBe(true);
+    expect(about.classList.contains("truncate")).toBe(true);
+    // No accent anywhere on the row, picked, previewed or not.
+    expect(entry.querySelector("[class*='accTx']")).toBeNull();
+  }
+});

@@ -875,3 +875,29 @@ describe("a long list", () => {
     expect(buttons("Show more")).toEqual([]);
   });
 });
+
+it("shows every row's title in the text colour, up to two lines; unread shows in the time and the dot", async () => {
+  topics.push(topic(3, { title: "Board polish", unread: true, readId: 30 }));
+  await show(<TopicsPanel onPicked={() => {}} />);
+  for (const r of document.querySelectorAll<HTMLElement>("[data-topic]")) {
+    const title = r.querySelector(".line-clamp-2");
+    expect(title?.classList.contains("text-tx")).toBe(true);
+    expect(r.querySelector("[class*='accTx']")).toBeNull();
+  }
+  // The first line's end.
+  const time = (r?: HTMLElement) => r?.firstElementChild?.lastElementChild;
+  expect(time(row("Board polish"))?.classList.contains("font-semibold")).toBe(true);
+  expect(time(row("Auth cleanup"))?.classList.contains("font-semibold")).toBe(false);
+  expect(row("Board polish")?.querySelector(".bg-acc")).toBeTruthy();
+  expect(row("Auth cleanup")?.querySelector(".bg-acc")).toBeNull();
+});
+
+it("gives each row its whole title as a tooltip, a gone card's with its marker", async () => {
+  topics = [
+    ...topics,
+    topic(3, { kind: "card", title: undefined, name: "admin-plugin-build", cardPath: undefined }),
+  ];
+  await show(<TopicsPanel onPicked={() => {}} />);
+  expect(row("Release plan")?.title).toBe("Release plan");
+  expect(row("admin-plugin-build")?.title).toBe("admin-plugin-build (card removed)");
+});

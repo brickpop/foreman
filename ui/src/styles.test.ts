@@ -189,8 +189,8 @@ describe("the palettes", () => {
 
     // A side panel list row under the pointer (--accHover, over --side): its text stays
     // readable, and it stands out from the panel clearly less than a picked row (--accSoft, the
-    // CEO, 2026-12-09). Accent text there turns --tx (the
-    // Inbox's titles): the accent alone falls short on its own tint.
+    // CEO, 2026-12-09). The accent itself falls short on its own tint, so no row's text is the
+    // accent (the lists' titles are --tx: the CEO, 2026-12-09).
     it(`keeps ${theme}'s side panel rows readable under the pointer`, () => {
       const hoverShares = css
         .match(
@@ -234,7 +234,7 @@ describe("the palettes", () => {
       for (const accent of accents) {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
         expect(contrast(own.accTx[i], root.bg[i]), `${accent} text`).toBeGreaterThanOrEqual(4.5);
-        // The Inbox's and Topics' titles, in the side panel (a hovered or picked row turns --tx).
+        // The accent as text on --side, the side panel's and the rail's background.
         expect(
           contrast(own.accTx[i], root.side[i]),
           `${accent} text on side`,

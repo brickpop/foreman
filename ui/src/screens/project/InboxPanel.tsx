@@ -186,7 +186,7 @@ function Entry({
   const project = useProject();
   const repoName = useRepoName(project.id);
   const navigate = useNavigate();
-  const look = `group flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
+  const look = `flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
     selected ? "bg-accSoft" : "hover:bg-accHover"
   }`;
   const at = (title: string) => ({
@@ -200,10 +200,9 @@ function Entry({
   const lines = (title: string, about: string) => (
     <>
       <span
-        // 600 in the accent colour in every group, as a topic's title, the line under it neutral
-        // (the CEO, 2026-11-28 and 2026-12-07); picked, --accSoft with --tx and --tx2 (the CEO, 2026-12-09);
-        // hovered, the title --tx, as the accent falls short on --hover (design-system.md).
-        className={`truncate text-[13px] font-semibold ${selected ? "text-tx" : "text-accTx group-hover:text-tx"}`}
+        // --tx and 600 on every row, as a topic's title, up to two lines; the line under it muted
+        // and one line (the CEO, 2026-12-09: accent titles distracted).
+        className="line-clamp-2 text-[13px] font-semibold text-tx [overflow-wrap:anywhere]"
       >
         {title}
       </span>

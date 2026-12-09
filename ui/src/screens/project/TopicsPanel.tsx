@@ -203,6 +203,8 @@ function Row({
       search={{ topic: t.id, deployment: view.earlier }}
       aria-current={current}
       data-topic={t.id}
+      // The whole title, as the Inbox's entries have it: cut past two lines.
+      title={isCardGone(t) ? `${t.name} (${cardGone})` : view.title(t)}
       tabIndex={stop ? 0 : -1}
       onClick={(e) => isNewTabClick(e) || onPicked()}
       className={`group flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
@@ -210,14 +212,14 @@ function Row({
       }`}
     >
       <span className="flex min-w-0 items-baseline gap-2">
-        <span
-          className={`flex min-w-0 flex-1 text-[13.5px] font-semibold ${selected ? "text-tx" : "text-accTx group-hover:text-tx"}`}
-        >
+        {/* --tx on every row, up to two lines (the CEO, 2026-12-09: accent titles distracted). */}
+        <span className="line-clamp-2 min-w-0 flex-1 text-[13.5px] font-semibold text-tx [overflow-wrap:anywhere]">
           <TopicName topic={t} title={view.title(t)} selected={selected} />
         </span>
         {t.unread && <span className="sr-only">, unread</span>}
         <span
-          className={`shrink-0 text-[11.5px] ${t.unread && !selected ? "font-semibold text-accTx group-hover:text-tx" : muted}`}
+          // Unread: the time in --tx and bold, beside the dot.
+          className={`shrink-0 text-[11.5px] ${t.unread ? "font-semibold text-tx" : muted}`}
         >
           {ago(t.last.at)}
         </span>
@@ -326,17 +328,14 @@ function EarlierTeam({ onPicked, words }: { onPicked: () => void; words: string 
   );
 }
 
-/** A row's title, cut to fit. A gone card's topic cuts its slug and keeps " (card removed)" in
- * view, muted: --tx3, and --tx2 on a picked or hovered row, the only muted text that reads there
- * (Dessy, 2026-12-08); screen readers hear the same words. */
+/** A row's title. A gone card's topic shows its slug, then " (card removed)", muted: --tx3, and
+ * --tx2 on a picked or hovered row (Dessy, 2026-12-08); screen readers hear the same words. */
 function TopicName({ topic, title, selected }: { topic: Topic; title: string; selected: boolean }) {
-  if (!isCardGone(topic)) return <span className="min-w-0 truncate">{title}</span>;
+  if (!isCardGone(topic)) return title;
   return (
     <>
-      <span className="min-w-0 truncate">{topic.name}</span>
-      <span
-        className={`shrink-0 font-normal whitespace-pre ${selected ? "text-tx2" : "text-tx3 group-hover:text-tx2"}`}
-      >
+      {topic.name}
+      <span className={`font-normal ${selected ? "text-tx2" : "text-tx3 group-hover:text-tx2"}`}>
         {" "}
         ({cardGone})
       </span>

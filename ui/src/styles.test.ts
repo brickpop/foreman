@@ -255,6 +255,35 @@ describe("the palettes", () => {
       expect(short).toEqual([]);
     });
 
+    // A side list's second line (--accDim: --tx3 with some of the accent) reads at 4.5:1 on its
+    // row as it is, hovered or picked, in every accent (Dessy, 2026-12-09).
+    it(`keeps ${theme}'s side list second lines readable in every accent`, () => {
+      const dim = Number(
+        css.match(/--accDim: color-mix\(in srgb, var\(--accTx\) (\d+)%, var\(--tx3\)\)/)?.[1],
+      );
+      const hover = Number(
+        css.match(
+          /--accHover: light-dark\(\s*color-mix\(in srgb, var\(--accTx\) (\d+)%, transparent\),\s*color-mix\(in srgb, var\(--accTx\) (\d+)%/,
+        )?.[i + 1],
+      );
+      const soft = Number(css.match(/--accSoft: color-mix\(in srgb, var\(--accTx\) (\d+)%/)?.[1]);
+      expect(dim * hover * soft).toBeGreaterThan(0);
+      const short: string[] = [];
+      for (const accent of accents) {
+        const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
+        const side = root.side[i];
+        const text = mix(own.accTx[i], root.tx3[i], dim / 100);
+        for (const [on, fill] of Object.entries({
+          side,
+          hovered: mix(own.accTx[i], side, hover / 100),
+          picked: mix(own.accTx[i], side, soft / 100),
+        }))
+          if (contrast(text, fill) < 4.5)
+            short.push(`${accent} ${on} ${contrast(text, fill).toFixed(2)}`);
+      }
+      expect(short).toEqual([]);
+    });
+
     it(`keeps every accent readable in ${theme}`, () => {
       for (const accent of accents) {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };

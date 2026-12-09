@@ -9,7 +9,7 @@ import { statusLabel } from "../../app/reviews";
 import { isNewTabClick } from "../../app/sidePanel";
 import { firstLine } from "../../app/text";
 import { BackIcon } from "../../components/icons";
-import { DividerTitle, Loading } from "../../components/ui";
+import { DividerTitle, Loading, RowDot, ShowMore } from "../../components/ui";
 import { FilesPane, useReviewTree } from "./ReviewTree";
 import { useInboxPreview } from "./useInboxPreview";
 import { useProject } from "./useProject";
@@ -140,8 +140,7 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
           <DividerTitle count={groups.done.length}>Done</DividerTitle>
           {done.map((review) => entry({ review }, false))}
           {more > 0 && (
-            <button
-              type="button"
+            <ShowMore
               onClick={() => {
                 setAllDone(true);
                 // The first entry it brought takes the focus.
@@ -149,10 +148,9 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
                   list.current?.querySelectorAll<HTMLElement>("[data-entry]")[all.length]?.focus(),
                 );
               }}
-              className="flex h-7 items-center rounded-md px-2 text-left text-[12.5px] text-tx3 outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
             >
               Show {more} more
-            </button>
+            </ShowMore>
           )}
         </>
       )}
@@ -183,7 +181,7 @@ function Entry({
   const project = useProject();
   const repoName = useRepoName(project.id);
   const navigate = useNavigate();
-  const look = `flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
+  const look = `flex min-w-0 gap-2 rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
     selected ? "bg-accSoft" : "hover:bg-accHover"
   }`;
   const at = (title: string) => ({
@@ -194,17 +192,23 @@ function Entry({
     onClick: (m: MouseEvent) => isNewTabClick(m) || onPicked(),
     className: look,
   });
+  // As a topic's row (the CEO, 2026-12-09): the dot, filled in Needs you, which waits on the CEO,
+  // else a ring; then the title and the line under it.
   const lines = (title: string, about: string) => (
     <>
-      <span
-        // --tx and 600 on every row, as a topic's title, up to two lines; the line under it muted
-        // and one line (the CEO, 2026-12-09: accent titles distracted).
-        className="line-clamp-2 text-[13px] font-semibold text-tx [overflow-wrap:anywhere]"
-      >
-        {title}
-      </span>
-      <span className={`truncate text-[11.5px] ${selected ? "text-tx2" : "text-tx3"}`}>
-        {about}
+      <RowDot filled={needsYou} className="text-[13px]" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          // --tx and 600 on every row, as a topic's title, up to two lines; the line under it muted
+          // and one line (the CEO, 2026-12-09: accent titles distracted).
+          className="line-clamp-2 text-[13px] font-semibold text-tx [overflow-wrap:anywhere]"
+        >
+          {title}
+        </span>
+        {needsYou && <span className="sr-only">, needs you</span>}
+        <span className={`truncate text-[11.5px] ${selected ? "text-tx2" : "text-accDim"}`}>
+          {about}
+        </span>
       </span>
     </>
   );

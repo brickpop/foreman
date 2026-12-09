@@ -596,12 +596,41 @@ export function DropHint() {
   );
 }
 
-/** A list's section title, as a divider (the CEO, 2026-11-30): grey, a thin rule filling the
- * row, so only the entries read as links, then its count on the right on the accent's tint (the
- * CEO, 2026-12-09). The Inbox's and Topics' lists, Keyboard's groups. */
+/** A side list row's mark, in a column on its left by the title's first line (`className` sets the
+ * title's size, so the column is one of its lines high): filled when the row is for the CEO
+ * (unread, needs you), else a ring, so every row has one and every title starts at the same place
+ * (the CEO and Dessy, 2026-12-09). */
+export function RowDot({ filled, className }: { filled: boolean; className: string }) {
+  return (
+    <span aria-hidden="true" className={`flex h-[1lh] w-2 shrink-0 items-center ${className}`}>
+      <span
+        className={`size-2 rounded-full border-[1.5px] border-accTx ${filled ? "bg-accTx" : ""}`}
+      />
+    </span>
+  );
+}
+
+/** A list's last row while some of it is hidden, showing the rest: in the accent, so it is
+ * noticed, with room above it (the CEO, 2026-12-09). The Inbox's Done, Topics' sections. */
+export function ShowMore({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      // Starts where the rows' titles start: the row's padding, the dot's column and its gap.
+      className="mt-2 flex h-7 items-center rounded-md pr-2 pl-6 text-left text-[12.5px] font-medium text-accTx outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A list's section title, as a divider: in the accent, a thin rule filling the row, then its
+ * count on the right on the accent's tint (the CEO, 2026-11-30 and 2026-12-09). The Inbox's and
+ * Topics' lists, Keyboard's groups. */
 export function DividerTitle({ count, children }: { count?: number; children: ReactNode }) {
   return (
-    <h2 className="m-0 flex items-center gap-1.5 px-2 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-tx3">
+    <h2 className="m-0 flex items-center gap-1.5 px-2 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-accTx">
       {children}
       <span aria-hidden="true" className="ml-1 h-px flex-1 bg-line" />
       {/* On the right, after the rule, on the accent's tint (the CEO, 2026-12-09). */}

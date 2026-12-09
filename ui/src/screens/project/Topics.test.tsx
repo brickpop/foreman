@@ -876,7 +876,7 @@ describe("a long list", () => {
   });
 });
 
-it("marks an unread row with a dot on its left, read rows keeping the place; second lines muted", async () => {
+it("marks an unread row with a dot on its left, read rows a ring; second lines in --accDim", async () => {
   topics.push(topic(3, { title: "Board polish", unread: true, readId: 30 }));
   await show(<TopicsPanel onPicked={() => {}} />);
   for (const r of document.querySelectorAll<HTMLElement>("[data-topic]")) {
@@ -900,16 +900,18 @@ it("marks an unread row with a dot on its left, read rows keeping the place; sec
     r?.querySelector(".line-clamp-2")?.parentElement?.lastElementChild;
   expect(time(row("Board polish"))?.classList.contains("font-semibold")).toBe(true);
   expect(time(row("Auth cleanup"))?.classList.contains("font-semibold")).toBe(false);
-  // Waiting on, and an author's name, in the muted line.
+  // Waiting on, and an author's name, in the line's one dim accent tone.
   // The innermost span saying it: the line's text.
   const waiting = [...(row("Auth cleanup")?.querySelectorAll("span") ?? [])]
     .filter((s) => s.textContent?.startsWith("Waiting on"))
     .at(-1);
-  expect(waiting?.classList.contains("text-tx3")).toBe(true);
+  expect(waiting?.classList.contains("text-accDim")).toBe(true);
   const author = [...(row("Board polish")?.querySelectorAll("span") ?? [])].find(
     (s) => s.textContent === "Leady",
   );
-  expect(author?.classList.contains("text-tx2")).toBe(true);
+  // No colour of its own: it takes its line's.
+  expect([...(author?.classList ?? [])].some((c) => c.startsWith("text-"))).toBe(false);
+  expect(author?.parentElement?.classList.contains("text-accDim")).toBe(true);
 });
 
 it("gives each row its whole title as a tooltip, a gone card's with its marker", async () => {

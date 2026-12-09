@@ -17,7 +17,7 @@ import {
   waitingOn,
 } from "../../app/topics";
 import { BackIcon } from "../../components/icons";
-import { Button, DividerTitle, Loading, Tip } from "../../components/ui";
+import { Button, DividerTitle, Loading, RowDot, ShowMore, Tip } from "../../components/ui";
 import { NewTopicDialog } from "./NewTopicDialog";
 import { holdPreview, useTopicsList } from "./useTopicsList";
 
@@ -151,8 +151,7 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
               {p.shown.map(row)}
               {/* Shown while some topics are hidden. It unfolds the section until the list is left (the CEO, 2026-12-09). */}
               {p.shown.length < p.topics.length && (
-                <button
-                  type="button"
+                <ShowMore
                   onClick={() => {
                     setUnfolded(new Set(unfolded).add(p.key));
                     // The first topic it brought takes the focus, as the button goes.
@@ -163,10 +162,9 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
                         ?.focus(),
                     );
                   }}
-                  className="flex h-7 items-center rounded-md px-2 text-left text-[12.5px] text-tx3 outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
                 >
                   Show more
-                </button>
+                </ShowMore>
               )}
             </Fragment>
           ),
@@ -197,9 +195,9 @@ function Row({
   const waiting = waitingOn(t, view.teams, team);
   // A picked row is --accSoft (the CEO, 2026-12-09): its text is --tx or --tx2 only (design-system.md).
   const muted = selected ? "text-tx2" : "text-tx4";
-  // The second line: muted, with no hue or amber in it, so only the dot is colour (Dessy,
+  // The second line: --accDim, one tone with no hue or amber in it (the CEO and Dessy,
   // 2026-12-09).
-  const second = selected ? "text-tx2" : "text-tx3";
+  const second = selected ? "text-tx2" : "text-accDim";
   return (
     <Link
       to="/projects/$project/topics"
@@ -215,13 +213,7 @@ function Row({
         selected ? "bg-accSoft" : "hover:bg-accHover"
       }`}
     >
-      {/* By the title's first line: unread, a filled accent dot; read, the same dot as a ring (the
-          CEO, 2026-12-09), so every row has its mark and every title starts at the same place. */}
-      <span aria-hidden="true" className="flex h-[1lh] w-2 shrink-0 items-center text-[13.5px]">
-        <span
-          className={`size-2 rounded-full border-[1.5px] border-accTx ${t.unread ? "bg-accTx" : ""}`}
-        />
-      </span>
+      <RowDot filled={t.unread} className="text-[13.5px]" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-2">
           {/* --tx on every row, up to two lines (the CEO, 2026-12-09: accent titles distracted). */}
@@ -243,7 +235,7 @@ function Row({
             </span>
           ) : (
             <span className={`min-w-0 flex-1 truncate text-[12px] ${second}`}>
-              <span className={`font-medium ${selected ? "text-tx" : "text-tx2"}`}>
+              <span className={selected ? "font-medium text-tx" : "font-medium"}>
                 {authorName(view.teams, team, t.last.author)}
               </span>
               : {lastPreview(t.last)}

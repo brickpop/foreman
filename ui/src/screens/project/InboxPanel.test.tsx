@@ -144,16 +144,28 @@ it("picks a question with Enter, saying so to the page, so its answer box takes 
   );
 });
 
-it("shows every entry's title in the text colour, up to two lines, over one muted line", async () => {
+it("lays an entry out as a topic's row: a dot, filled in Needs you, then the title and its line", async () => {
   await show([question("q1", "Which separator?"), question("q2", "Ship it?")], [done(1)]);
   for (const entry of entries()) {
-    const [title, about] = entry.children;
-    expect(title.classList.contains("text-tx")).toBe(true);
-    expect(title.classList.contains("line-clamp-2")).toBe(true);
+    const [column, text] = entry.children;
+    const dot = column.querySelector(".border-accTx");
+    expect(dot).toBeTruthy();
+    const title = text.querySelector(".line-clamp-2");
+    expect(title?.classList.contains("text-tx")).toBe(true);
+    // The line under it: one line, --accDim (--tx2 on the picked or previewed row).
+    const about = text.lastElementChild as HTMLElement;
     expect(about.classList.contains("truncate")).toBe(true);
-    // No accent anywhere on the row, picked, previewed or not.
-    expect(entry.querySelector("[class*='accTx']")).toBeNull();
+    const shown = entry.hasAttribute("aria-current");
+    expect(about.classList.contains(shown ? "text-tx2" : "text-accDim")).toBe(true);
   }
+  const [q1, q2, d1] = entries();
+  // Needs you: filled, and heard; Done: a ring.
+  for (const e of [q1, q2]) {
+    expect(e.querySelector(".border-accTx")?.classList.contains("bg-accTx")).toBe(true);
+    expect(e.textContent).toContain(", needs you");
+  }
+  expect(d1.querySelector(".border-accTx")?.classList.contains("bg-accTx")).toBe(false);
+  expect(d1.textContent).not.toContain("needs you");
 });
 
 it("shows only the sections holding some, each count on the right; nothing when none does", async () => {

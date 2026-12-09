@@ -98,6 +98,22 @@ export function ReloadIcon() {
   );
 }
 
+/** An arrow pointing right, 14px with the Chevron's stroke: who a post goes to. */
+export function ArrowIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5 shrink-0">
+      <path
+        d="M3 8h10M9 4l4 4-4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** A chevron pointing left, 16px with the Chevron's stroke: back (to the list, to the files). */
 export function BackIcon() {
   return (

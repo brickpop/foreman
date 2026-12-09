@@ -117,6 +117,21 @@ describe("an agent's post", () => {
     );
   });
 
+  it("makes a working agent's dot breathe, and no other", async () => {
+    const breathes = async (i: Instance) => {
+      await render(
+        <RouterContextProvider router={router}>
+          <PostView post={post({})} ctx={{ ...ctx, instances: [i] }} />
+        </RouterContextProvider>,
+      );
+      const on = document.querySelector("header [title]")?.classList.contains("breathe");
+      document.body.replaceChildren();
+      return on;
+    };
+    expect(await breathes(running as Instance)).toBe(true);
+    expect(await breathes({ ...running, status: "idle" } as Instance)).toBe(false);
+  });
+
   it("shows stopped for an agent with no instance, and for an earlier team's", async () => {
     expect(await status(post({}))).toBe("stopped|, stopped");
     expect(await status(post({ deploymentId: "old@ledger" }), [running as Instance])).toBe(
@@ -189,6 +204,24 @@ describe("every agent name in a post", () => {
       ["line", "revy", "/projects/ledger/session?agent=revy"],
       ["line", "audy", "/projects/ledger/session?agent=audy"],
     ]);
+  });
+
+  it('shows whom a post asks after an arrow, heard as "to"', async () => {
+    await render(
+      <ClientContext.Provider value={{} as ForemanClient}>
+        <QueryClientProvider client={new QueryClient()}>
+          <RouterContextProvider router={router}>
+            <PostView post={asks} ctx={ctx} />
+          </RouterContextProvider>
+        </QueryClientProvider>
+      </ClientContext.Provider>,
+    );
+    const header = document.querySelector("header");
+    expect(header?.querySelector("svg path")?.getAttribute("d")).toBe("M3 8h10M9 4l4 4-4 4");
+    expect([...(header?.querySelectorAll(".sr-only") ?? [])].map((e) => e.textContent)).toContain(
+      "to",
+    );
+    document.body.replaceChildren();
   });
 
   it("says a failed delivery in one sentence around the name", async () => {

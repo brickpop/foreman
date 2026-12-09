@@ -320,16 +320,19 @@ export function Dot({
   color,
   size = 7,
   title,
+  breathe = false,
 }: {
   status?: string;
   color?: string;
   size?: number;
   title?: string;
+  /** Fades out and back while its agent works (the `breathe` utility, styles.css). */
+  breathe?: boolean;
 }) {
   const style = status ? dotStyle(status) : { background: color ?? "var(--attn)" };
   return (
     <span
-      className="inline-block shrink-0 rounded-full"
+      className={`inline-block shrink-0 rounded-full ${breathe ? "breathe" : ""}`}
       style={{ width: size, height: size, ...style }}
       title={title}
     />

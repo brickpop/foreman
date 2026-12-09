@@ -7,6 +7,7 @@ import { type SendingPost, useStopWaiting } from "../../app/queries";
 import { sentence } from "../../app/text";
 import type { Accent } from "../../app/theme";
 import { authorName } from "../../app/topics";
+import { ArrowIcon } from "../icons";
 import { Button, buttonClass, Dot, LeadTag } from "../ui";
 import { ActorName, AgentName, Avatar } from "./Actor";
 import { PostText } from "./PostText";
@@ -87,21 +88,27 @@ export function PostView({
             {sending ? "Sending…" : when(post.at)}
           </time>
           {asks.length > 0 && (
-            <span className="text-[12px] text-tx3">
-              to{" "}
-              {asks.map((t, i) => (
-                <span key={t.instance}>
-                  {i > 0 && ", "}
-                  <AgentName
-                    instance={t.instance}
-                    hue={hue(t.instance)}
-                    linked={!continued && team === ctx.team}
-                    className="font-medium"
-                  >
-                    @{authorName(ctx.teams, team, t.instance)}
-                  </AgentName>
-                </span>
-              ))}
+            // An arrow says who it goes to, read as "to" (the CEO, 2026-12-09).
+            <span className="inline-flex items-baseline gap-2 text-[12px] text-tx3">
+              <span className="self-center">
+                <ArrowIcon />
+              </span>
+              <span className="sr-only">to</span>
+              <span>
+                {asks.map((t, i) => (
+                  <span key={t.instance}>
+                    {i > 0 && ", "}
+                    <AgentName
+                      instance={t.instance}
+                      hue={hue(t.instance)}
+                      linked={!continued && team === ctx.team}
+                      className="font-medium"
+                    >
+                      @{authorName(ctx.teams, team, t.instance)}
+                    </AgentName>
+                  </span>
+                ))}
+              </span>
             </span>
           )}
         </header>
@@ -155,7 +162,7 @@ function Author({ post, ctx, linked }: { post: Post; ctx: PostContext; linked: b
         {name}
       </AgentName>
       <span className="self-center">
-        <Dot status={status} title={instanceStatusLabel(status)} />
+        <Dot status={status} title={instanceStatusLabel(status)} breathe={status === "running"} />
       </span>
       <span className="sr-only">, {instanceStatusLabel(status)}</span>
       {post.authorKind === "lead" && <LeadTag name={name} />}

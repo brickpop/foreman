@@ -161,6 +161,20 @@
   background-image: linear-gradient(var(--lift), var(--lift));
 }
 
+/* A working agent's status dot breathes: it fades out and back, smoothly (the CEO, 2026-12-09).
+   Still when the system asks for less motion. */
+@utility breathe {
+  animation: breathe 1.8s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+
 html,
 body {
   margin: 0;

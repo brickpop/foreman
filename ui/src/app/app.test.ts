@@ -56,8 +56,10 @@ describe("staleKeys", () => {
       keys.instances,
       keys.deployments,
     ]);
+    // A card moved or gone changes its topic's card path: the topics read again too.
     expect(staleKeys({ type: "wiki.changed", data: { project: "ledger" } })).toEqual([
       ["wiki", "ledger"],
+      ["topics", "ledger"],
     ]);
     expect(staleKeys({ type: "pipeline.changed", data: {} })).toEqual([["pipeline"], keys.repos]);
     expect(staleKeys({ type: "something.else", data: {} })).toEqual([]);

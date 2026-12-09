@@ -13,6 +13,7 @@ import {
   type Draft,
   type ForemanClient,
   type Instance,
+  type Node,
   type OpenTarget,
   type Post,
   type PostsPage,
@@ -237,8 +238,12 @@ export function staleKeys(e: Event): readonly (readonly string[])[] {
     case "topic.read":
       // A project's topics: its list (unread, last post, waiting) and the posts shown.
       return [topicsKey((e.data as TopicPostEvent | TopicReadEvent).projectId)];
-    case "wiki.changed":
-      return [["wiki", String((e.data as { project?: string }).project ?? "")]];
+    case "wiki.changed": {
+      // A card moved or gone changes its topic's card path too (the server looks it up as the
+      // list is read): the topics list reads again with the wiki.
+      const project = String((e.data as { project?: string }).project ?? "");
+      return [["wiki", project], topicsKey(project)];
+    }
     case "pipeline.changed":
       return [["pipeline"], keys.repos];
     case "setup.changed":
@@ -400,6 +405,45 @@ export function useScaffold(project: string) {
 export function useTree(project: string) {
   const c = useClient();
   return useQuery({ queryKey: [...wikiKey(project), "tree"], queryFn: () => c.wiki.tree(project) });
+}
+
+/** Each loaded tree's entry paths, built once per tree (the cache's data object) and shared by
+ * every link that asks. */
+const treePaths = new WeakMap<Node[], Set<string>>();
+
+function pathsOf(tree: Node[]): Set<string> {
+  let all = treePaths.get(tree);
+  if (!all) {
+    const found = new Set<string>();
+    const walk = (nodes: Node[]) => {
+      for (const n of nodes) {
+        if (!n.folder) found.add(n.path);
+        walk(n.children);
+      }
+    };
+    walk(tree);
+    all = found;
+    treePaths.set(tree, all);
+  }
+  return all;
+}
+
+/** Whether a project's wiki has an entry now, as the server opens one (wiki.go Entry: index
+ * Resolve of "/" + the path without one leading "/", an exact match, case and ".md" included),
+ * from its tree: the same query, so one request per project for every link that asks; live, as
+ * wiki.changed refreshes it. Undefined unless the tree has loaded: while it loads, and when its
+ * request failed (an error, offline, a project not on this machine), nothing says it is gone. */
+export function useWikiHas(project: string | undefined): (path: string) => boolean | undefined {
+  const c = useClient();
+  const tree = useQuery({
+    queryKey: [...wikiKey(project ?? ""), "tree"],
+    queryFn: () => c.wiki.tree(project ?? ""),
+    enabled: project !== undefined,
+  });
+  const data = tree.isSuccess ? tree.data : undefined;
+  if (!data) return () => undefined;
+  const paths = pathsOf(data);
+  return (path) => paths.has(path.replace(/^\//, ""));
 }
 
 /** An entry; reading it marks it seen, so the tree's dots refresh. */

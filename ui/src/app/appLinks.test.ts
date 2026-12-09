@@ -30,6 +30,24 @@ describe("a topic's address", () => {
 });
 
 describe("a Foreman address", () => {
+  it("names the wiki entry or card it opens, with its project: what must exist for it to stand", () => {
+    expect(link(`${own}/projects/payroll/wiki?entry=research%2Fx.md`)?.wiki).toEqual({
+      project: "payroll",
+      path: "research/x.md",
+    });
+    expect(link(`${own}/projects/ledger/board?card=backlog%2Fx.md`)?.wiki).toEqual({
+      project: "ledger",
+      path: "backlog/x.md",
+    });
+    // A page that opens no entry: nothing to check.
+    for (const p of [
+      "/projects/ledger/wiki",
+      "/projects/ledger/board",
+      "/projects/ledger/topics?topic=3",
+    ])
+      expect(link(own + p)?.wiki, p).toBeUndefined();
+  });
+
   it("is a link only to a page a route matches in full, the Chief of Staff's refused", () => {
     for (const p of [
       "/",

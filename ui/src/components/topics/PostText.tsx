@@ -5,7 +5,7 @@ import remarkGfm from "remark-gfm";
 import { appLink } from "../../app/appLinks";
 import { remarkCut } from "../../app/cut";
 import { projectName } from "../../app/model";
-import { useProjects } from "../../app/queries";
+import { useProjects, useWikiHas } from "../../app/queries";
 import { scrollingParent, scrollWithin } from "../../app/scroll";
 import { isNewTabClick } from "../../app/sidePanel";
 import { asciiHost } from "../../app/text";
@@ -76,8 +76,25 @@ function AppLink({
     projectName: (id: string) => projectName(projects.data, id),
   };
   const link = appLink(href, here, router);
+  // A link to a wiki entry or a card stands only while it exists (the CEO, 2026-12-08): checked
+  // against its project's wiki tree, live.
+  const has = useWikiHas(link?.wiki?.project);
   if (!link) return <>{children}</>;
   const bare = plain(children).trim() === href.trim();
+  if (link.wiki && has(link.wiki.path) === false)
+    return bare ? (
+      <span className="text-tx3">
+        {link.note} ({removed})
+      </span>
+    ) : (
+      <>
+        {children}
+        <span className="text-tx3">
+          {" "}
+          ({link.note}, {removed})
+        </span>
+      </>
+    );
   return (
     <>
       <a
@@ -94,6 +111,9 @@ function AppLink({
     </>
   );
 }
+
+/** What a link to a wiki entry or card that is gone says after where it went. */
+const removed = "removed";
 
 /** The plain text of a node's children, for comparing a link's text with its host. */
 function plain(children: React.ReactNode): string {

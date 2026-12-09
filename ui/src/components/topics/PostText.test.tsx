@@ -2,8 +2,9 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterContextProvider } from "@tanstack/react-router";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientContext, type ForemanClient } from "../../api/client";
 import { router } from "../../app/router";
 import { button, click, render } from "../../test/dom";
@@ -142,6 +143,24 @@ describe("a long post's text", () => {
 describe("a Foreman address in a post's text", () => {
   const own = window.location.origin;
   /** The post shown in the app's router, in the project ledger; its links, by text. */
+  /** Each project's wiki, as its tree lists it: a link to an entry stands while it is there. */
+  let wikis: Record<string, string[]>;
+  let failing: boolean;
+  beforeEach(() => {
+    failing = false;
+    wikis = {
+      ledger: ["research/x.md", "research/topics-ui-design.md", "backlog/x.md"],
+      payroll: ["research/topics-ui-design.md"],
+    };
+  });
+  const node = (path: string) => ({
+    path,
+    title: path,
+    folder: false,
+    changed: false,
+    children: [],
+  });
+  let queries: QueryClient;
   async function show(text: string) {
     const client = {
       home: {
@@ -150,10 +169,18 @@ describe("a Foreman address in a post's text", () => {
           { id: "payroll", name: "Payroll app", here: true },
         ],
       },
+      wiki: {
+        tree: async (project: string) => {
+          if (failing) throw new Error("Foreman can't be reached.");
+          return (wikis[project] ?? []).map(node);
+        },
+      },
     } as unknown as ForemanClient;
+    // No retries: a failed request shows as failed at once.
+    queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await render(
       <ClientContext.Provider value={client}>
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={queries}>
           <RouterContextProvider router={router}>
             <PostText text={text} project="ledger" />
           </RouterContextProvider>
@@ -166,6 +193,60 @@ describe("a Foreman address in a post's text", () => {
   /** Clicks a link as the browser would: false when the page took the click over. */
   const clicked = (a: HTMLElement, keys: MouseEventInit = {}) =>
     a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
+
+  it("stays a link to a card only while the wiki has it: removed, archived, moved elsewhere", async () => {
+    // A card in the backlog, one archived since, one moved out of the backlog, one removed.
+    wikis.ledger = ["backlog/live.md", "backlog/archive/done.md", "research/moved.md"];
+    const card = (path: string) => `${own}/projects/ledger/board?card=${encodeURIComponent(path)}`;
+    await show(
+      [
+        card("backlog/live.md"),
+        card("backlog/done.md"),
+        card("backlog/archive/done.md"),
+        card("backlog/moved.md"),
+        card("backlog/gone.md"),
+      ].join(" "),
+    );
+    const links = [...document.querySelectorAll("a")].map((a) => a.textContent);
+    expect(links).toEqual(["Board › backlog/live.md", "Board › backlog/archive/done.md"]);
+    // The others are text, saying they're gone: the archived card's old path, the one moved out
+    // of the backlog (a card is one only there), the one removed.
+    const said = document.body.textContent ?? "";
+    for (const gone of ["backlog/done.md", "backlog/moved.md", "backlog/gone.md"])
+      expect(said).toContain(`Board › ${gone} (removed)`);
+  });
+
+  it("keeps a link when the wiki can't be read: only a tree that loaded says it's gone", async () => {
+    failing = true;
+    await show(`See [the plan](${own}/projects/ledger/wiki?entry=research%2Fgone.md).`);
+    await vi.waitFor(() =>
+      expect(queries.getQueryState(["wiki", "ledger", "tree"])?.status).toBe("error"),
+    );
+    expect([...document.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["the plan"]);
+    expect(document.body.textContent).not.toContain("removed");
+  });
+
+  it("reads an entry's path as the server opens it: one leading slash is fine, else exact", async () => {
+    const entry = (path: string) => `${own}/projects/ledger/wiki?entry=${encodeURIComponent(path)}`;
+    await show([entry("/research/x.md"), entry("research/x"), entry("Research/x.md")].join(" "));
+    // The server opens /research/x.md as research/x.md; not without .md, nor in another case.
+    expect([...document.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
+      "Wiki › /research/x.md",
+    ]);
+    const said = document.body.textContent ?? "";
+    expect(said).toContain("Wiki › research/x (removed)");
+    expect(said).toContain("Wiki › Research/x.md (removed)");
+  });
+
+  it("turns a link to an entry into text once it goes, while the post is shown", async () => {
+    await show(`See [the plan](${own}/projects/ledger/wiki?entry=research%2Fx.md).`);
+    expect([...document.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["the plan"]);
+    // The entry goes: the wiki's change refreshes its tree, and the link with it.
+    wikis.ledger = ["research/y.md"];
+    await act(async () => queries.invalidateQueries({ queryKey: ["wiki", "ledger"] }));
+    await vi.waitFor(() => expect(document.querySelectorAll("a")).toHaveLength(0));
+    expect(document.body.textContent).toBe("See the plan (Wiki › research/x.md, removed).");
+  });
 
   it("opens its page in place, saying which, from the parsed address only", async () => {
     const go = vi.spyOn(router, "navigate").mockResolvedValue();

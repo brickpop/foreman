@@ -26,6 +26,9 @@ export type AppLink = {
   /** Where it goes, as read after the link: `Wiki › research/x.md`, the project first when it
    * isn't the one in view. */
   note: string;
+  /** The wiki entry it opens, a wiki page's (`?entry=`) or a board card's (`?card=`), with its
+   * project: what must still exist for the link to stand. */
+  wiki?: { project: string; path: string };
 };
 
 /** Where a post is read: Foreman's origin, the project in view, and how a project is named. */
@@ -64,9 +67,16 @@ export function appLink(
     .slice(1)
     .split("&")
     .filter((pair) => pair && read[decoded(pair.split("=")[0])] !== undefined);
+  const entry =
+    found.id === "/projects/$project/wiki"
+      ? read.entry
+      : found.id === "/projects/$project/board"
+        ? read.card
+        : undefined;
   return {
     to: url.pathname + (kept.length > 0 ? `?${kept.join("&")}` : "") + url.hash,
     note: noteOf(found.id, params, read, here),
+    wiki: typeof entry === "string" ? { project: params.project, path: entry } : undefined,
   };
 }
 

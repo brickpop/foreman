@@ -901,3 +901,21 @@ it("gives each row its whole title as a tooltip, a gone card's with its marker",
   expect(row("Release plan")?.title).toBe("Release plan");
   expect(row("admin-plugin-build")?.title).toBe("admin-plugin-build (card removed)");
 });
+
+it("previews a row's last post as plain words, Foreman's without its From Foreman:", async () => {
+  topics = [
+    topic(1, {
+      title: "Review",
+      last: { author: "revy@ledger", text: "**APPROVE** on `x_y`", at: minutesAgo(1) },
+    }),
+    topic(2, {
+      kind: "foreman",
+      title: undefined,
+      last: { author: "foreman", text: "From Foreman: lead/a/b was merged", at: minutesAgo(2) },
+    }),
+  ];
+  await show(<TopicsPanel onPicked={() => {}} />);
+  expect(row("Review")?.textContent).toContain("Revy: APPROVE on x_y");
+  expect(row("Foreman")?.textContent).toContain("Foreman: lead/a/b was merged");
+  expect(row("Foreman")?.textContent).not.toContain("From Foreman");
+});

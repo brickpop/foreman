@@ -48,12 +48,30 @@ export function sentence(text: string): string {
   return /[.!?…]$/.test(t) ? t : `${t}.`;
 }
 
-/** A text's first line as plain words: its Markdown marks dropped. */
+/** A text's first line as plain words, trimmed: its Markdown marks dropped (a heading's, a
+ * list's or a quote's at its start, links, code and emphasis), while a `_` or `*` inside words
+ * (snake_case, a branch name, 2 * 3) stays, and a code span's text stays as it is. A text cut
+ * short (a row's preview, at 120 characters) loses the half of a pair left too. */
 export function firstLine(text: string): string {
-  const line = text.split("\n").find((l) => l.trim()) ?? "";
-  return line
+  const line = (text.split("\n").find((l) => l.trim()) ?? "")
     .replace(/^\s*(?:#+|>|[-*+]|\d+\.)\s+/, "")
-    .replace(/[*_`]/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+  // Odd parts are code spans, kept as they are; an unclosed one runs to the end.
+  return line
+    .split(/`([^`]*)`/)
+    .map((part, i) => {
+      if (i % 2) return part;
+      const open = part.indexOf("`");
+      return open < 0 ? plain(part) : plain(part.slice(0, open)) + part.slice(open + 1);
+    })
+    .join("")
     .trim();
+}
+
+/** Prose without its emphasis marks: in pairs, then any **, __ or ~~ left without one. */
+function plain(text: string): string {
+  return text
+    .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+    .replace(/(^|[^\w*])([*_])(?=\S)(.+?)(?<=\S)\2(?!\w)/g, "$1$3")
+    .replace(/\*\*|__|~~/g, "");
 }

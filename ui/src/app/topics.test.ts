@@ -10,6 +10,7 @@ import {
   foldSection,
   freeTopicName,
   isCardPath,
+  lastPreview,
   lengthNote,
   newDay,
   newestToRead,
@@ -161,6 +162,22 @@ describe("foldSection", () => {
     ]);
     expect(foldSection(ids(4), 10, keep)).toHaveLength(4);
     expect(foldSection(ids(13), 0, keep).map((t) => t.id)).toEqual([12]);
+  });
+});
+
+describe("lastPreview", () => {
+  const last = (author: string, text: string) => ({ author, text, at: "" });
+
+  it("shows the last post as plain words", () => {
+    expect(lastPreview(last("revy@ledger", "**APPROVE** on `wt/x/y`"))).toBe("APPROVE on wt/x/y");
+  });
+
+  it("drops Foreman's own From Foreman:, which the row's name says already", () => {
+    expect(lastPreview(last("foreman", "From Foreman: lead/x/y was merged into main"))).toBe(
+      "lead/x/y was merged into main",
+    );
+    // Only Foreman's: an agent quoting it keeps it.
+    expect(lastPreview(last("revy@ledger", "From Foreman: odd"))).toBe("From Foreman: odd");
   });
 });
 

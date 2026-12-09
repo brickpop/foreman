@@ -1,6 +1,7 @@
 import type { Card, Post, Team, Topic } from "../api/client";
 import { agentOf, slug } from "./model";
 import { hueOf, projectHues } from "./rail";
+import { firstLine } from "./text";
 import type { Accent } from "./theme";
 
 // A project's topics (wiki/product/features/topics.md): how its list reads and orders them, and
@@ -76,6 +77,13 @@ export function authorName(teams: Team[], deployment: string, author: string): s
   if (author === "ceo") return "You";
   if (author === "foreman") return "Foreman";
   return agentOf(teams, deployment, author)?.soul.name ?? author.split("@")[0];
+}
+
+/** A row's preview of a topic's last post, after its author's name: plain words (firstLine), and
+ * for Foreman's without the "From Foreman:" its notices start with, as the row names it already. */
+export function lastPreview(last: Topic["last"]): string {
+  const text = firstLine(last.text);
+  return last.author === "foreman" ? text.replace(/^From Foreman:\s*/, "") : text;
 }
 
 /** How long after a post the same author's next one still reads as part of it. */

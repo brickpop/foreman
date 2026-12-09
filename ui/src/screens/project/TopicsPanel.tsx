@@ -10,6 +10,7 @@ import {
   cardGone,
   foldSection,
   isCardGone,
+  lastPreview,
   sectionFirst,
   topicMatches,
   topicSections,
@@ -239,7 +240,7 @@ function Row({
             >
               {authorName(view.teams, team, t.last.author)}
             </span>
-            : {t.last.text}
+            : {lastPreview(t.last)}
           </span>
         )}
         {t.unread && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-acc" />}

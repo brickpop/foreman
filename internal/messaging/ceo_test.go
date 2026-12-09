@@ -563,3 +563,35 @@ func TestAStopNeverRacesADelivery(t *testing.T) {
 		t.Errorf("the tag %+v, want stopped", got.Tags[0])
 	}
 }
+
+// Foreman's notices (a merge, a moved branch) never make a topic unread for the CEO, in a topic
+// with posts or one that holds only notices; an agent's post still does.
+func TestForemansNoticesAreNeverUnread(t *testing.T) {
+	f := newFixture(t)
+	first := f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "built", "tags": []string{"tove"}})
+	msg, _ := f.db.Messages().Get(ctx, first)
+	unread := func(name string) (bool, bool) {
+		list, _ := f.m.ListTopics(ctx, "ledger", "")
+		t, ok := topicNamed(list, name)
+		return t.Unread, ok
+	}
+	if err := f.m.MarkRead(ctx, "ledger", msg.TopicID, first); err != nil {
+		t.Fatal(err)
+	}
+	// One into cal, one into the foreman topic, which holds only notices.
+	for _, card := range []string{"backlog/cal.md", ""} {
+		if err := f.m.Notify(ctx, "atlas@ledger", store.FromForeman, "mara@ledger", card, "merged into main"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if u, ok := unread("cal"); !ok || u {
+		t.Errorf("cal after a notice: unread %v (listed %v), want read", u, ok)
+	}
+	if u, ok := unread(store.TopicForeman); !ok || u {
+		t.Errorf("a topic of only notices: unread %v (listed %v), want listed and read", u, ok)
+	}
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "and one more thing"})
+	if u, _ := unread("cal"); !u {
+		t.Error("Mara's post after the notice isn't unread")
+	}
+}

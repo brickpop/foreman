@@ -23,7 +23,7 @@ Table `topics`.
 | `member_a`, `member_b` | String → Instance | a DM's | Its two agents: these decide, never the name |
 | `opened_by` | String | yes | An instance, or `foreman` / `ceo` |
 | `created_at` | Timestamp | yes | |
-| `ceo_read_id` | Integer | | The newest message the CEO has read in it: moved forward only, never past the newest message. A topic is unread when a message by someone else is newer: the CEO's own posts never are |
+| `ceo_read_id` | Integer | | The newest message the CEO has read in it: moved forward only, never past the newest message. A topic is unread when a message by someone else is newer: the CEO's own posts and Foreman's notices never are |
 
 An agent sees its project's card, free and foreman topics, and the DMs it is in, of its own deployment: not its teammates' DMs, the lead's included. It finds names and posts only within that view.
 

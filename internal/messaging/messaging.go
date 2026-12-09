@@ -327,9 +327,9 @@ func (m *Messenger) Run(ctx context.Context) {
 // nameOf is how an instance or a sender is named to agents.
 func nameOf(team home.Team, instance string) string {
 	switch instance {
-	case "foreman":
+	case store.FromForeman:
 		return "Foreman"
-	case "ceo":
+	case store.FromCEO:
 		return "the CEO"
 	}
 	agent, _, _ := strings.Cut(instance, "@")

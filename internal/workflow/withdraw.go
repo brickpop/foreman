@@ -191,7 +191,7 @@ func (w *Workflow) supersede(ctx context.Context, merged store.MergeRequest) {
 		lead := v.MergeRequests[len(v.MergeRequests)-1]
 		why := fmt.Sprintf("%s, merged, holds all of it", merged.Branch)
 		repos := w.withdraw(ctx, v, why, merged.ReviewID, "foreman", to)
-		w.tell(ctx, lead, "foreman",
+		w.tell(ctx, lead, store.FromForeman,
 			fmt.Sprintf("From Foreman: the CEO merged %s, which holds all of %s, so Foreman withdrew the review of %s (%s, %s). Don't request it again.", merged.Branch, v.Branch, v.Branch, v.ID, strings.Join(repos, ", ")))
 	}
 }

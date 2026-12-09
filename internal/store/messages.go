@@ -130,6 +130,10 @@ type messages struct{ db *sql.DB }
 // FromCEO is the author of the CEO's messages.
 const FromCEO = "ceo"
 
+// FromForeman is the author of Foreman's notices (a merge, a moved branch): they never make a
+// topic unread for the CEO.
+const FromForeman = "foreman"
+
 const messageColumns = "id, deployment_id, topic_id, ref, from_instance, kind, request_id, body, artifact_ref, back, created_at"
 
 func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {

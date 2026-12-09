@@ -36,7 +36,7 @@ type Topic struct {
 	CEOReadID    int64
 	Posts        int     // how many messages it holds
 	Last         Message // its newest message, without tags; zero when it has none
-	LastOther    int64   // its newest message by anyone but the CEO; 0 when none
+	LastOther    int64   // its newest message by anyone but the CEO and Foreman (whose notices never make it unread); 0 when none
 	UnreadForCEO int     // its messages after CEOReadID that answer a tag the CEO wrote
 }
 
@@ -67,7 +67,7 @@ const topicColumns = "id, project_id, deployment_id, kind, name, title, member_a
 // unread answers to the CEO.
 var topicQuery = `SELECT ` + qualified("topics", topicColumns) + `,
 	(SELECT COUNT(*) FROM team_messages WHERE topic_id = topics.id),
-	(SELECT COALESCE(MAX(id), 0) FROM team_messages WHERE topic_id = topics.id AND from_instance != '` + FromCEO + `'),
+	(SELECT COALESCE(MAX(id), 0) FROM team_messages WHERE topic_id = topics.id AND from_instance NOT IN ('` + FromCEO + `', '` + FromForeman + `')),
 	(SELECT COUNT(DISTINCT t.answered_by) FROM message_tags t JOIN team_messages q ON q.id = t.message_id
 		WHERE q.topic_id = topics.id AND q.from_instance = '` + FromCEO + `' AND t.answered_by > COALESCE(topics.ceo_read_id, 0)),
 	COALESCE(m.id, 0), m.deployment_id, m.from_instance, m.kind, m.body, m.created_at FROM topics

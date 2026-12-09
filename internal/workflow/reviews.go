@@ -774,7 +774,7 @@ func (w *Workflow) DismissReview(ctx context.Context, id string, c Dismiss) (Dis
 		if note != "" {
 			text += " The CEO's note: " + note
 		}
-		w.tell(ctx, lead, "foreman", text)
+		w.tell(ctx, lead, store.FromForeman, text)
 	}
 	return dismissed, nil
 }

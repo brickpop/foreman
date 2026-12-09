@@ -249,7 +249,7 @@ func (w *Workflow) mergeToTarget(ctx context.Context, mr store.MergeRequest, hea
 	case errors.Is(err, git.ErrConflict):
 		mr.Conflicting, mr.Note = true, "conflicts with "+target
 		w.saveMerge(ctx, mr)
-		w.tell(ctx, mr, "foreman", fmt.Sprintf("From Foreman: %s conflicts with %s in %s, so the CEO couldn't merge it. Merge %s in with merge(%q), resolve the conflicts and commit(), then call request_merge again.", mr.Branch, target, mr.Repo, target, target))
+		w.tell(ctx, mr, store.FromForeman, fmt.Sprintf("From Foreman: %s conflicts with %s in %s, so the CEO couldn't merge it. Merge %s in with merge(%q), resolve the conflicts and commit(), then call request_merge again.", mr.Branch, target, mr.Repo, target, target))
 		return ErrConflict
 	case err != nil:
 		return err
@@ -337,7 +337,7 @@ func (w *Workflow) merged(ctx context.Context, mr store.MergeRequest, target, di
 		slog.Info("keeping a merged branch", "merge request", mr.ID, "err", err)
 		next = fmt.Sprintf("%s has commits since, or changes in the way, so it still holds what was merged: merge %s into it with merge(%q) before you go on.", mr.Branch, target, target)
 	}
-	w.tell(ctx, mr, "foreman", fmt.Sprintf("From Foreman: %s was merged into %s in %s, as one commit. %s", mr.Branch, target, mr.Repo, next))
+	w.tell(ctx, mr, store.FromForeman, fmt.Sprintf("From Foreman: %s was merged into %s in %s, as one commit. %s", mr.Branch, target, mr.Repo, next))
 	if p, err := w.Config.Project(mr.ProjectID); err == nil && p.Default(mr.Repo) == target {
 		w.freshenDesks(ctx, mr.ProjectID, dir, target)
 	}
@@ -348,7 +348,7 @@ func (w *Workflow) merged(ctx context.Context, mr store.MergeRequest, target, di
 	}
 	for _, other := range open {
 		if other.ProjectID == mr.ProjectID && other.Repo == mr.Repo && other.Target == target {
-			w.tell(ctx, other, "foreman", fmt.Sprintf("From Foreman: %s moved in %s (%s was merged). Merge it into %s with merge(%q), resolve any conflicts and commit(), then call request_merge again.", target, mr.Repo, mr.Branch, other.Branch, target))
+			w.tell(ctx, other, store.FromForeman, fmt.Sprintf("From Foreman: %s moved in %s (%s was merged). Merge it into %s with merge(%q), resolve any conflicts and commit(), then call request_merge again.", target, mr.Repo, mr.Branch, other.Branch, target))
 		}
 	}
 }

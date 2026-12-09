@@ -80,7 +80,7 @@ func (w *Workflow) Resumed(ctx context.Context, inst store.Instance, lead bool) 
 	if len(uncommitted) > 0 {
 		text += " Changes you don't want: discard()."
 	}
-	if err := w.Messages.Notify(ctx, inst.DeploymentID, "foreman", inst.ID, "", text); err != nil {
+	if err := w.Messages.Notify(ctx, inst.DeploymentID, store.FromForeman, inst.ID, "", text); err != nil {
 		slog.Warn("telling an agent what it left", "instance", inst.ID, "err", err)
 	}
 }

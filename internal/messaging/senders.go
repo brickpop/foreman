@@ -28,9 +28,9 @@ func (m *Messenger) Notify(ctx context.Context, deployment, from, to, card, text
 	if err != nil {
 		return err
 	}
-	open := &store.Topic{ProjectID: dep.ProjectID, Kind: store.TopicForeman, Name: store.TopicForeman, OpenedBy: "foreman"}
+	open := &store.Topic{ProjectID: dep.ProjectID, Kind: store.TopicForeman, Name: store.TopicForeman, OpenedBy: store.FromForeman}
 	if slug := cardSlug(card); slug != "" && m.cardExists(dep.ProjectID, slug) {
-		open = &store.Topic{ProjectID: dep.ProjectID, Kind: store.TopicCard, Name: slug, OpenedBy: "foreman"}
+		open = &store.Topic{ProjectID: dep.ProjectID, Kind: store.TopicCard, Name: slug, OpenedBy: store.FromForeman}
 	}
 	_, err = m.sendOpening(ctx, store.NewMessage{Message: store.Message{DeploymentID: deployment, From: from, Kind: "notice", Body: text,
 		Tags: []store.Tag{{Instance: to}}}, Open: open})

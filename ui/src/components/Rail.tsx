@@ -267,14 +267,16 @@ function Sections({ project }: { project: RailProject }) {
   });
 }
 
-/** A mark over an item's top right corner (an icon's square, a box), reaching 4px past it, well
- * inside the rail; at the row's right end where the names show (the narrow screens' overlay). */
+/** A mark at an item's top right corner, well inside the rail: a count reaches 4px past the
+ * corner, and a dot sits just inside the square's corner, so it reads as the icon's (the CEO,
+ * 2026-12-09). At the row's right end where the names show (the narrow screens' overlay). */
 function MarkOn({ mark }: { mark: Mark }) {
   if (!mark) return null;
+  const corner = "count" in mark ? "top-0.5 -right-1" : "top-[5px] right-[5px]";
   return (
     <span
       aria-hidden="true"
-      className={`absolute top-0.5 -right-1 flex max-[760px]:static max-[760px]:ml-auto`}
+      className={`absolute ${corner} flex max-[760px]:static max-[760px]:ml-auto`}
     >
       <MarkView mark={mark} />
     </span>

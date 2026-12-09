@@ -48,7 +48,7 @@ One mark per item: a **needs-you badge** (`--attn`, `--attnInk`, Mono 600 10px, 
 | Repos icon | The count of the open project's code repos agents can't use (a [problem](./repos.md#the-list): not on this machine yet, moved, another repo), same badge (the CEO, 2026-11-29): `Repos · 2 repos aren't available` |
 | Session icon | The open project's busy dot |
 
-Every mark sits over its item's top right corner, reaching 4px past it (an icon's square or a box, 36px, centered in its 40px item), so a `9+` stays well inside the rail. The item's tooltip says what it means, after its name. Screen readers hear the mark in the item's name: `Inbox. 2 requests need you`, `Session. running`.
+Every mark sits at its item's top right corner (an icon's square or a box, 36px, centered in its 40px item): a count reaches 4px past the corner, so a `9+` stays well inside the rail; a dot (busy, unread) sits just inside the square's corner, 5px from the item's edge, so it reads as the icon's (the CEO, 2026-12-09). The item's tooltip says what it means, after its name. Screen readers hear the mark in the item's name: `Inbox. 2 requests need you`, `Session. running`.
 
 ### Tooltips
 

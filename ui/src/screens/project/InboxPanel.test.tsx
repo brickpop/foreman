@@ -155,3 +155,18 @@ it("shows every entry's title in the text colour, up to two lines, over one mute
     expect(entry.querySelector("[class*='accTx']")).toBeNull();
   }
 });
+
+it("shows only the sections holding some, each count on the right; nothing when none does", async () => {
+  await show([], [done(1), done(2)]);
+  const headings = () => [...document.querySelectorAll("h2")];
+  expect(headings().map((h) => h.textContent)).toEqual(["Done2"]);
+  // Title, rule, then the count, on the accent's tint.
+  const [title, rule, count] = headings()[0].childNodes;
+  expect(title.textContent).toBe("Done");
+  expect((rule as HTMLElement).getAttribute("aria-hidden")).toBe("true");
+  expect((count as HTMLElement).classList.contains("bg-accSoft")).toBe(true);
+  document.body.replaceChildren();
+  await show([], []);
+  expect(headings()).toEqual([]);
+  expect(document.body.textContent).toBe("");
+});

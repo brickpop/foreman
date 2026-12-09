@@ -230,6 +230,31 @@ describe("the palettes", () => {
       expect(short).toEqual([]);
     });
 
+    // Topics' unread dot (--accTx, left of the title) stands out at 3:1, WCAG's non-text
+    // contrast, on its row as it is, hovered or picked (Dessy, 2026-12-09).
+    it(`keeps ${theme}'s unread dot visible on a row, hovered or picked`, () => {
+      const hover = Number(
+        css.match(
+          /--accHover: light-dark\(\s*color-mix\(in srgb, var\(--accTx\) (\d+)%, transparent\),\s*color-mix\(in srgb, var\(--accTx\) (\d+)%/,
+        )?.[i + 1],
+      );
+      const soft = Number(css.match(/--accSoft: color-mix\(in srgb, var\(--accTx\) (\d+)%/)?.[1]);
+      expect(hover * soft).toBeGreaterThan(0);
+      const short: string[] = [];
+      for (const accent of accents) {
+        const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
+        const side = root.side[i];
+        for (const [on, fill] of Object.entries({
+          side,
+          hovered: mix(own.accTx[i], side, hover / 100),
+          picked: mix(own.accTx[i], side, soft / 100),
+        }))
+          if (contrast(own.accTx[i], fill) < 3)
+            short.push(`${accent} ${on} ${contrast(own.accTx[i], fill).toFixed(2)}`);
+      }
+      expect(short).toEqual([]);
+    });
+
     it(`keeps every accent readable in ${theme}`, () => {
       for (const accent of accents) {
         const own = accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };

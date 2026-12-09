@@ -8,7 +8,7 @@ import { useRepoName, useReviews, useTeams } from "../../app/queries";
 import { statusLabel } from "../../app/reviews";
 import { isNewTabClick } from "../../app/sidePanel";
 import { firstLine } from "../../app/text";
-import { BackIcon, CheckIcon } from "../../components/icons";
+import { BackIcon } from "../../components/icons";
 import { DividerTitle, Loading } from "../../components/ui";
 import { FilesPane, useReviewTree } from "./ReviewTree";
 import { useInboxPreview } from "./useInboxPreview";
@@ -55,7 +55,7 @@ function ReviewFiles() {
 /** Done's entries shown before Show more (the CEO, 2026-11-30). */
 const doneFirst = 10;
 
-/** The entries: Needs you (always), Waiting on the lead and Done (when they hold some; Done
+/** The entries: Needs you, Waiting on the lead and Done, each only when it holds some (Done
  * open, its first 10, then Show more). A review opens its page, a question opens in the body;
  * while nothing is picked, one is previewed there. One Tab stop: ↑/↓ move between the
  * entries, the preview following, and Enter picks. */
@@ -121,16 +121,13 @@ function InboxList({ onPicked }: { onPicked: () => void }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys of the entries inside
     <div ref={list} className="flex flex-col" onKeyDown={move}>
-      <DividerTitle count={needs.length}>Needs you</DividerTitle>
-      {needs.length === 0 ? (
-        <p className="m-0 flex items-center gap-1.5 px-2 text-[12.5px] text-tx3">
-          <span className="text-ok">
-            <CheckIcon />
-          </span>
-          All clear
-        </p>
-      ) : (
-        needs.map((e) => entry(e, true))
+      {/* A section shows only when it holds some (the CEO, 2026-12-09): an empty Inbox lists
+          nothing, the page saying so. */}
+      {needs.length > 0 && (
+        <>
+          <DividerTitle count={needs.length}>Needs you</DividerTitle>
+          {needs.map((e) => entry(e, true))}
+        </>
       )}
       {groups.waiting.length > 0 && (
         <>
@@ -206,7 +203,7 @@ function Entry({
       >
         {title}
       </span>
-      <span className={`truncate text-[11.5px] ${selected ? "text-tx2" : "text-tx4"}`}>
+      <span className={`truncate text-[11.5px] ${selected ? "text-tx2" : "text-tx3"}`}>
         {about}
       </span>
     </>

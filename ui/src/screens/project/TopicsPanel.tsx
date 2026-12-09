@@ -176,8 +176,8 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
   );
 }
 
-/** A topic's row: its title and how long since its last post, then that post (its author in its
- * colour) or whom it waits on, and the unread dot. A card's id isn't repeated here (the filter
+/** A topic's row: the unread dot on its left, its title and how long since its last post, then
+ * that post or whom it waits on, muted. A card's id isn't repeated here (the filter
  * still finds it; the topic's bar shows it). */
 function Row({
   topic: t,
@@ -197,6 +197,9 @@ function Row({
   const waiting = waitingOn(t, view.teams, team);
   // A picked row is --accSoft (the CEO, 2026-12-09): its text is --tx or --tx2 only (design-system.md).
   const muted = selected ? "text-tx2" : "text-tx4";
+  // The second line: muted, with no hue or amber in it, so only the dot is colour (Dessy,
+  // 2026-12-09).
+  const second = selected ? "text-tx2" : "text-tx3";
   return (
     <Link
       to="/projects/$project/topics"
@@ -208,42 +211,43 @@ function Row({
       title={isCardGone(t) ? `${t.name} (${cardGone})` : view.title(t)}
       tabIndex={stop ? 0 : -1}
       onClick={(e) => isNewTabClick(e) || onPicked()}
-      className={`group flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
+      className={`group flex min-w-0 gap-2 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
         selected ? "bg-accSoft" : "hover:bg-accHover"
       }`}
     >
-      <span className="flex min-w-0 items-baseline gap-2">
-        {/* --tx on every row, up to two lines (the CEO, 2026-12-09: accent titles distracted). */}
-        <span className="line-clamp-2 min-w-0 flex-1 text-[13.5px] font-semibold text-tx [overflow-wrap:anywhere]">
-          <TopicName topic={t} title={view.title(t)} selected={selected} />
-        </span>
-        {t.unread && <span className="sr-only">, unread</span>}
-        <span
-          // Unread: the time in --tx and bold, beside the dot.
-          className={`shrink-0 text-[11.5px] ${t.unread ? "font-semibold text-tx" : muted}`}
-        >
-          {ago(t.last.at)}
-        </span>
+      {/* Unread: an accent dot by the title's first line; read, the column stays empty, so every
+          title starts at the same place. */}
+      <span aria-hidden="true" className="flex h-[1lh] w-2 shrink-0 items-center text-[13.5px]">
+        {t.unread && <span className="size-2 rounded-full bg-accTx" />}
       </span>
-      <span className="flex min-w-0 items-center gap-2">
-        {waiting.length > 0 ? (
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-baseline gap-2">
+          {/* --tx on every row, up to two lines (the CEO, 2026-12-09: accent titles distracted). */}
+          <span className="line-clamp-2 min-w-0 flex-1 text-[13.5px] font-semibold text-tx [overflow-wrap:anywhere]">
+            <TopicName topic={t} title={view.title(t)} selected={selected} />
+          </span>
+          {t.unread && <span className="sr-only">, unread</span>}
           <span
-            className={`min-w-0 flex-1 truncate text-[12px] ${selected ? "text-tx2" : "text-attnTx"}`}
+            // Unread: the time in --tx and bold.
+            className={`shrink-0 text-[11.5px] ${t.unread ? "font-semibold text-tx" : muted}`}
           >
-            Waiting on {waiting.join(", ")}
+            {ago(t.last.at)}
           </span>
-        ) : (
-          <span className={`min-w-0 flex-1 truncate text-[12px] ${muted}`}>
-            <span
-              data-accent={view.hue(team, t.last.author)}
-              className={`font-medium ${selected ? "text-tx" : "text-hueBoxTx"}`}
-            >
-              {authorName(view.teams, team, t.last.author)}
+        </span>
+        <span className="flex min-w-0 items-center gap-2">
+          {waiting.length > 0 ? (
+            <span className={`min-w-0 flex-1 truncate text-[12px] ${second}`}>
+              Waiting on {waiting.join(", ")}
             </span>
-            : {lastPreview(t.last)}
-          </span>
-        )}
-        {t.unread && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-acc" />}
+          ) : (
+            <span className={`min-w-0 flex-1 truncate text-[12px] ${second}`}>
+              <span className={`font-medium ${selected ? "text-tx" : "text-tx2"}`}>
+                {authorName(view.teams, team, t.last.author)}
+              </span>
+              : {lastPreview(t.last)}
+            </span>
+          )}
+        </span>
       </span>
     </Link>
   );

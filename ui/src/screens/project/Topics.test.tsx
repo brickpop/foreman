@@ -876,20 +876,38 @@ describe("a long list", () => {
   });
 });
 
-it("shows every row's title in the text colour, up to two lines; unread shows in the time and the dot", async () => {
+it("marks an unread row with a dot on its left, read rows keeping the place; second lines muted", async () => {
   topics.push(topic(3, { title: "Board polish", unread: true, readId: 30 }));
   await show(<TopicsPanel onPicked={() => {}} />);
   for (const r of document.querySelectorAll<HTMLElement>("[data-topic]")) {
+    // The left column is there on every row, so titles line up.
+    const column = r.firstElementChild as HTMLElement;
+    expect(column.classList.contains("w-2")).toBe(true);
     const title = r.querySelector(".line-clamp-2");
     expect(title?.classList.contains("text-tx")).toBe(true);
-    expect(r.querySelector("[class*='accTx']")).toBeNull();
+    // No hue or amber: the dot is the row's only colour.
+    expect(r.querySelector("[data-accent], [class*='attnTx'], [class*='hueBoxTx']")).toBeNull();
   }
-  // The first line's end.
-  const time = (r?: HTMLElement) => r?.firstElementChild?.lastElementChild;
+  const dot = (r?: HTMLElement) => r?.firstElementChild?.querySelector(".bg-accTx");
+  expect(dot(row("Board polish"))).toBeTruthy();
+  expect(dot(row("Auth cleanup"))).toBeFalsy();
+  // No dot at the end of the second line any more.
+  expect(row("Board polish")?.querySelectorAll(".rounded-full")).toHaveLength(1);
+  // The unread time in --tx 600, a read one not.
+  const time = (r?: HTMLElement) =>
+    r?.querySelector(".line-clamp-2")?.parentElement?.lastElementChild;
   expect(time(row("Board polish"))?.classList.contains("font-semibold")).toBe(true);
   expect(time(row("Auth cleanup"))?.classList.contains("font-semibold")).toBe(false);
-  expect(row("Board polish")?.querySelector(".bg-acc")).toBeTruthy();
-  expect(row("Auth cleanup")?.querySelector(".bg-acc")).toBeNull();
+  // Waiting on, and an author's name, in the muted line.
+  // The innermost span saying it: the line's text.
+  const waiting = [...(row("Auth cleanup")?.querySelectorAll("span") ?? [])]
+    .filter((s) => s.textContent?.startsWith("Waiting on"))
+    .at(-1);
+  expect(waiting?.classList.contains("text-tx3")).toBe(true);
+  const author = [...(row("Board polish")?.querySelectorAll("span") ?? [])].find(
+    (s) => s.textContent === "Leady",
+  );
+  expect(author?.classList.contains("text-tx2")).toBe(true);
 });
 
 it("gives each row its whole title as a tooltip, a gone card's with its marker", async () => {

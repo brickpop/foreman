@@ -699,7 +699,7 @@ it("names a gone card's topic by its slug, marked, with nothing pointing at the 
   const marker = [...(gone?.querySelectorAll("span") ?? [])].find(
     (s) => s.textContent === " (card removed)",
   );
-  // Picked here: --tx2, as the row's other muted text on --raised.
+  // Picked here: --tx2, as the row's other muted text on --accSoft.
   expect(marker?.classList.contains("text-tx2")).toBe(true);
   expect(marker?.classList.contains("text-tx3")).toBe(false);
   // Nothing under the bar points at the card any more.

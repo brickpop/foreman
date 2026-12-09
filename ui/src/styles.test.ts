@@ -148,7 +148,7 @@ describe("the palettes", () => {
 
     // Text on the accent's tint (--accSoft) is --tx, wherever the tint sits: an accent
     // CountChip and an agent's name tag (bg, side, panel), the current file in a file tree
-    // (side), a picked Segmented option (bg, panel), a picked @-mention (panel), a template's
+    // (side), a picked side panel row (side, with --tx2 too), a picked Segmented option (bg, panel), a picked @-mention (panel), a template's
     // placeholder (term). The accent's own text falls short of 4.5:1 on its tint.
     it(`keeps ${theme}'s text on the accent's tint readable`, () => {
       const share = Number(css.match(/--accSoft: color-mix\(in srgb, var\(--accTx\) (\d+)%/)?.[1]);
@@ -160,6 +160,11 @@ describe("the palettes", () => {
           expect(contrast(root.tx[i], tint), `${accent} tint on ${surface}`).toBeGreaterThanOrEqual(
             4.5,
           );
+          // A picked side panel row's second line (the Inbox, Topics).
+          if (surface === "side")
+            expect(contrast(root.tx2[i], tint), `${accent} tx2 on tint`).toBeGreaterThanOrEqual(
+              4.5,
+            );
         }
       }
     });
@@ -179,8 +184,8 @@ describe("the palettes", () => {
     });
 
     // A side panel list row under the pointer (--accHover, over --side): its text stays
-    // readable, and it stands out from the panel clearly less than a picked row, picked with
-    // --accSoft (file trees, branches) or --raised (the Inbox). Accent text there turns --tx (the
+    // readable, and it stands out from the panel clearly less than a picked row (--accSoft, the
+    // CEO, 2026-12-09). Accent text there turns --tx (the
     // Inbox's titles): the accent alone falls short on its own tint.
     it(`keeps ${theme}'s side panel rows readable under the pointer`, () => {
       const hoverShares = css
@@ -200,14 +205,11 @@ describe("the palettes", () => {
         const hover = mix(own.accTx[i], side, hoverShare);
         // How far from the panel each stands: the hover at most three quarters of a picked row's.
         const away = (fill: string) => contrast(fill, side) - 1;
-        for (const [picked, fill] of Object.entries({
-          accSoft: mix(own.accTx[i], side, softShare),
-          raised: root.raised[i],
-        }))
-          if (away(hover) > away(fill) * 0.75)
-            short.push(
-              `${accent} hover ${away(hover).toFixed(3)} vs ${picked} ${away(fill).toFixed(3)}`,
-            );
+        const picked = mix(own.accTx[i], side, softShare);
+        if (away(hover) > away(picked) * 0.75)
+          short.push(
+            `${accent} hover ${away(hover).toFixed(3)} vs picked ${away(picked).toFixed(3)}`,
+          );
         for (const [name, color] of Object.entries({
           tx: root.tx[i],
           tx2: root.tx2[i],

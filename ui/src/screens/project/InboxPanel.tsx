@@ -187,7 +187,7 @@ function Entry({
   const repoName = useRepoName(project.id);
   const navigate = useNavigate();
   const look = `group flex min-w-0 flex-col rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
-    selected ? "bg-raised" : "hover:bg-accHover"
+    selected ? "bg-accSoft" : "hover:bg-accHover"
   }`;
   const at = (title: string) => ({
     "aria-current": current,
@@ -201,7 +201,7 @@ function Entry({
     <>
       <span
         // 600 in the accent colour in every group, as a topic's title, the line under it neutral
-        // (the CEO, 2026-11-28 and 2026-12-07); picked, --tx and --tx2, the only text on --raised;
+        // (the CEO, 2026-11-28 and 2026-12-07); picked, --accSoft with --tx and --tx2 (the CEO, 2026-12-09);
         // hovered, the title --tx, as the accent falls short on --hover (design-system.md).
         className={`truncate text-[13px] font-semibold ${selected ? "text-tx" : "text-accTx group-hover:text-tx"}`}
       >

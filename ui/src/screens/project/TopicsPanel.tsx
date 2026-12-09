@@ -185,7 +185,7 @@ function Row({
   const selected = current !== undefined;
   const team = t.deploymentId ?? view.team;
   const waiting = waitingOn(t, view.teams, team);
-  // Text on --raised (picked) is --tx or --tx2 only (design-system.md).
+  // A picked row is --accSoft (the CEO, 2026-12-09): its text is --tx or --tx2 only (design-system.md).
   const muted = selected ? "text-tx2" : "text-tx4";
   return (
     <Link
@@ -197,7 +197,7 @@ function Row({
       tabIndex={stop ? 0 : -1}
       onClick={(e) => isNewTabClick(e) || onPicked()}
       className={`group flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
-        selected ? "bg-raised" : "hover:bg-accHover"
+        selected ? "bg-accSoft" : "hover:bg-accHover"
       }`}
     >
       <span className="flex min-w-0 items-baseline gap-2">

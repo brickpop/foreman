@@ -13,7 +13,7 @@ What changed in Foreman, newest first. Each section is a git tag.
 - **New topic asks only for a title.** Create opens the topic with its composer ready; the first post and whom it goes to are written there. A title already taken offers **Open it**.
 - **With no topic open,** the page offers a **New topic** button instead of a bare "All read.".
 - **Inbox and Topics rows** open on click but can't be dragged away, like the rail's links.
-- **The unread dot** on Inbox and Topics rows is bigger (10px), with a little more room before the title.
+- **The unread dot** on Inbox and Topics rows is bigger (10px), with a little more room before the title. A read row's ring is a thin 1.5px.
 - **Push on a merge request page** shows the commits to push as a coloured `↑` count, like Push on a repo page. A branch that origin doesn't have yet shows `↑` alone on both pages.
 - **API:** `POST /api/projects/:id/topics` creates the topic only (`{title}` or `{card}`); posts, the first included, go through `…/topics/:t/posts`. A taken name's 409 carries `details.topic`. Topics carry `activeAt`, `last` is absent while a topic is empty, and a new `topic.opened` event is sent. Agents don't list empty topics.
 

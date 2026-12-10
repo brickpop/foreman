@@ -600,15 +600,18 @@ export function DropHint() {
  * title's size, so the column is one of its lines high): filled when the row is for the CEO
  * (unread, needs you), else a ring, so every row has one and every title starts at the same place
  * (the CEO and Dessy, 2026-12-09). The smallest clearly noticeable size (the CEO, 2026-12-10): 10px
- * with a 2px ring (Dessy, on screen), and 2px more room before the title than the row's gap:
- * titles start 28px in (ShowMore). */
+ * (Dessy, on screen), its ring 1.5px, as 2px read heavy (the CEO, 2026-12-10), and 2px more room
+ * before the title than the row's gap: titles start 28px in (ShowMore). The filled dot is the
+ * ring's colour throughout, so the ring's width doesn't change it. */
 export function RowDot({ filled, className }: { filled: boolean; className: string }) {
   return (
     <span
       aria-hidden="true"
       className={`mr-0.5 flex h-[1lh] w-2.5 shrink-0 items-center ${className}`}
     >
-      <span className={`size-2.5 rounded-full border-2 border-accTx ${filled ? "bg-accTx" : ""}`} />
+      <span
+        className={`size-2.5 rounded-full border-[1.5px] border-accTx ${filled ? "bg-accTx" : ""}`}
+      />
     </span>
   );
 }

@@ -1159,6 +1159,8 @@ it("marks an unread row with a dot on its left, read rows a ring; second lines i
   expect(dot(row("Board polish"))?.classList.contains("bg-accTx")).toBe(true);
   expect(dot(row("Auth cleanup"))).toBeTruthy();
   expect(dot(row("Auth cleanup"))?.classList.contains("bg-accTx")).toBe(false);
+  // A thin ring, 1.5px: 2px read heavy (the CEO, 2026-12-10).
+  expect(dot(row("Auth cleanup"))?.classList.contains("border-[1.5px]")).toBe(true);
   // No dot at the end of the second line any more.
   expect(row("Board polish")?.querySelectorAll(".rounded-full")).toHaveLength(1);
   // The unread time in --tx 600, a read one not.

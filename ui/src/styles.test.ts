@@ -144,10 +144,27 @@ describe("the palettes", () => {
           expect(contrast(root[name][i], under), `${name} on ${surface}`).toBeGreaterThanOrEqual(
             4.5,
           );
-      // Inline code: on its --raised chip in rendered Markdown, and highlighted in a Markdown
-      // source.
-      for (const [surface, under] of Object.entries({ raised: root.raised[i], ...surfaces }))
-        expect(contrast(root.codeTx[i], under), `codeTx on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    });
+
+    // Inline code takes its text's colour. In a link (--accTx; an unwritten or outside one
+    // --tx3) or a plain quote (--tx3) that colour falls short on the --raised chip, so the code
+    // has none there and sits on the page.
+    it(`keeps ${theme}'s inline code in links and quotes readable, with no chip`, () => {
+      expect(css).toMatch(
+        /\.wiki :is\(a, blockquote:not\(\.callout\)\) code \{[^}]*background: none;/,
+      );
+      const colours = {
+        tx3: root.tx3[i],
+        ...Object.fromEntries(
+          accents.map((accent) => {
+            const own =
+              accent === "blue" ? blue : { ...blue, ...tokens(`[data-accent="${accent}"]`) };
+            return [accent, own.accTx[i]];
+          }),
+        ),
+      };
+      for (const [name, colour] of Object.entries(colours))
+        expect(contrast(colour, root.bg[i]), `${name} on bg`).toBeGreaterThanOrEqual(4.5);
     });
 
     // Text on the accent's tint (--accSoft) is --tx, wherever the tint sits: an accent

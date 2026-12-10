@@ -68,10 +68,6 @@
   --synType: light-dark(#953800, #f69d50);
   --synTag: light-dark(#116329, #8ddb8c);
   --synConstant: light-dark(#0550ae, #6cb6ff);
-  /* Inline code: a warm red-orange, as Slack and Notion show it, so it doesn't read as the blue
-     accent (the CEO, 2026-12-10). Its hue sits between the orange accent's and --err's, apart
-     from both. */
-  --codeTx: light-dark(#a8361a, #ff9d7e);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -299,9 +295,10 @@ a {
 .syn-code {
   color: var(--synString);
 }
-/* Prism also marks inline code "code", so .syn-code-snippet comes after .syn-code. */
+/* Inline code in the text's colour, as rendered Markdown shows it. Prism also marks it "code",
+   so .syn-code-snippet comes after .syn-code. */
 .syn-code-snippet {
-  color: var(--codeTx);
+  color: inherit;
 }
 .syn-bold {
   font-weight: 600;
@@ -386,12 +383,11 @@ a {
   cursor: pointer;
   vertical-align: -2px;
 }
-/* Inline code in its own colour, a step apart from the text around it (the CEO, 2026-12-09). */
+/* Inline code: the text's colour on a grey chip, as GitHub shows it (the CEO, 2026-12-10). */
 .wiki code {
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--raised);
-  color: var(--codeTx);
   font-family: var(--font-mono);
   font-size: 0.88em;
 }
@@ -408,6 +404,12 @@ a {
   padding: 0;
   background: none;
   color: inherit;
+}
+/* Inside a link or a quote, inline code drops its chip: the link's or the quote's colour isn't AA
+   on --raised. */
+.wiki :is(a, blockquote:not(.callout)) code {
+  padding: 0;
+  background: none;
 }
 .wiki img {
   max-width: 100%;

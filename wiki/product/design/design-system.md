@@ -67,8 +67,6 @@ Code in diffs and the Repos file view ([Syntax highlighting](../features/syntax-
 | `--synTag` | `#8DDB8C` | `#116329` | JSX tags, attribute names |
 | `--synConstant` | `#6CB6FF` | `#0550AE` | Constants, symbols, variables, annotations, keys (JSON, TOML, YAML, an object's) |
 
-Inline code has its own colour, `--codeTx` (dark `#FF9D7E`, light `#A8361A`): a warm red-orange, as Slack and Notion show it, so it doesn't read as the blue accent (the CEO, 2026-12-10). Its hue sits between the orange accent's and `--err`'s, apart from both. Rendered Markdown and a highlighted Markdown source use it alike.
-
 ### Accents
 
 `html[data-accent]` picks one; the attribute works on any element, so a Settings swatch shows its own. Each is a fill, its text, and the accent as text (all white ink but amber's):
@@ -115,7 +113,7 @@ Fonts: **the system's UI font** (`system-ui`: San Francisco on a Mac, Segoe UI o
 | Meta mono (paths, branches) | Mono 400 11.5–12.5px, `--tx4` or `--tx3` |
 | Terminal | Mono 400 13px / line-height 1.6 |
 | `<pre>` (YAML, prompt, code) | Mono 400 12.5px / line-height 1.6–1.65 |
-| Inline code (rendered Markdown) | Mono 0.88em, `--codeTx` on `--raised`, radius 5, padding `1px 5px` (the CEO, 2026-12-09: a step apart from the text) |
+| Inline code (rendered Markdown) | Mono 0.88em, the text's colour on `--raised`, radius 5, padding `1px 5px`, as GitHub shows it (the CEO, 2026-12-10). In a link or a plain quote it has no chip and keeps that text's colour, since the link's or the quote's colour falls under 4.5:1 on `--raised` (the CEO, 2026-12-10). A highlighted Markdown source shows inline code in the text's colour too |
 | Folder-tree `<pre>` | Mono 400 13px / line-height 1.7, `white-space: pre` |
 | Callout label | 11.5px / 600 / .05em / uppercase |
 

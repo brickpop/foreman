@@ -1,6 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { ApiError, type Instance } from "../../api/client";
 import { FilesInbox, FilesShared } from "../../api/types/home";
 import { repoName } from "../../app/model";
@@ -15,7 +15,14 @@ import {
 } from "../../app/queries";
 import { branchesOf, worktreeRows } from "../../app/repos";
 import { activelyWorking, containerRuns, hasSession, shellRefusal } from "../../app/sessions";
-import { Chevron, CopyIcon } from "../../components/icons";
+import {
+  Chevron,
+  CopyIcon,
+  FolderIcon,
+  InboxIcon,
+  RepoIcon,
+  SessionIcon,
+} from "../../components/icons";
 import { useToast } from "../../components/Toasts";
 import { CopyButton } from "../../components/ui";
 import { useProject } from "./useProject";
@@ -60,7 +67,7 @@ const trigger =
   "inline-flex shrink-0 items-center gap-1 rounded-md border border-line2 px-2 py-0.5 text-[12px] text-tx3 outline-none hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-focus data-[state=open]:bg-hover data-[state=open]:text-tx";
 const panel = "z-50 rounded-lg border border-line2 bg-panel p-1.5 shadow-overlay";
 const item =
-  "flex cursor-pointer items-center rounded px-2 py-1 text-[13px] text-tx2 outline-none data-[highlighted]:bg-hover data-[highlighted]:text-tx";
+  "flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] text-tx2 outline-none data-[highlighted]:bg-hover data-[highlighted]:text-tx";
 
 /** The header's controls at its right end: the shown agent's, then Project folders ▾. */
 export function HeaderActions({ shown, name }: { shown?: Instance; name: string }) {
@@ -85,8 +92,9 @@ function AgentActions({ shown, name }: { shown: Instance; name: string }) {
 }
 
 /** Worktrees ▾: one flat menu (the CEO, 2026-11-30), a group per repo where the shown agent
- * has a branch checked out, its branch being the header's (AgentBranch): the repo's name as a
- * grey label, then what to do with it, a rule between repos. Radix's menu gives the keys:
+ * has a branch checked out, its branch being the header's (AgentBranch): the repo's name in the
+ * accent's --hueBoxTx (the portal sits under the root's data-accent), then what to do with it,
+ * each with its icon, a rule between repos (the CEO, 2026-12-10). Radix's menu gives the keys:
  * ↑/↓ through the actions, skipping the labels. */
 function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
   const project = useProject();
@@ -116,7 +124,7 @@ function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
               return (
                 <Menu.Group key={w.repo} aria-label={repo} className="flex flex-col">
                   {i > 0 && <Menu.Separator className="my-1 h-px bg-line" />}
-                  <Menu.Label className="px-2 pt-0.5 pb-0.5 text-[11.5px] text-tx3">
+                  <Menu.Label className="px-2 pt-0.5 pb-0.5 font-semibold text-[11.5px] text-hueBoxTx">
                     {repo}
                   </Menu.Label>
                   {canTerminal && (
@@ -124,6 +132,7 @@ function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
                       onSelect={() => terminal.mutate({ instance: shown.id, repo: w.repo })}
                       className={item}
                     >
+                      <SessionIcon size="size-4" />
                       Open in terminal
                     </Menu.Item>
                   )}
@@ -132,6 +141,7 @@ function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
                       onSelect={() => folder.mutate({ instance: shown.id, repo: w.repo })}
                       className={item}
                     >
+                      <FolderIcon open={false} />
                       Open folder
                     </Menu.Item>
                   )}
@@ -141,6 +151,7 @@ function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
                       params={{ project: project.id, repo: w.repo }}
                       search={{ branch: w.branch }}
                     >
+                      <RepoIcon />
                       Show git branch
                     </Link>
                   </Menu.Item>
@@ -216,6 +227,20 @@ function FilesMenu() {
   const { canOpen } = useDesktop();
   const open = useOpenFolder();
   if (!canOpen) return null;
+  const folderItem = (
+    folder: typeof FilesInbox | typeof FilesShared,
+    label: string,
+    icon: ReactNode,
+  ) => (
+    <Menu.Item
+      onSelect={() => open.mutate({ project: project.id, folder })}
+      title={`Open on the desktop: ${project.files}/${folder}`}
+      className={item}
+    >
+      {icon}
+      {label}
+    </Menu.Item>
+  );
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger className={trigger}>
@@ -224,21 +249,8 @@ function FilesMenu() {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content align="end" sideOffset={4} className={`${panel} flex min-w-44 flex-col`}>
-          {(
-            [
-              [FilesInbox, "File inbox"],
-              [FilesShared, "Shared files"],
-            ] as const
-          ).map(([folder, label]) => (
-            <Menu.Item
-              key={folder}
-              onSelect={() => open.mutate({ project: project.id, folder })}
-              title={`Open on the desktop: ${project.files}/${folder}`}
-              className={item}
-            >
-              {label}
-            </Menu.Item>
-          ))}
+          {folderItem(FilesInbox, "File inbox", <InboxIcon size="size-4" />)}
+          {folderItem(FilesShared, "Shared files", <FolderIcon open={false} />)}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

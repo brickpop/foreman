@@ -59,6 +59,11 @@ async function press(el: Element, key: string) {
 }
 
 const items = () => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent);
+/** Whether every item shows an icon before its name, hidden from screen readers. */
+const iconsFirst = () =>
+  [...document.querySelectorAll('[role="menuitem"]')].every(
+    (e) => e.firstElementChild?.matches('svg[aria-hidden="true"]') ?? false,
+  );
 
 it("lists each worktree's actions under its repo's name, in one flat menu", async () => {
   const repo = (id: string) => ({
@@ -90,6 +95,7 @@ it("lists each worktree's actions under its repo's name, in one flat menu", asyn
     ["Open in terminal", "Open folder", "Show git branch"],
     ["Open in terminal", "Open folder", "Show git branch"],
   ]);
+  expect(iconsFirst()).toBe(true);
   expect(document.querySelectorAll('[role="separator"]')).toHaveLength(1);
   expect(document.querySelector('[role="menu"] [title]')).toBeNull();
 });
@@ -109,4 +115,5 @@ it("lists the project's folders, File inbox first", async () => {
   );
   await press(buttons("Project folders")[0], "Enter");
   expect(items()).toEqual(["File inbox", "Shared files"]);
+  expect(iconsFirst()).toBe(true);
 });

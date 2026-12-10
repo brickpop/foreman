@@ -26,13 +26,13 @@ Plain Mono 12px `--tx3` text with the copy icon on its right, one button: a clic
 
 Two bordered buttons (radius 6, 12px `--tx3`, a `▾`), opened by a click, Enter or Space:
 
-- **Worktrees ▾**: one flat menu, no submenus (the CEO, 2026-11-30), a group per code repo where the shown agent has a branch checked out, in the repos' order: the repo's name as a small grey label (11.5px `--tx3`, not a menu item, no tooltip; the CEO, 2026-11-28: the branch, the header's, isn't repeated), then its actions, a `--line` rule between repos. ↑/↓ move through the actions, skipping the labels; screen readers hear each group by its repo's name:
-  - **Open in terminal** opens a terminal at the worktree (`POST /api/desktop/terminal {instance, repo}`).
-  - **Open folder** opens the worktree in the file manager (`POST /api/desktop/open {instance, repo}`).
-  - **Show git branch** opens the repo's page on that branch.
+- **Worktrees ▾**: one flat menu, no submenus (the CEO, 2026-11-30), a group per code repo where the shown agent has a branch checked out, in the repos' order. Each group starts with the repo's name as a small label: semibold 11.5px in the accent's `--hueBoxTx`, the same for every repo (the CEO, 2026-12-10). It is not a menu item and has no tooltip (the CEO, 2026-11-28: the branch, the header's, isn't repeated). Then come its actions, each with its icon before it, a `--line` rule between repos. ↑/↓ move through the actions, skipping the labels; screen readers hear each group by its repo's name:
+  - **Open in terminal** (a terminal window, `SessionIcon`) opens a terminal at the worktree (`POST /api/desktop/terminal {instance, repo}`).
+  - **Open folder** (a closed folder) opens the worktree in the file manager (`POST /api/desktop/open {instance, repo}`).
+  - **Show git branch** (the repos icon, `RepoIcon`) opens the repo's page on that branch.
 
   With no branch yet: "No branch checked out yet". Open in terminal and Open folder show only where the machine can open them (`GET /api/desktop` → `canTerminal`, `canOpen`). Where either action shows, while the agent is at work (starting or running; not idle, awaiting the CEO, queued, asleep, done or stopped), one short line under the repos (12px `--tx3`, a `--line` rule above) says these are the agent's live worktrees, since a shell there can run what the agent planted (the CEO, 2026-11-28: said, not blocked): `Live worktrees: the agent is actively working on them.`
-- **Project folders ▾** (the CEO, 2026-11-30): **File inbox** first (`projects/<project>/files/inbox/`, the CEO's files for the agents), then **Shared files** (`projects/<project>/files/shared/`, the agents' own), opened on the desktop, each made if missing so the CEO can drop files in before the agent first runs ([Project config → The project's folder](../models/project-config.md#the-projects-folder)). Shown only where the machine can open folders.
+- **Project folders ▾** (the CEO, 2026-11-30): **File inbox** first (`projects/<project>/files/inbox/`, the CEO's files for the agents), then **Shared files** (`projects/<project>/files/shared/`, the agents' own), each with its icon (the Inbox's tray, a closed folder; the CEO, 2026-12-10), opened on the desktop, each made if missing so the CEO can drop files in before the agent first runs ([Project config → The project's folder](../models/project-config.md#the-projects-folder)). Shown only where the machine can open folders.
 
 The UI names what to open (an agent and a repo, or a project's folder), never a path: the server works it out and checks it ([Security → Opening folders](../architecture/security.md#opening-folders)).
 

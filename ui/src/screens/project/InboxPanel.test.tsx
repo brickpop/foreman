@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import type { ForemanClient, Project, Request, Review } from "../../api/client";
 import { ClientContext } from "../../api/client";
 import type { Held } from "../../app/inbox";
-import { button, click, render } from "../../test/dom";
+import { button, click, render, spacing, titleStart } from "../../test/dom";
 import { InboxPanel } from "./InboxPanel";
 
 const shared = vi.hoisted(() => ({
@@ -124,6 +124,9 @@ it("shows Done open, its first 10, then Show more, which brings the rest and its
   );
   expect(entries()).toHaveLength(11);
   expect(previewedTitle()).toBe("Ship it?");
+  // Show more starts where the rows' titles start, as in Topics.
+  expect(titleStart(entries()[0])).toBe(28);
+  expect(spacing(button("Show 4 more"), "pl")).toBe(28);
   await click(button("Show 4 more"));
   await act(async () => new Promise<void>((r) => requestAnimationFrame(() => r())));
   expect(entries()).toHaveLength(15);

@@ -117,3 +117,18 @@ export function escapingScrollers(root: Element): Element[] {
     return passed;
   });
 }
+
+/** A Tailwind spacing class's pixels on an element (`pl-7` is 28), 0 without one. It reads
+ * spacing-scale classes only (number × 4): happy-dom has no layout, and an arbitrary value such as
+ * `w-[10px]` gives NaN. */
+export function spacing(el: Element | null | undefined, prefix: string): number {
+  const c = [...(el?.classList ?? [])].find((k) => k.startsWith(`${prefix}-`));
+  return c ? Number(c.slice(prefix.length + 1)) * 4 : 0;
+}
+
+/** Where a side list row's title starts, in pixels: the row's padding, its RowDot column's width
+ * and room, the row's gap (Inbox and Topics rows; ShowMore starts there too). */
+export function titleStart(row: Element | null | undefined): number {
+  const dot = row?.firstElementChild;
+  return spacing(row, "px") + spacing(dot, "w") + spacing(dot, "mr") + spacing(row, "gap");
+}

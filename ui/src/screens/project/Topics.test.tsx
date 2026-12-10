@@ -22,6 +22,8 @@ import {
   escapingScrollers,
   field,
   render,
+  spacing,
+  titleStart,
   type,
 } from "../../test/dom";
 
@@ -1123,6 +1125,14 @@ describe("a long list", () => {
     expect(button("Show more")).toBeTruthy();
   });
 
+  it("starts Show more where the rows' titles start", async () => {
+    topics = many(13, "free", 100);
+    await show(<TopicsPanel onPicked={() => {}} />);
+    const title = titleStart(document.querySelector("[data-topic]"));
+    expect(title).toBe(28);
+    expect(spacing(button("Show more"), "pl")).toBe(title);
+  });
+
   it("shows every match while the filter has words, with no Show more", async () => {
     topics = many(13, "free", 100);
     await show(<TopicsPanel onPicked={() => {}} />);
@@ -1138,7 +1148,7 @@ it("marks an unread row with a dot on its left, read rows a ring; second lines i
   for (const r of document.querySelectorAll<HTMLElement>("[data-topic]")) {
     // The left column is there on every row, so titles line up.
     const column = r.firstElementChild as HTMLElement;
-    expect(column.classList.contains("w-2")).toBe(true);
+    expect(column.classList.contains("w-2.5")).toBe(true);
     const title = r.querySelector(".line-clamp-2");
     expect(title?.classList.contains("text-tx")).toBe(true);
     // No hue or amber: the dot is the row's only colour.

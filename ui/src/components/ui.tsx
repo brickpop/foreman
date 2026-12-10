@@ -599,13 +599,16 @@ export function DropHint() {
 /** A side list row's mark, in a column on its left by the title's first line (`className` sets the
  * title's size, so the column is one of its lines high): filled when the row is for the CEO
  * (unread, needs you), else a ring, so every row has one and every title starts at the same place
- * (the CEO and Dessy, 2026-12-09). */
+ * (the CEO and Dessy, 2026-12-09). The smallest clearly noticeable size (the CEO, 2026-12-10): 10px
+ * with a 2px ring (Dessy, on screen), and 2px more room before the title than the row's gap:
+ * titles start 28px in (ShowMore). */
 export function RowDot({ filled, className }: { filled: boolean; className: string }) {
   return (
-    <span aria-hidden="true" className={`flex h-[1lh] w-2 shrink-0 items-center ${className}`}>
-      <span
-        className={`size-2 rounded-full border-[1.5px] border-accTx ${filled ? "bg-accTx" : ""}`}
-      />
+    <span
+      aria-hidden="true"
+      className={`mr-0.5 flex h-[1lh] w-2.5 shrink-0 items-center ${className}`}
+    >
+      <span className={`size-2.5 rounded-full border-2 border-accTx ${filled ? "bg-accTx" : ""}`} />
     </span>
   );
 }
@@ -617,8 +620,9 @@ export function ShowMore({ onClick, children }: { onClick: () => void; children:
     <button
       type="button"
       onClick={onClick}
-      // Starts where the rows' titles start: the row's padding, the dot's column and its gap.
-      className="mt-2 flex h-7 items-center rounded-md pr-2 pl-6 text-left text-[12.5px] font-medium text-accTx outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
+      // Starts where the rows' titles start (28px): the row's padding (8), the dot's column and
+      // its room (12), the row's gap (8).
+      className="mt-2 flex h-7 items-center rounded-md pr-2 pl-7 text-left text-[12.5px] font-medium text-accTx outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
     >
       {children}
     </button>

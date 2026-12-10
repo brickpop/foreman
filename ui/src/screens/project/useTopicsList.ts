@@ -24,7 +24,13 @@ export function useTopicsList() {
   const search: { topic?: number; deployment?: string } = useSearch({ strict: false });
   const earlier = search.deployment;
   const list = useTopics(project.id, earlier);
-  const cards = (useBoards(project.id).data ?? []).flatMap((b) => b.cards);
+  const boards = useBoards(project.id);
+  const cards = (boards.data ?? []).flatMap((b) => b.cards);
+  // The sections wait for the boards' first answer too: a done card's topic is archived, and shown
+  // under Active topics first it would jump away under the pointer. Boards that fail don't hold the
+  // list up: nothing is archived then. (Not isPending: a failed query refetched goes back to
+  // pending, and the list would blink back to loading.)
+  const loading = list.isPending || !boards.isFetched;
   const kept = useSyncExternalStore(
     (l) => {
       listeners.add(l);
@@ -33,13 +39,18 @@ export function useTopicsList() {
     () => held[project.id],
   );
   const topics = list.data ?? [];
-  const sections = topicSections(topics, new Date());
-  const ordered = [...sections.topics, ...sections.direct, ...sections.earlier];
+  const sections = topicSections(topics, cards, new Date());
+  const ordered = [
+    ...sections.topics,
+    ...sections.direct,
+    ...sections.earlier,
+    ...sections.archived,
+  ];
   const pickedId = search.topic;
   const picked = pickedId === undefined ? undefined : topics.find((t) => t.id === pickedId);
   // Nothing picked: the one held, else the first with unread posts.
   const previewed =
-    pickedId !== undefined
+    pickedId !== undefined || loading
       ? undefined
       : (topics.find((t) => t.id === kept) ?? ordered.find((t) => t.unread));
   // Kept, so it stays previewed as its unread state changes.
@@ -51,6 +62,8 @@ export function useTopicsList() {
   return {
     ...people,
     list,
+    /** The list or the boards still loading. */
+    loading,
     topics,
     cards,
     /** A stopped deployment whose DMs the list shows (read-only), from the URL. */

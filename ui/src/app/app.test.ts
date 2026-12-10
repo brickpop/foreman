@@ -6,12 +6,15 @@ const project = (id: string, name = "") => ({ id, name }) as Project;
 const team = (id: string, name: string) => ({ id, config: { name } }) as Team;
 
 describe("staleKeys", () => {
-  it("refreshes a project's topics on a post or a read there", () => {
+  it("refreshes a project's topics on a post, a read or a topic opened there", () => {
     const post = { projectId: "ledger", topicId: 7, post: {} };
     expect(staleKeys({ type: "topic.post", data: post })).toEqual([["topics", "ledger"]]);
     expect(
       staleKeys({ type: "topic.read", data: { projectId: "ledger", topicId: 7, readId: 9 } }),
     ).toEqual([["topics", "ledger"]]);
+    expect(staleKeys({ type: "topic.opened", data: { projectId: "ledger", topicId: 8 } })).toEqual([
+      ["topics", "ledger"],
+    ]);
   });
 
   it("invalidates what each event touches", () => {

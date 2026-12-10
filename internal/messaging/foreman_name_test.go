@@ -16,7 +16,7 @@ func TestNoCardTopicTakesForemansName(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(hq, "backlog", "foreman.md"), []byte("---\ntype: task\n---\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = f.m.OpenTopic(ctx, "ledger", NewTopic{Card: "foreman", Text: "hi", Tags: []string{"mara@ledger"}})
+	_, _ = f.m.OpenTopic(ctx, "ledger", NewTopic{Card: "foreman"})
 	if err := f.m.Notify(ctx, "atlas@ledger", "foreman", "tove@ledger", "", "merged"); err != nil {
 		t.Fatal(err)
 	}

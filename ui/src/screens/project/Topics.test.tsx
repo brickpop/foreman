@@ -28,7 +28,7 @@ import {
 // The Topics section as the CEO uses it: its list in the side panel, a topic beside it, and the
 // composer, on an in-memory server that answers as research/topics-adr.md §6 says.
 
-let search: { topic?: number; post?: number; deployment?: string } = {};
+let search: { topic?: number; post?: number; deployment?: string; compose?: true } = {};
 const navigate = vi.fn((to: { search?: typeof search }) => {
   search = to.search ?? {};
 });
@@ -105,6 +105,7 @@ const topic = (id: number, more: Partial<Topic> = {}): Topic => ({
   members: ["leady@ledger", "revy@ledger"],
   posts: 3,
   last: { author: "leady@ledger", text: `Last of ${id}`, at: minutesAgo(id) },
+  activeAt: minutesAgo(id),
   unread: false,
   readId: 0,
   waiting: [],
@@ -118,12 +119,18 @@ let deployed: boolean;
 let repos: { id: string; branches: { name: string }[] }[];
 let stopped: unknown[];
 let endInView: boolean;
+/** The boards' cards: a card topic is archived when its card is done. */
+let cards: { path: string; column: string; title: string }[];
+/** The boards' answer: at once unless a test holds it. */
+let boards: () => Promise<unknown>;
 
 beforeEach(() => {
   search = {};
   deployed = true;
   repos = [];
   stopped = [];
+  cards = [];
+  boards = async () => [{ cards }];
   topics = [
     topic(1, { title: "Release plan", unread: true, readId: 11 }),
     topic(2, {
@@ -212,7 +219,7 @@ async function show(
       stoppedDeployments: async () => stopped,
       instances: async () => [],
     },
-    wiki: { boards: async () => [] },
+    wiki: { boards: () => boards() },
     requests: { list: async () => [] },
     repos: { list: async () => repos },
   } as unknown as ForemanClient;
@@ -475,6 +482,126 @@ it("says a topic in the URL is gone, and a list that fails, with Try again", asy
   expect(button("Try again")).toBeTruthy();
 });
 
+describe("Archived topics", () => {
+  const done = (id: number, more: Partial<Topic> = {}) =>
+    topic(id, {
+      kind: "card",
+      title: undefined,
+      name: `done-${id}`,
+      cardPath: `backlog/done-${id}.md`,
+      ...more,
+    });
+  beforeEach(() => {
+    cards = [
+      { path: "backlog/done-5.md", column: "done", title: "Shipped login" },
+      { path: "backlog/done-6.md", column: "done", title: "Shipped export" },
+    ];
+    topics = [...topics, done(5), done(6, { unread: true })];
+  });
+  const panel = () => show(<TopicsPanel onPicked={() => {}} />);
+  const sectionTitles = () =>
+    [...document.querySelectorAll("h2")].map((h) => h.textContent?.replace(/\d+$/, ""));
+
+  it("comes last, collapsed, still showing a topic that needs the CEO", async () => {
+    await panel();
+    expect(sectionTitles()).toEqual(["Active topics", "Archived topics"]);
+    const toggle = button("Archived topics");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // Unread: it stays in view, so the rail's dot never points at a hidden topic.
+    expect(row("Shipped export")).toBeTruthy();
+    expect(row("Shipped login")).toBeUndefined();
+    await click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(row("Shipped login")).toBeTruthy();
+    expect(text()).not.toContain("Show more");
+  });
+
+  it("opens while the filter has words, and goes back as it was once cleared", async () => {
+    await panel();
+    await type(field("Filter topics"), "login");
+    expect(row("Shipped login")).toBeTruthy();
+    expect(row("Release plan")).toBeUndefined();
+    await type(field("Filter topics"), "");
+    expect(row("Shipped login")).toBeUndefined();
+    expect(button("Archived topics").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("never shows a done card's topic under Active topics while the boards load", async () => {
+    let answer: () => void = () => {};
+    boards = () => new Promise((resolve) => (answer = () => resolve([{ cards }])));
+    await panel();
+    expect(row("done-5")).toBeUndefined();
+    expect(row("Release plan")).toBeUndefined();
+    await act(async () => answer());
+    for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect(sectionTitles()).toEqual(["Active topics", "Archived topics"]);
+    expect(row("Shipped login")).toBeUndefined();
+  });
+
+  it("goes on with nothing archived when the boards fail", async () => {
+    let asked = 0;
+    boards = async () => {
+      asked += 1;
+      throw new ApiError("The HQ can't be read.", "INTERNAL");
+    };
+    await panel();
+    expect(sectionTitles()).toEqual(["Active topics"]);
+    expect(row("done-5")).toBeTruthy();
+    // Asked once, by the list: not again by each row as it shows.
+    expect(asked).toBe(1);
+    await type(field("Filter topics"), "done");
+    await type(field("Filter topics"), "");
+    expect(asked).toBe(1);
+  });
+
+  it("brings a topic back to Active topics when its card reopens", async () => {
+    cards[0].column = "in-progress";
+    await panel();
+    expect(row("Shipped login")).toBeTruthy();
+    expect(sectionTitles()[0]).toBe("Active topics");
+  });
+});
+
+it("starts the panel with the filter and +, which opens New topic", async () => {
+  await show(<TopicsPanel onPicked={() => {}} />);
+  expect(document.querySelector("h2")?.textContent).not.toBe("Topics");
+  const plus = button("New topic");
+  await click(plus);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("New topic");
+});
+
+it("keeps + reachable with no team, off, its reason in its tooltip", async () => {
+  deployed = false;
+  await show(<TopicsPanel onPicked={() => {}} />);
+  const plus = button("New topic");
+  expect(plus.getAttribute("aria-disabled")).toBe("true");
+  expect(plus.disabled).toBe(false);
+  await click(plus);
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("says what to do on a page with nothing to show", async () => {
+  topics = [topic(2, { title: "Auth cleanup" })];
+  await show(<Topics />);
+  expect(text()).toContain("All read");
+  expect(text()).toContain("Pick a topic on the left, or start a new one.");
+  await click(button("New topic"));
+  expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+});
+
+it("says there are no topics yet, once, on the page", async () => {
+  topics = [];
+  await show();
+  expect(text().match(/No topics yet/g)).toHaveLength(1);
+  expect(text()).toContain(
+    "Start a topic for any subject. A card gets its own topic with its first comment.",
+  );
+  deployed = false;
+  await show(<Topics />);
+  expect(text()).toContain("No team is on Ledger: deploy one to write here.");
+  expect(button("Deploy a team")).toBeTruthy();
+});
+
 it("offers Deploy a team in place of the composer while no team is on the project", async () => {
   deployed = false;
   await show();
@@ -483,30 +610,71 @@ it("offers Deploy a team in place of the composer while no team is on the projec
   expect(document.querySelector('[aria-label="Post"]')).toBeNull();
 });
 
-it("opens a free topic named from its title; a taken name is refused under Title", async () => {
+it("opens a free topic with its title alone, empty, the keyboard in its composer", async () => {
+  api.create = vi.fn(async (_p, body: { title?: string }) => {
+    const t = topic(3, { title: body.title, posts: 0, last: undefined, activeAt: minutesAgo(0) });
+    topics = [...topics, t];
+    return t;
+  });
+  const { again } = await show();
+  await click(button("New topic"));
+  // One line: a pasted line break is a space.
+  await type(field("Title"), "Release\nplan");
+  expect(field("Title").value).toBe("Release plan");
+  expect(text()).toContain("Its name: ceo:release-plan");
+  // No first post and no To chips: those are written in the topic.
+  expect(document.querySelectorAll('[role="dialog"] textarea')).toHaveLength(1);
+  expect(document.querySelector('[role="dialog"] [aria-pressed]')).toBeNull();
+  await act(async () => {
+    field("Title").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  expect(api.create).toHaveBeenCalledWith("ledger", { title: "Release plan" });
+  // The focus goes with the navigation, and the URL drops it once taken.
+  expect(navigate).toHaveBeenCalledWith(
+    expect.objectContaining({ search: { topic: 3, compose: true } }),
+  );
+  await again();
+  expect(text()).toContain("No posts yet. Write the first one below.");
+  expect(row("Release plan")?.textContent).toContain("No posts yet");
+  expect(document.activeElement).toBe(field("Post"));
+  expect(search.compose).toBeUndefined();
+});
+
+it("refuses a taken title under Title, and offers to open the topic that has it", async () => {
   api.create = vi.fn(async () => {
     throw new ApiError(
       "A topic named ceo:release-plan exists already: write in it, or pick another title.",
       "EXISTS",
       "title",
+      1,
     );
   });
   await show();
   await click(button("New topic"));
   await type(field("Title"), "Release plan");
-  expect(text()).toContain("Its name: ceo:release-plan");
-  await type(field("First post"), "Dates?");
   await click(button("Create"));
-  expect(api.create).toHaveBeenCalledWith("ledger", {
-    title: "Release plan",
-    text: "Dates?",
-    tags: ["leady@ledger"],
-  });
   expect(field("Title").getAttribute("aria-invalid")).toBe("true");
   expect(text()).toContain("A topic named ceo:release-plan exists already");
   expect(button("Create").disabled).toBe(true);
-  await type(field("Title"), "Release dates");
+  await click(button("Open it"));
+  expect(search).toEqual({ topic: 1 });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("counts a long title down from 70 characters, as the server does, and refuses it over 80", async () => {
+  await show();
+  await click(button("New topic"));
+  // An emoji is one character, as the server counts (code points).
+  await type(field("Title"), "🎉".repeat(72));
+  expect(text()).toContain("8 left");
+  // Trimmed first, as the server does: a trailing space doesn't count.
+  await type(field("Title"), `${"x".repeat(80)} `);
+  expect(field("Title").getAttribute("aria-invalid")).toBeNull();
   expect(button("Create").disabled).toBe(false);
+  await type(field("Title"), "x".repeat(81));
+  expect(text()).toContain("Too long: at most 80 characters.");
+  expect(field("Title").getAttribute("aria-invalid")).toBe("true");
+  expect(button("Create").disabled).toBe(true);
 });
 
 it("shows a card's 5 newest comments, with a way to all of them", async () => {
@@ -521,16 +689,23 @@ it("shows a card's 5 newest comments, with a way to all of them", async () => {
   expect(text()).toContain("Show all 6 in Topics");
 });
 
-it("starts a card's topic with its first comment", async () => {
+it("starts a card's topic with its first comment: the topic, then the comment in it", async () => {
   await show(<CardComments path="backlog/new-card.md" />);
   expect(text()).toContain("No comments yet.");
   await type(field("Post"), "Who takes this?");
   await click(button("Send"));
-  expect(api.create).toHaveBeenCalledWith("ledger", {
-    card: "new-card",
-    text: "Who takes this?",
-    tags: ["leady@ledger"],
+  expect(api.create).toHaveBeenCalledWith("ledger", { card: "new-card" });
+  expect(api.post).toHaveBeenCalledWith("ledger", 3, "Who takes this?", ["leady@ledger"]);
+});
+
+it("posts a card's first comment in its topic when one was made meanwhile", async () => {
+  api.create = vi.fn(async () => {
+    throw new ApiError("The card new-card has a topic already.", "EXISTS", "card", 8);
   });
+  await show(<CardComments path="backlog/new-card.md" />);
+  await type(field("Post"), "Who takes this?");
+  await click(button("Send"));
+  expect(api.post).toHaveBeenCalledWith("ledger", 8, "Who takes this?", ["leady@ledger"]);
 });
 
 // Where each link goes: components/topics/PostView.test.tsx.
@@ -672,6 +847,7 @@ it("finds quiet topics too while the filter has words; lists stopped teams with 
     topic(5, {
       title: "Old plan",
       last: { author: "leady@ledger", text: "", at: minutesAgo(60 * 24 * 9) },
+      activeAt: minutesAgo(60 * 24 * 9),
     }),
   );
   stopped = [
@@ -686,7 +862,7 @@ it("finds quiet topics too while the filter has words; lists stopped teams with 
   await show();
   expect(row("Old plan")).toBeUndefined();
   expect(button("Show more")).toBeTruthy();
-  await type(field("Find a topic"), "old");
+  await type(field("Filter topics"), "old");
   expect(row("Old plan")).toBeTruthy();
 
   await click(button("Earlier teams"));
@@ -715,7 +891,7 @@ it("names a gone card's topic by its slug, marked, with nothing pointing at the 
   // Nothing under the bar points at the card any more.
   expect(text()).not.toContain("Open card");
   // The filter still finds it by its slug.
-  await type(field("Find a topic"), "admin-plugin");
+  await type(field("Filter topics"), "admin-plugin");
   expect(row("admin-plugin-build")).toBeTruthy();
   expect(row("Release plan")).toBeUndefined();
 });
@@ -727,6 +903,9 @@ it("mutes a gone card's marker on a row not picked, --tx2 on hover", async () =>
   ];
   search = { topic: 1 };
   await show();
+  // A gone card's topic is archived: under Archived topics, collapsed.
+  expect(row("admin-plugin-build")).toBeUndefined();
+  await click(button("Archived topics"));
   const marker = [...(row("admin-plugin-build")?.querySelectorAll("span") ?? [])].find(
     (s) => s.textContent === " (card removed)",
   );
@@ -886,6 +1065,7 @@ describe("a long list", () => {
         kind,
         members: [],
         last: { author: "leady@ledger", text: "", at: minutesAgo(from + i) },
+        activeAt: minutesAgo(from + i),
       }),
     );
   /** The places of the free topics showing, in order. */
@@ -946,7 +1126,7 @@ describe("a long list", () => {
   it("shows every match while the filter has words, with no Show more", async () => {
     topics = many(13, "free", 100);
     await show(<TopicsPanel onPicked={() => {}} />);
-    await type(field("Find a topic"), "free");
+    await type(field("Filter topics"), "free");
     expect(shownFree()).toHaveLength(13);
     expect(buttons("Show more")).toEqual([]);
   });
@@ -996,6 +1176,7 @@ it("gives each row its whole title as a tooltip, a gone card's with its marker",
     topic(3, { kind: "card", title: undefined, name: "admin-plugin-build", cardPath: undefined }),
   ];
   await show(<TopicsPanel onPicked={() => {}} />);
+  await click(button("Archived topics"));
   expect(row("Release plan")?.title).toBe("Release plan");
   expect(row("admin-plugin-build")?.title).toBe("admin-plugin-build (card removed)");
 });
@@ -1041,4 +1222,11 @@ it("keeps every hidden label of a topic page inside the scroll it sits in", asyn
   );
   expect(document.querySelectorAll("article .sr-only").length).toBeGreaterThan(2);
   expect(escapingScrollers(document.body)).toEqual([]);
+});
+
+it("keeps its rows links that can't be dragged away, as the rail's", async () => {
+  await show(<TopicsPanel onPicked={() => {}} />);
+  const rows = [...document.querySelectorAll("[data-topic]")];
+  expect(rows.length).toBeGreaterThan(0);
+  for (const r of rows) expect(r.getAttribute("draggable")).toBe("false");
 });

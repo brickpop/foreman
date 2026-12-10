@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -201,34 +202,68 @@ func TestAPostAsThePageShowsIt(t *testing.T) {
 	}
 }
 
-// The CEO opens a free topic, ceo:<slug of its title>, or a card's, with its
-// first post; its tags wait for their agents, and reach them.
+// The CEO opens a free topic, ceo:<slug of its title>, or a card's, with no
+// post: the CEO's list shows it, active since its creation, and every other
+// tab hears of it (topic.opened); agents don't list it, and read it as "No
+// posts yet". Its first post goes in as any other. A name taken is refused
+// with the topic that has it.
 func TestTheCEOOpensATopic(t *testing.T) {
 	f := newFixture(t)
-	f.setStatus("tove@ledger", "idle")
-	topic, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: " Café: the Q3 plan ", Text: "draft it", Tags: []string{"tove@ledger"}})
+	before := time.Now().UTC().Add(-time.Second)
+	topic, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: " Café: the Q3 plan "})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if topic.Name != "ceo:cafe-the-q3-plan" || topic.Kind != "free" || topic.Title != "Café: the Q3 plan" || topic.Posts != 1 || topic.Unread ||
-		topic.Last.Author != "ceo" || len(topic.Waiting) != 1 || topic.Waiting[0].Instance != "tove@ledger" {
+	active, _ := time.Parse(time.RFC3339Nano, topic.ActiveAt)
+	if topic.Name != "ceo:cafe-the-q3-plan" || topic.Kind != "free" || topic.Title != "Café: the Q3 plan" || topic.Posts != 0 || topic.Unread ||
+		topic.Last != nil || len(topic.Waiting) != 0 || active.Before(before) {
 		t.Errorf("topic %+v", topic)
+	}
+	if got := f.published("topic.opened"); len(got) != 1 || got[0].Data.(TopicOpenedEvent) != (TopicOpenedEvent{ProjectID: "ledger", TopicID: topic.ID}) {
+		t.Errorf("topic.opened %+v", got)
+	}
+	if got := f.published("topic.post"); len(got) != 0 {
+		t.Errorf("topic.post %+v for a topic with no post", got)
+	}
+	if list, _ := f.m.ListTopics(ctx, "ledger", ""); len(list) != 1 || list[0].ID != topic.ID || list[0].ActiveAt != topic.ActiveAt {
+		t.Errorf("the CEO's list %+v", list)
+	}
+	if got := f.ok("mara@ledger", "topics", nil); strings.Contains(got, "ceo:cafe") {
+		t.Errorf("agents list the empty topic:\n%s", got)
+	}
+	if got := f.ok("mara@ledger", "read", map[string]any{"target": "ceo:cafe-the-q3-plan"}); got != "No posts yet in ceo:cafe-the-q3-plan." {
+		t.Errorf("read %q", got)
+	}
+
+	f.setStatus("tove@ledger", "idle")
+	if _, err := f.m.PostIn(ctx, "ledger", topic.ID, NewPost{Text: "draft it", Tags: []string{"tove@ledger"}}); err != nil {
+		t.Fatal(err)
 	}
 	f.eventually("delivered", func() bool { return f.s.of("tove@ledger") != "" })
 	if got := f.s.of("tove@ledger"); !strings.HasPrefix(got, `#1 in ceo:cafe-the-q3-plan from the CEO (tag): "draft it"`) {
 		t.Errorf("typed %q", got)
 	}
-	_, err = f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Cafe the Q3 plan!", Text: "again", Tags: []string{"tove@ledger"}})
-	refusedField(t, err, "title", true)
+	if got := f.ok("mara@ledger", "topics", nil); !strings.Contains(got, "ceo:cafe-the-q3-plan · free · last post") {
+		t.Errorf("agents don't list it once it has a post:\n%s", got)
+	}
 
-	card, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Card: "cal", Text: "how is it going?", Tags: []string{"mara@ledger"}})
-	if err != nil || card.Name != "cal" || card.Kind != "card" || card.CardPath != "backlog/cal.md" || card.Title != "" {
+	_, err = f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Cafe the Q3 plan!"})
+	refusedField(t, err, "title", true)
+	var taken *TakenError
+	if !errors.As(err, &taken) || taken.Topic != topic.ID {
+		t.Errorf("a taken title %v: want the topic %d", err, topic.ID)
+	}
+	card, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Card: "cal"})
+	if err != nil || card.Name != "cal" || card.Kind != "card" || card.CardPath != "backlog/cal.md" || card.Title != "" || card.Posts != 0 {
 		t.Errorf("card %+v %v", card, err)
 	}
-	_, err = f.m.OpenTopic(ctx, "ledger", NewTopic{Card: "cal", Text: "again", Tags: []string{"mara@ledger"}})
+	_, err = f.m.OpenTopic(ctx, "ledger", NewTopic{Card: "cal"})
 	refusedField(t, err, "card", true)
+	if !errors.As(err, &taken) || taken.Topic != card.ID {
+		t.Errorf("a taken card %v: want the topic %d", err, card.ID)
+	}
 
-	ok := NewTopic{Title: "Plan", Text: "go", Tags: []string{"tove@ledger"}}
+	ok := NewTopic{Title: "Plan"}
 	for _, c := range []struct {
 		change func(*NewTopic)
 		field  string
@@ -240,14 +275,6 @@ func TestTheCEOOpensATopic(t *testing.T) {
 		{func(n *NewTopic) { n.Title = "a \x1b[2J title" }, "title"},
 		{func(n *NewTopic) { n.Title, n.Card = "", "nope" }, "card"},
 		{func(n *NewTopic) { n.Title, n.Card = "", "../secrets" }, "card"},
-		{func(n *NewTopic) { n.Text = " " }, "text"},
-		{func(n *NewTopic) { n.Text = strings.Repeat("x", MaxPost+1) }, "text"},
-		{func(n *NewTopic) { n.Text = "ok\x15" }, "text"},
-		{func(n *NewTopic) { n.Back = 11 }, "back"},
-		{func(n *NewTopic) { n.Back = -1 }, "back"},
-		{func(n *NewTopic) { n.Tags = nil }, "tags"},
-		{func(n *NewTopic) { n.Tags = []string{"rhea@ledger"} }, "tags"},
-		{func(n *NewTopic) { n.Tags = []string{"tove"} }, "tags"},
 	} {
 		n := ok
 		c.change(&n)
@@ -260,8 +287,55 @@ func TestTheCEOOpensATopic(t *testing.T) {
 	if _, err := f.m.OpenTopic(ctx, "nowhere", ok); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("an unknown project: %v", err)
 	}
-	if len(f.published("topic.post")) != 2 {
-		t.Errorf("topic.post %+v, want one per first post", f.published("topic.post"))
+}
+
+// goneAfterTaken is the topics table, whose name is taken on Open and gone
+// by the lookup after: a topic removed in between.
+type goneAfterTaken struct{ store.Topics }
+
+func (goneAfterTaken) Open(context.Context, *store.Topic) error { return store.ErrExists }
+func (goneAfterTaken) ByName(context.Context, string, string, string) (store.Topic, error) {
+	return store.Topic{}, store.ErrNotFound
+}
+
+// A name taken, its topic gone by the lookup that follows: still taken (a
+// 409), with no topic to open, never an error of Foreman's.
+func TestATakenNameWhoseTopicWent(t *testing.T) {
+	f := newFixture(t)
+	f.m.Topics = goneAfterTaken{f.db.Topics()}
+	_, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Plan"})
+	refusedField(t, err, "title", true)
+	var taken *TakenError
+	if !errors.As(err, &taken) || taken.Topic != 0 || taken.Details() != nil {
+		t.Errorf("%v: want no topic", err)
+	}
+}
+
+// The list is sorted by activeAt: a topic opened just now comes before one
+// whose last post is older, and drops below it once that topic has a newer
+// post.
+func TestTopicsSortByActivity(t *testing.T) {
+	f := newFixture(t)
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "first"})
+	time.Sleep(5 * time.Millisecond)
+	if _, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Plan"}); err != nil {
+		t.Fatal(err)
+	}
+	names := func() []string {
+		list, _ := f.m.ListTopics(ctx, "ledger", "")
+		var out []string
+		for _, topic := range list {
+			out = append(out, topic.Name)
+		}
+		return out
+	}
+	if got := names(); !slices.Equal(got, []string{"ceo:plan", "cal"}) {
+		t.Errorf("order %q: the empty topic opened last comes first", got)
+	}
+	time.Sleep(5 * time.Millisecond)
+	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "second"})
+	if got := names(); !slices.Equal(got, []string{"cal", "ceo:plan"}) {
+		t.Errorf("order %q: cal posted in since", got)
 	}
 }
 
@@ -270,7 +344,7 @@ func TestTheCEOOpensATopic(t *testing.T) {
 func TestTheCEOsTitleLength(t *testing.T) {
 	f := newFixture(t)
 	title := strings.Repeat("word ", 16) // 80 characters, with the last space
-	topic, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: title, Text: "go", Tags: []string{"tove@ledger"}})
+	topic, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: title})
 	if err != nil || len(topic.Name) > len("ceo:")+maxSlug || strings.HasSuffix(topic.Name, "-") {
 		t.Errorf("%+v %v", topic, err)
 	}
@@ -496,7 +570,7 @@ func TestTheCEOStopsWaiting(t *testing.T) {
 	refusedField(t, err, "instance", false)
 	_, err = f.m.StopWaiting(ctx, "ledger", cal.ID, post.ID, "ivo@ledger")
 	refusedField(t, err, "instance", false)
-	other, _ := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Elsewhere", Text: "x", Tags: []string{"tove@ledger"}})
+	other, _ := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Elsewhere"})
 	if _, err := f.m.StopWaiting(ctx, "ledger", other.ID, post.ID, "tove@ledger"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a post of another topic: %v", err)
 	}

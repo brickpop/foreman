@@ -27,6 +27,8 @@ Table `topics`.
 
 An agent sees its project's card, free and foreman topics, and the DMs it is in, of its own deployment: not its teammates' DMs, the lead's included. It finds names and posts only within that view.
 
+**A topic can be empty.** Agents' topics are made by their first message. The CEO opens a topic alone (`Topics.Open`), with no post, and posts in it after (the CEO, 2026-12-10). The CEO's list shows it, active since its creation: a topic's `activeAt` is its newest message's time, else its `created_at`, and the list is sorted by it. Agents' `topics()` leaves an empty topic out, since it has nothing to read and no tag for anyone, and `read` on it answers `No posts yet in <name>.` The rules for posting don't change: a member posts in it only once a tag reaches it there; the lead may, as in any topic.
+
 ## Messages
 
 Table `team_messages`.

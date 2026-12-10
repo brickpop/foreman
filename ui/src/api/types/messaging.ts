@@ -28,7 +28,8 @@ export interface Topic {
   cardPath?: string; // a card topic's card, backlog/<slug>.md or backlog/archive/<slug>.md, looked up when read
   deploymentId?: string; // a DM's
   members: string[]; // a DM's two instances; empty for the others
-  last: TopicLast;
+  last?: TopicLast; // its newest post; none while it has none
+  activeAt: string; // its newest post's time, else its creation: the list's order
   unread: boolean; // the CEO hasn't read its newest post
   readId: number /* int64 */; // the newest post the CEO has read in it
   posts: number /* int */; // how many posts it holds
@@ -91,15 +92,13 @@ export interface PostsPage {
   newer: boolean; // posts exist after the last one
 }
 /**
- * NewTopic is the CEO opening a topic with its first post: exactly one of
- * Title (a free topic, ceo:<slug of the title>) and Card (a card's slug).
+ * NewTopic is the CEO opening a topic, with no post: exactly one of Title
+ * (a free topic, ceo:<slug of the title>) and Card (a card's slug). Its
+ * posts, the first one included, go through NewPost.
  */
 export interface NewTopic {
   title?: string;
   card?: string;
-  text: string;
-  tags: string[];
-  back?: number /* int */;
 }
 /**
  * NewPost is the CEO's post in a topic.
@@ -123,6 +122,14 @@ export interface TopicPostEvent {
   projectId: string;
   topicId: number /* int64 */;
   post: Post;
+}
+/**
+ * TopicOpenedEvent is the topic.opened event's data: a topic the CEO opened,
+ * with no post yet (one opened by a post sends topic.post).
+ */
+export interface TopicOpenedEvent {
+  projectId: string;
+  topicId: number /* int64 */;
 }
 /**
  * TopicReadEvent is the topic.read event's data.

@@ -27,6 +27,7 @@ import type {
   PostsPage,
   PostTag,
   Topic,
+  TopicOpenedEvent,
   TopicPostEvent,
   TopicReadEvent,
 } from "./types/messaging";
@@ -111,6 +112,7 @@ export type {
   Soul,
   Team,
   Topic,
+  TopicOpenedEvent,
   TopicPostEvent,
   TopicReadEvent,
   TreeEntry,
@@ -484,9 +486,14 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
       const e = (await r.json().catch(() => ({}))) as {
         error?: string;
         code?: string;
-        details?: { field?: string };
+        details?: { field?: string; topic?: number };
       };
-      throw new ApiError(e.error ?? `${path}: HTTP ${r.status}`, e.code ?? "", e.details?.field);
+      throw new ApiError(
+        e.error ?? `${path}: HTTP ${r.status}`,
+        e.code ?? "",
+        e.details?.field,
+        e.details?.topic,
+      );
     }
     return r;
   };
@@ -802,6 +809,8 @@ export class ApiError extends Error {
     message: string,
     readonly code: string,
     readonly field?: string,
+    /** A taken name's topic (409 EXISTS on New topic): the dialog offers to open it. */
+    readonly topic?: number,
   ) {
     super(message);
   }

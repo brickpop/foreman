@@ -34,16 +34,35 @@ func invalid(field, format string, a ...any) error {
 }
 
 // taken is the refusal of a topic whose name exists already.
-func taken(field, name string) error {
+func taken(field string, t store.Topic) error {
+	sentence := "A topic named %s exists already: write in it, or pick another title."
 	if field == "card" {
-		return home.OnField(field, home.Refuse(home.ErrExists, "The card %s has a topic already: write in it.", name))
+		sentence = "The card %s has a topic already: write in it."
 	}
-	return home.OnField(field, home.Refuse(home.ErrExists, "A topic named %s exists already: write in it, or pick another title.", name))
+	return &TakenError{Err: home.OnField(field, home.Refuse(home.ErrExists, sentence, t.Name)), Topic: t.ID}
+}
+
+// TakenError is the refusal of a topic whose name is taken: the topic that
+// has it (0 when it can't be found), so the UI can offer to open it.
+type TakenError struct {
+	Err   error
+	Topic int64
+}
+
+func (e *TakenError) Error() string { return e.Err.Error() }
+func (e *TakenError) Unwrap() error { return e.Err }
+
+// Details is what the API's error adds: the topic, when there is one.
+func (e *TakenError) Details() map[string]any {
+	if e.Topic == 0 {
+		return nil
+	}
+	return map[string]any{"topic": e.Topic}
 }
 
 // ListTopics is the project's card, free and foreman topics, and the DMs of
 // one deployment: deployment, or the active one when it is "". The most
-// recently written first. store.ErrNotFound for an unknown project, or a
+// recently active first (activeAt). store.ErrNotFound for an unknown project, or a
 // deployment of another project.
 func (m *Messenger) ListTopics(ctx context.Context, project, deployment string) ([]Topic, error) {
 	dep, err := m.deploymentOf(ctx, project, deployment)
@@ -121,12 +140,12 @@ func (m *Messenger) TopicPosts(ctx context.Context, project string, topic int64,
 	return page, nil
 }
 
-// OpenTopic is the CEO opening a topic with its first post: a free topic,
-// ceo:<slug of the title>, or a card's.
+// OpenTopic is the CEO opening a topic, with no post: a free topic,
+// ceo:<slug of the title>, or a card's. Its posts go through PostIn. A name
+// taken is refused with the topic that has it (TakenError).
 func (m *Messenger) OpenTopic(ctx context.Context, project string, n NewTopic) (Topic, error) {
-	dep, err := m.deploymentOf(ctx, project, "")
-	if err != nil {
-		return Topic{}, err
+	if _, err := m.Config.Project(project); err != nil {
+		return Topic{}, store.ErrNotFound
 	}
 	title, card := strings.TrimSpace(n.Title), strings.TrimSpace(n.Card)
 	open := &store.Topic{ProjectID: project, OpenedBy: ceo}
@@ -149,28 +168,21 @@ func (m *Messenger) OpenTopic(ctx context.Context, project string, n NewTopic) (
 	default:
 		open.Kind, open.Name, open.Title = store.TopicFree, freeName(ceo, title), title
 	}
-	switch _, err := m.Topics.ByName(ctx, project, "", open.Name); {
-	case err == nil:
-		return Topic{}, taken(field, open.Name)
-	case !errors.Is(err, store.ErrNotFound):
-		return Topic{}, err
-	}
-	tags, err := m.ceoTags(ctx, dep, *open, NewPost{Text: n.Text, Tags: n.Tags, Back: n.Back})
-	if err != nil {
-		return Topic{}, err
-	}
-	msg, err := m.Send(ctx, store.NewMessage{Message: store.Message{DeploymentID: dep.ID, From: ceo, Kind: "post", Body: n.Text, Back: n.Back, Tags: tags}, Open: open})
+	// A name taken, before or by a race with another opening, is refused
+	// with the topic that has it.
+	err := m.Topics.Open(ctx, open)
 	if errors.Is(err, store.ErrExists) {
-		return Topic{}, taken(field, open.Name)
+		t, err := m.Topics.ByName(ctx, project, "", open.Name)
+		if err != nil {
+			t = store.Topic{Name: open.Name} // gone since: taken all the same, with no topic to open
+		}
+		return Topic{}, taken(field, t)
 	}
 	if err != nil {
 		return Topic{}, err
 	}
-	t, err := m.Topics.Get(ctx, msg.TopicID)
-	if err != nil {
-		return Topic{}, err
-	}
-	waiting, err := m.waitingByTopic(ctx, dep.ID)
+	m.publish("topic.opened", TopicOpenedEvent{ProjectID: project, TopicID: open.ID})
+	t, err := m.Topics.Get(ctx, open.ID)
 	if err != nil {
 		return Topic{}, err
 	}
@@ -178,7 +190,7 @@ func (m *Messenger) OpenTopic(ctx context.Context, project string, n NewTopic) (
 	if root != nil {
 		defer root.Close()
 	}
-	return apiTopic(t, waiting[t.ID], cardPath(root, t)), nil
+	return apiTopic(t, nil, cardPath(root, t)), nil
 }
 
 // PostIn is the CEO's post in a topic of the project.
@@ -369,12 +381,12 @@ func (m *Messenger) waitingByTopic(ctx context.Context, deployment string) (map[
 // apiTopic is a topic as the API shows it.
 func apiTopic(t store.Topic, waiting []TopicWaiting, cardPath string) Topic {
 	out := Topic{ID: t.ID, Name: t.Name, Kind: t.Kind, Title: flat(clean(t.Title)), CardPath: cardPath, DeploymentID: t.DeploymentID,
-		Members: []string{}, Posts: t.Posts, UnreadForCEO: t.UnreadForCEO, Unread: t.LastOther > t.CEOReadID, ReadID: t.CEOReadID, Waiting: []TopicWaiting{}}
+		Members: []string{}, ActiveAt: timeText(t.ActiveAt()), Posts: t.Posts, UnreadForCEO: t.UnreadForCEO, Unread: t.LastOther > t.CEOReadID, ReadID: t.CEOReadID, Waiting: []TopicWaiting{}}
 	if t.Kind == store.TopicDM {
 		out.Members = []string{t.MemberA, t.MemberB}
 	}
 	if t.Last.ID != 0 {
-		out.Last = TopicLast{Author: t.Last.From, Text: short(t.Last.Body), At: timeText(t.Last.CreatedAt)}
+		out.Last = &TopicLast{Author: t.Last.From, Text: short(t.Last.Body), At: timeText(t.Last.CreatedAt)}
 	}
 	if waiting != nil {
 		out.Waiting = waiting

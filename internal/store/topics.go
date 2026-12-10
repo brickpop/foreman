@@ -40,6 +40,15 @@ type Topic struct {
 	UnreadForCEO int     // its messages after CEOReadID that answer a tag the CEO wrote
 }
 
+// ActiveAt is when t was last active: its newest message's time, or its
+// creation when it has none. The CEO's list is sorted by it.
+func (t Topic) ActiveAt() time.Time {
+	if t.Last.ID != 0 {
+		return t.Last.CreatedAt
+	}
+	return t.CreatedAt
+}
+
 // Topics is the topics table.
 type Topics interface {
 	// Get returns a topic by its id.
@@ -47,8 +56,11 @@ type Topics interface {
 	// ByName returns the topic of the project named name: one of the
 	// project's when deployment is "", else the deployment's DM.
 	ByName(ctx context.Context, project, deployment, name string) (Topic, error)
+	// Open stores a topic with no message (the CEO's, made before its first
+	// post): ErrExists when its name is taken. t gets its id and time.
+	Open(ctx context.Context, t *Topic) error
 	// List returns every topic of the project, every deployment's DMs
-	// included, the most recently written first.
+	// included, the most recently active first (ActiveAt).
 	List(ctx context.Context, project string) ([]Topic, error)
 	// MarkRead moves the CEO's read position in a topic forward to upTo, at
 	// most its newest message, and returns the position after; moved says it
@@ -81,8 +93,16 @@ func (s topics) ByName(ctx context.Context, project, deployment, name string) (T
 	return scanTopic(s.db.QueryRowContext(ctx, topicQuery+" WHERE topics.project_id = ? AND COALESCE(topics.deployment_id, '') = ? AND topics.name = ?", project, deployment, name))
 }
 
+// activeAt is Topic.ActiveAt in topicQuery, as a time: the stored text drops
+// a time's trailing zeros, so it sorts wrong within a second.
+const activeAt = "julianday(COALESCE(m.created_at, topics.created_at))"
+
+func (s topics) Open(ctx context.Context, t *Topic) error {
+	return addTopic(ctx, s.db, t)
+}
+
 func (s topics) List(ctx context.Context, project string) ([]Topic, error) {
-	rows, err := s.db.QueryContext(ctx, topicQuery+" WHERE topics.project_id = ? ORDER BY COALESCE(m.id, 0) DESC, topics.id DESC", project)
+	rows, err := s.db.QueryContext(ctx, topicQuery+" WHERE topics.project_id = ? ORDER BY "+activeAt+" DESC, topics.id DESC", project)
 	if err != nil {
 		return nil, err
 	}
@@ -123,8 +143,11 @@ func qualified(table, columns string) string {
 	return table + "." + strings.ReplaceAll(columns, ", ", ", "+table+".")
 }
 
-// addTopic stores a new topic in tx: ErrExists when its name is taken.
-func addTopic(ctx context.Context, tx *sql.Tx, t *Topic) error {
+// addTopic stores a new topic, in a transaction or not: ErrExists when its
+// name is taken.
+func addTopic(ctx context.Context, tx interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, t *Topic) error {
 	t.CreatedAt = time.Now().UTC()
 	res, err := tx.ExecContext(ctx, "INSERT INTO topics (project_id, deployment_id, kind, name, title, member_a, member_b, opened_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		t.ProjectID, nullText(t.DeploymentID), t.Kind, t.Name, nullText(t.Title), nullText(t.MemberA), nullText(t.MemberB), t.OpenedBy, timeText(t.CreatedAt))

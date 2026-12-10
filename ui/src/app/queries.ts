@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import {
+  ApiError,
   type Board,
   type BranchPick,
   type Doing,
@@ -25,6 +26,7 @@ import {
   type Soul,
   type Team,
   type Topic,
+  type TopicOpenedEvent,
   type TopicPostEvent,
   type TopicReadEvent,
   useClient,
@@ -236,8 +238,10 @@ export function staleKeys(e: Event): readonly (readonly string[])[] {
       return [keys.repos];
     case "topic.post":
     case "topic.read":
-      // A project's topics: its list (unread, last post, waiting) and the posts shown.
-      return [topicsKey((e.data as TopicPostEvent | TopicReadEvent).projectId)];
+    case "topic.opened":
+      // A project's topics: its list (unread, last post, waiting, a topic opened with no post)
+      // and the posts shown.
+      return [topicsKey((e.data as TopicPostEvent | TopicReadEvent | TopicOpenedEvent).projectId)];
     case "wiki.changed": {
       // A card moved or gone changes its topic's card path too (the server looks it up as the
       // list is read): the topics list reads again with the wiki.
@@ -926,7 +930,7 @@ export function usePostToTopic(project: string, topic: number) {
   });
 }
 
-/** Opens a free topic (`title`) or a card's (`card`), with its first post. */
+/** Opens a free topic (`title`) or a card's (`card`), with no post: posts follow in its composer. */
 export function useCreateTopic(project: string) {
   const c = useClient();
   const queries = useQueryClient();
@@ -934,6 +938,27 @@ export function useCreateTopic(project: string) {
     mutationFn: (first: Parameters<ForemanClient["topics"]["create"]>[1]) =>
       c.topics.create(project, first),
     onSuccess: () => queries.invalidateQueries({ queryKey: topicsKey(project) }),
+  });
+}
+
+/** A card's first comment: its topic opened, then the comment posted in it, as every post is.
+ * A topic made meanwhile (409 EXISTS, naming it) takes the comment instead. Should the post
+ * fail, the card keeps an empty topic: the next comment goes there. */
+export function useFirstComment(project: string) {
+  const c = useClient();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ card, text, tags }: { card: string; text: string; tags: string[] }) => {
+      const topic = await c.topics.create(project, { card }).then(
+        (t) => t.id,
+        (e: unknown) => {
+          if (e instanceof ApiError && e.code === "EXISTS" && e.topic !== undefined) return e.topic;
+          throw e;
+        },
+      );
+      return c.topics.post(project, topic, text, tags);
+    },
+    onSettled: () => queries.invalidateQueries({ queryKey: topicsKey(project) }),
   });
 }
 

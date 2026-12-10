@@ -4,8 +4,16 @@ What changed in Foreman, newest first. Each section is a git tag.
 
 ## 0.16.0 (2026-12-10)
 
+### Added
+- **Archived topics.** A card's topic moves by itself to a collapsed "Archived topics" section, last in the list, once its card is done, retired or removed. It comes back if the card reopens. Archived topics still count as unread, and a filter searches them too.
+
 ### Changed
 - **Agent names on a topic page** all look the same: one size and weight, no `@`, each with its status dot. That covers a post's author, whom it asks, the people under the bar and the "Waiting on" lines.
+- **The Topics panel** starts with a "Filter topics" field and a **+** button for a new topic, with no title row. Its sections are "Active topics", Direct, Earlier and "Archived topics".
+- **New topic asks only for a title.** Create opens the topic with its composer ready; the first post and whom it goes to are written there. A title already taken offers **Open it**.
+- **With no topic open,** the page offers a **New topic** button instead of a bare "All read.".
+- **Inbox and Topics rows** open on click but can't be dragged away, like the rail's links.
+- **API:** `POST /api/projects/:id/topics` creates the topic only (`{title}` or `{card}`); posts, the first included, go through `…/topics/:t/posts`. A taken name's 409 carries `details.topic`. Topics carry `activeAt`, `last` is absent while a topic is empty, and a new `topic.opened` event is sent. Agents don't list empty topics.
 
 ## 0.15.0 (2026-12-10)
 

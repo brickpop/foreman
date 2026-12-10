@@ -71,7 +71,7 @@ func (m *Messenger) readBack(ctx context.Context, c teamtools.Caller, topic stor
 		return teamtools.Refusal("internal", "%v", err)
 	}
 	if len(list) == 0 {
-		return agentlink.Result{Text: fmt.Sprintf("No posts in %s yet.", topic.Name)}
+		return agentlink.Result{Text: fmt.Sprintf("No posts yet in %s.", topic.Name)}
 	}
 	page := fit(list)
 	older, err := m.olderLine(ctx, topic.ID, page[len(page)-1].ID, PagePosts-1)
@@ -257,17 +257,13 @@ func (m *Messenger) topics(ctx context.Context, c teamtools.Caller) agentlink.Re
 	}
 	var lines []string
 	for _, t := range list {
-		if !inView(c, t) {
+		if !inView(c, t) || t.Posts == 0 { // an empty topic, the CEO's: nothing to read, no tag for anyone
 			continue
 		}
 		if len(lines) == maxTopics {
 			break
 		}
-		last := "no posts"
-		if t.Last.ID != 0 {
-			last = "last post " + m.when(t.Last)
-		}
-		line := fmt.Sprintf("%s · %s · %s", t.Name, t.Kind, last)
+		line := fmt.Sprintf("%s · %s · last post %s", t.Name, t.Kind, m.when(t.Last))
 		if ids := mine[t.ID]; len(ids) > 0 {
 			line += " · waiting on you: " + strings.Join(ids, ", ")
 		}

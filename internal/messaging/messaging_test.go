@@ -503,8 +503,11 @@ func TestSupersedingStaysInItsTopicAndDeployment(t *testing.T) {
 
 	list, _ := f.m.ListTopics(ctx, "ledger", "")
 	cal, _ := topicNamed(list, "cal")
-	other, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Plan", Text: "plan it", Tags: []string{"tove@ledger"}})
+	other, err := f.m.OpenTopic(ctx, "ledger", NewTopic{Title: "Plan"})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.PostIn(ctx, "ledger", other.ID, NewPost{Text: "plan it", Tags: []string{"tove@ledger"}}); err != nil {
 		t.Fatal(err)
 	}
 	calPost, _ := f.m.PostIn(ctx, "ledger", cal.ID, NewPost{Text: "and the tests?", Tags: []string{"tove@ledger"}})

@@ -9,6 +9,7 @@ import {
   firstUnread,
   foldSection,
   freeTopicName,
+  isArchived,
   isCardPath,
   lastPreview,
   lengthNote,
@@ -33,6 +34,7 @@ const topic = (id: number, kind: Topic["kind"], at: string, more: Partial<Topic>
   members: [],
   posts: 1,
   last: { author: "leady@ledger", text: "", at },
+  activeAt: at,
   unread: false,
   readId: 0,
   waiting: [],
@@ -129,26 +131,67 @@ describe("actorHue", () => {
 
 describe("topicSections", () => {
   const list = [
-    topic(1, "card", daysAgo(1)),
+    topic(1, "card", daysAgo(1), { cardPath: "backlog/one.md" }),
     topic(2, "dm", daysAgo(0.5)),
     topic(3, "free", daysAgo(0.1)),
-    topic(4, "card", daysAgo(9)),
+    topic(4, "card", daysAgo(9), { cardPath: "backlog/four.md" }),
     topic(5, "dm", daysAgo(8)),
   ];
 
   it("splits topics, DMs and those quiet for 7 days, newest post first in each", () => {
-    const s = topicSections(list, now);
+    const s = topicSections(list, [], now);
     expect(s.topics.map((t) => t.id)).toEqual([3, 1]);
     expect(s.direct.map((t) => t.id)).toEqual([2]);
     expect(s.earlier.map((t) => t.id)).toEqual([5, 4]);
   });
 
   it("keeps the open topic where it was, though a new post came in it", () => {
-    const moved = list.map((t) => (t.id === 1 ? { ...t, last: { ...t.last, at: daysAgo(0) } } : t));
-    expect(topicSections(moved, now).topics.map((t) => t.id)).toEqual([1, 3]);
-    expect(topicSections(moved, now, { id: 1, at: daysAgo(1) }).topics.map((t) => t.id)).toEqual([
-      3, 1,
-    ]);
+    const moved = list.map((t) => (t.id === 1 ? { ...t, activeAt: daysAgo(0) } : t));
+    expect(topicSections(moved, [], now).topics.map((t) => t.id)).toEqual([1, 3]);
+    expect(
+      topicSections(moved, [], now, { id: 1, at: daysAgo(1) }).topics.map((t) => t.id),
+    ).toEqual([3, 1]);
+  });
+});
+
+describe("archived topics", () => {
+  const card = (path: string, column: string) => ({ path, column }) as Card;
+  const cardTopic = (id: number, path: string | undefined, at = daysAgo(1)) =>
+    topic(id, "card", at, { name: `c${id}`, cardPath: path });
+
+  it("archives a card's topic when its card is done, retired or gone, and nothing else", () => {
+    const cards = [card("backlog/a.md", "done"), card("backlog/b.md", "in-progress")];
+    expect(isArchived(cardTopic(1, "backlog/a.md"), cards)).toBe(true);
+    expect(isArchived(cardTopic(2, "backlog/archive/old.md"), [])).toBe(true);
+    // Gone: the server sends no path.
+    expect(isArchived(cardTopic(3, undefined), [])).toBe(true);
+    expect(isArchived(cardTopic(4, "backlog/b.md"), cards)).toBe(false);
+    // Not on a board yet (the boards still loading): active.
+    expect(isArchived(cardTopic(5, "backlog/c.md"), [])).toBe(false);
+    for (const kind of ["free", "dm", "foreman"])
+      expect(isArchived(topic(6, kind, daysAgo(1)), cards)).toBe(false);
+  });
+
+  it("brings a topic back when its card reopens", () => {
+    const t = cardTopic(1, "backlog/a.md");
+    expect(isArchived(t, [card("backlog/a.md", "done")])).toBe(true);
+    expect(isArchived(t, [card("backlog/a.md", "todo")])).toBe(false);
+  });
+
+  it("puts an archived topic in Archived topics only, old or new, newest post first", () => {
+    const cards = [card("backlog/a.md", "done"), card("backlog/b.md", "done")];
+    const s = topicSections(
+      [
+        cardTopic(1, "backlog/a.md", daysAgo(9)),
+        cardTopic(2, "backlog/b.md", daysAgo(0.5)),
+        topic(3, "free", daysAgo(0.1)),
+      ],
+      cards,
+      now,
+    );
+    expect(s.archived.map((t) => t.id)).toEqual([2, 1]);
+    expect(s.topics.map((t) => t.id)).toEqual([3]);
+    expect(s.earlier).toEqual([]);
   });
 });
 

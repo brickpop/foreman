@@ -53,7 +53,7 @@ func topicRoutes(mux *http.ServeMux, t Topics) {
 	})
 	mux.HandleFunc("POST /api/projects/{p}/topics", func(w http.ResponseWriter, r *http.Request) {
 		var n messaging.NewTopic
-		if !readBody(w, r, &n, "expected {title or card, text, tags, back?}") {
+		if !readBody(w, r, &n, "expected {title or card}") {
 			return
 		}
 		topic, err := t.OpenTopic(r.Context(), r.PathValue("p"), n)

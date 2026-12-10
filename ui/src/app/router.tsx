@@ -63,13 +63,15 @@ const inbox = createRoute({
 const topics = createRoute({
   ...section("topics"),
   // topic: the one open, by id; post: one of its posts it opens at (a reply's toast), both plain
-  // numbers; deployment: an earlier team whose DMs the list shows.
+  // numbers; deployment: an earlier team whose DMs the list shows; compose: the topic was just
+  // made by New topic, so its composer takes the keyboard (cleared once it has).
   validateSearch: (
     s: Record<string, unknown>,
-  ): { topic?: number; post?: number; deployment?: string } => ({
+  ): { topic?: number; post?: number; deployment?: string; compose?: true } => ({
     topic: numberId(s.topic),
     post: numberId(s.post),
     deployment: text(s.deployment),
+    compose: s.compose === true ? true : undefined,
   }),
   component: Topics,
 });

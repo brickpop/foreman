@@ -182,3 +182,9 @@ it("shows only the sections holding some, each count on the right; nothing when 
   expect(headings()).toEqual([]);
   expect(document.body.textContent).toBe("");
 });
+
+it("keeps its rows links that can't be dragged away, as the rail's", async () => {
+  await show([question("q1", "Which separator?")], [done(1)]);
+  expect(entries().length).toBeGreaterThan(0);
+  for (const e of entries()) expect(e.getAttribute("draggable")).toBe("false");
+});

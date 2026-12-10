@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, type Topic } from "../../api/client";
-import { useCreateTopic, usePostToTopic } from "../../app/queries";
+import { useFirstComment, usePostToTopic } from "../../app/queries";
 import type { Accent } from "../../app/theme";
 import { lengthNote, tooLongText } from "../../app/topics";
 import { typeInto, useImageDrop } from "../../app/useImageDrop";
@@ -61,7 +61,7 @@ export function Composer({
   }, [focus, writable]);
   const ids = useId();
   const post = usePostToTopic(project, "topic" in target ? target.topic.id : 0);
-  const create = useCreateTopic(project);
+  const create = useFirstComment(project);
   const send = "topic" in target ? post : create;
   const keep = (next: { text: string; tags: string[] }) => drafts.set(key, next);
   const setText = (t: string) => {

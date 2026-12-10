@@ -16,44 +16,32 @@ import {
   topicSections,
   waitingOn,
 } from "../../app/topics";
-import { BackIcon } from "../../components/icons";
-import { Button, DividerTitle, Loading, RowDot, ShowMore, Tip } from "../../components/ui";
+import { BackIcon, Chevron, PlusIcon } from "../../components/icons";
+import { DividerTitle, Loading, RowDot, ShowMore, Tip } from "../../components/ui";
 import { NewTopicDialog } from "./NewTopicDialog";
 import { holdPreview, useTopicsList } from "./useTopicsList";
 
 // Topics' side panel (wiki/product/features/topics.md#the-list): the project's topics by section,
-// filtered by a few words, with New topic; or an earlier team's DMs, read-only.
+// filtered by a few words, with + for a new topic; or an earlier team's DMs, read-only.
 
 export function TopicsPanel({ onPicked }: { onPicked: () => void }) {
-  const view = useTopicsList();
   const [words, setWords] = useState("");
   const [creating, setCreating] = useState(false);
+  const view = useTopicsList();
   return (
     <div className="flex min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-2 pb-2">
-        <h2 className="m-0 flex-1 text-[13px] font-semibold">Topics</h2>
-        {view.noTeam ? (
-          // Off without a team, saying why: aria-disabled rather than disabled, so the pointer and
-          // the keyboard still reach it, and its reason.
-          <Tip text={view.noTeam.line}>
-            <Button variant="small" aria-disabled="true" className="cursor-default opacity-45">
-              New topic
-            </Button>
-          </Tip>
-        ) : (
-          <Button variant="small" onClick={() => setCreating(true)}>
-            New topic
-          </Button>
-        )}
+      {/* No title row: the rail names the section, as the Inbox's panel starts. */}
+      <div className="flex items-center gap-2 px-2">
+        <input
+          type="search"
+          value={words}
+          onChange={(e) => setWords(e.target.value)}
+          placeholder="Filter topics"
+          aria-label="Filter topics"
+          className="h-7 min-w-0 flex-1 rounded-md border border-line2 bg-panel px-2.5 text-[13px] text-tx placeholder:text-tx4"
+        />
+        <NewTopicButton noTeam={view.noTeam?.line} onClick={() => setCreating(true)} />
       </div>
-      <input
-        type="search"
-        value={words}
-        onChange={(e) => setWords(e.target.value)}
-        placeholder="Find a topic"
-        aria-label="Find a topic"
-        className="mx-2 rounded-md border border-line2 bg-panel px-2.5 py-1 text-[13px] text-tx placeholder:text-tx4"
-      />
       {view.earlier ? (
         <EarlierTeam onPicked={onPicked} words={words} />
       ) : (
@@ -64,22 +52,44 @@ export function TopicsPanel({ onPicked }: { onPicked: () => void }) {
   );
 }
 
-/** The list's sections, in order, with their titles. */
+/** + : a new topic. Without a team it stays focusable, off, its reason in its tooltip
+ * (aria-disabled rather than disabled, so the pointer and the keyboard still reach the reason). */
+function NewTopicButton({ noTeam, onClick }: { noTeam?: string; onClick: () => void }) {
+  return (
+    <Tip text={noTeam ?? "New topic"}>
+      <button
+        type="button"
+        aria-label="New topic"
+        aria-disabled={noTeam ? true : undefined}
+        onClick={() => noTeam || onClick()}
+        className={`grid size-7 shrink-0 place-items-center rounded-md border border-line2 text-tx3 outline-none focus-visible:outline-2 focus-visible:outline-focus ${noTeam ? "cursor-default opacity-45" : "cursor-pointer hover:text-tx"}`}
+      >
+        <PlusIcon size="size-4" />
+      </button>
+    </Tip>
+  );
+}
+
+/** The list's sections, in order, with their titles. Archived topics is put away on purpose:
+ * collapsed, with no Show more once open. */
 const sections = [
-  ["topics", "Topics"],
+  ["topics", "Active topics"],
   ["direct", "Direct"],
   ["earlier", "Earlier"],
+  ["archived", "Archived topics"],
 ] as const;
 
 function TopicList({ onPicked, words }: { onPicked: () => void; words: string }) {
   const view = useTopicsList();
   // The sections Show more unfolded, until the list is left.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  // Archived topics, opened: collapsed each time the list opens; the filter never changes it.
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   // The open topic keeps its place while new posts come in it: its newest post when it opened.
   const opened = useRef<{ id: number; at: string }>(undefined);
   if (view.picked && opened.current?.id !== view.picked.id)
-    opened.current = { id: view.picked.id, at: view.picked.last.at };
+    opened.current = { id: view.picked.id, at: view.picked.activeAt };
   if (view.list.error)
     return (
       <p className="m-0 px-2 pt-3 text-[12.5px] text-err">
@@ -89,25 +99,28 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
         </button>
       </p>
     );
-  if (view.list.isPending) return <Loading rows={4} />;
+  if (view.loading) return <Loading rows={4} />;
   const found = view.topics.filter((t) => topicMatches(t, view.title(t), words));
-  const s = topicSections(found, new Date(), view.picked ? opened.current : undefined);
+  const s = topicSections(found, view.cards, new Date(), view.picked ? opened.current : undefined);
+  const filtering = words.trim() !== "";
   const shown = view.pickedId ?? view.previewed?.id;
   // Folded, a section shows its first topics and those that must show: unread, waiting on an
   // answer, the one open. While the filter holds words, every match shows: it finds them all.
   const keep = (t: Topic) => t.unread || t.waiting.length > 0 || t.id === shown;
+  const open = (key: string) =>
+    filtering || (key === "archived" ? archivedOpen : unfolded.has(key));
   const parts = sections.map(([key, title]) => ({
     key,
     title,
     topics: s[key],
-    shown:
-      unfolded.has(key) || words.trim() ? s[key] : foldSection(s[key], sectionFirst[key], keep),
+    shown: open(key) ? s[key] : foldSection(s[key], sectionFirst[key], keep),
   }));
   const all = parts.flatMap((p) => p.shown);
   const stop = shown ?? all[0]?.id;
   const row = (t: Topic) => (
     <Row
       key={t.id}
+      view={view}
       topic={t}
       current={view.pickedId === t.id ? "page" : view.previewed?.id === t.id ? "true" : undefined}
       stop={t.id === stop}
@@ -127,30 +140,36 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
     next.focus();
     if (view.pickedId === undefined) holdPreview(view.project.id, Number(next.dataset.topic));
   };
-  if (view.topics.length === 0)
-    return (
-      <div className="flex flex-col gap-1 px-2 pt-4">
-        <p className="m-0 text-[13px] font-semibold text-tx">No topics yet</p>
-        <p className="m-0 text-[12.5px] text-tx3">
-          Your team's messages show here, one topic per card or subject.
-        </p>
-        <EarlierTeams />
-      </div>
-    );
+  // No topic yet: the page says so, once; the panel holds the filter row, and Earlier teams.
+  if (view.topics.length === 0) return <EarlierTeams view={view} />;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys of the rows inside
     <div ref={list} className="flex flex-col" onKeyDown={move}>
-      {found.length === 0 && (
+      {found.length === 0 && filtering && (
         <p className="m-0 px-2 pt-3 text-[12.5px] text-tx3">No topic matches "{words.trim()}".</p>
       )}
       {parts.map(
         (p) =>
           p.topics.length > 0 && (
             <Fragment key={p.key}>
-              <DividerTitle count={p.topics.length}>{p.title}</DividerTitle>
+              <DividerTitle count={p.topics.length}>
+                {p.key === "archived" && !filtering ? (
+                  <button
+                    type="button"
+                    aria-expanded={archivedOpen}
+                    onClick={() => setArchivedOpen(!archivedOpen)}
+                    className="flex items-center gap-1 rounded-sm uppercase outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
+                  >
+                    <Chevron open={archivedOpen} />
+                    {p.title}
+                  </button>
+                ) : (
+                  p.title
+                )}
+              </DividerTitle>
               {p.shown.map(row)}
               {/* Shown while some topics are hidden. It unfolds the section until the list is left (the CEO, 2026-12-09). */}
-              {p.shown.length < p.topics.length && (
+              {p.key !== "archived" && p.shown.length < p.topics.length && (
                 <ShowMore
                   onClick={() => {
                     setUnfolded(new Set(unfolded).add(p.key));
@@ -169,27 +188,30 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
             </Fragment>
           ),
       )}
-      <EarlierTeams />
+      <EarlierTeams view={view} />
     </div>
   );
 }
 
 /** A topic's row: the unread dot on its left, its title and how long since its last post, then
  * that post or whom it waits on, muted. A card's id isn't repeated here (the filter
- * still finds it; the topic's bar shows it). */
+ * still finds it; the topic's bar shows it). It takes the list's view from its list rather than
+ * reading it again: a row of its own would mount the list's queries once per row (the boards
+ * refetched by each, when they failed). */
 function Row({
+  view,
   topic: t,
   current,
   stop,
   onPicked,
 }: {
+  view: ReturnType<typeof useTopicsList>;
   topic: Topic;
   /** Shown in the page: picked ("page", in the URL) or previewed ("true"). */
   current?: "page" | "true";
   stop: boolean;
   onPicked: () => void;
 }) {
-  const view = useTopicsList();
   const selected = current !== undefined;
   const team = t.deploymentId ?? view.team;
   const waiting = waitingOn(t, view.teams, team);
@@ -200,6 +222,7 @@ function Row({
   const second = selected ? "text-tx2" : "text-accDim";
   return (
     <Link
+      draggable={false}
       to="/projects/$project/topics"
       params={{ project: view.project.id }}
       search={{ topic: t.id, deployment: view.earlier }}
@@ -225,7 +248,7 @@ function Row({
             // Unread: the time in --tx and bold.
             className={`shrink-0 text-[11.5px] ${t.unread ? "font-semibold text-tx" : muted}`}
           >
-            {ago(t.last.at)}
+            {ago(t.activeAt)}
           </span>
         </span>
         <span className="flex min-w-0 items-center gap-2">
@@ -233,6 +256,8 @@ function Row({
             <span className={`min-w-0 flex-1 truncate text-[12px] ${second}`}>
               Waiting on {waiting.join(", ")}
             </span>
+          ) : !t.last ? (
+            <span className={`min-w-0 flex-1 truncate text-[12px] ${second}`}>No posts yet</span>
           ) : (
             <span className={`min-w-0 flex-1 truncate text-[12px] ${second}`}>
               <span className={selected ? "font-medium text-tx" : "font-medium"}>
@@ -248,8 +273,7 @@ function Row({
 }
 
 /** The stopped teams of the project, collapsed: each opens its DMs, read-only. */
-function EarlierTeams() {
-  const view = useTopicsList();
+function EarlierTeams({ view }: { view: ReturnType<typeof useTopicsList> }) {
   const [open, setOpen] = useState(false);
   const stopped = (useStoppedDeployments().data ?? []).filter(
     (d) => d.projectId === view.project.id,
@@ -274,6 +298,7 @@ function EarlierTeams() {
           const why = d.stopReason ? ` · by Foreman: ${d.stopReason}` : "";
           return (
             <Link
+              draggable={false}
               key={d.id}
               to="/projects/$project/topics"
               params={{ project: view.project.id }}
@@ -302,6 +327,7 @@ function EarlierTeam({ onPicked, words }: { onPicked: () => void; words: string 
   return (
     <div className="flex flex-col pt-2">
       <Link
+        draggable={false}
         to="/projects/$project/topics"
         params={{ project: view.project.id }}
         className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] !text-tx3 outline-none hover:bg-accHover hover:!text-tx focus-visible:outline-2 focus-visible:outline-focus"
@@ -316,6 +342,7 @@ function EarlierTeam({ onPicked, words }: { onPicked: () => void; words: string 
         dms.map((t, i) => (
           <Row
             key={t.id}
+            view={view}
             topic={t}
             current={view.pickedId === t.id ? "page" : undefined}
             stop={view.pickedId === undefined ? i === 0 : view.pickedId === t.id}

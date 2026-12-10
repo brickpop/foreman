@@ -30,6 +30,7 @@ function ReviewFiles() {
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Its border and padding match RepoRow's, so its arrow lines up with the repo rows below. */}
       <Link
+        draggable={false}
         to="/projects/$project/inbox"
         params={{ project: project.id }}
         // Not "current": the review is.
@@ -184,7 +185,9 @@ function Entry({
   const look = `flex min-w-0 gap-2 rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus ${
     selected ? "bg-accSoft" : "hover:bg-accHover"
   }`;
+  // A link, never dragged away (the CEO, 2026-12-10), as the rail's.
   const at = (title: string) => ({
+    draggable: false,
     "aria-current": current,
     "data-entry": entryId(e),
     tabIndex: stop ? 0 : -1,

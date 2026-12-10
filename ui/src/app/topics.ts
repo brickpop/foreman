@@ -7,7 +7,8 @@ import type { Accent } from "./theme";
 // A project's topics (wiki/product/features/topics.md): how its list reads and orders them, and
 // the rules of a post the CEO writes. The data is the server's (research/topics-adr.md §6).
 
-/** A topic with no post in this long goes under Earlier. */
+/** A topic with no post in this long (none since it was made, for an empty one) goes under
+ * Earlier. */
 const earlierAfter = 7 * 24 * 60 * 60 * 1000;
 
 /** The longest post, in characters (the server's MaxPost), and where the count starts showing. */
@@ -20,24 +21,47 @@ export const tooLongText = `Too long: at most ${maxPost.toLocaleString("en-US")}
  * CEO, 2026-12-07). */
 export const foldAt = 1500;
 
-export type TopicSections = { topics: Topic[]; direct: Topic[]; earlier: Topic[] };
+export type TopicSections = {
+  topics: Topic[];
+  direct: Topic[];
+  earlier: Topic[];
+  archived: Topic[];
+};
 
-/** The list's sections, newest post first in each: Topics (cards, free topics and Foreman's),
- * Direct (DMs), then Earlier (no post in 7 days). `held` keeps the topic open in the page where
- * it was when it opened (its newest post then), so it doesn't move under the pointer. */
+/** The list's sections, most recently active first in each (activeAt: its newest post, else when
+ * it was made): Active topics (cards, free topics and
+ * Foreman's), Direct (DMs), Earlier (no post in 7 days), then Archived topics (a done card's,
+ * whatever its age: archived wins). `held` keeps the topic open in the page where it was when it
+ * opened (its activeAt then), so it doesn't move under the pointer. */
 export function topicSections(
   topics: Topic[],
+  cards: Card[],
   now: Date,
   held?: { id: number; at: string },
 ): TopicSections {
-  const at = (t: Topic) => Date.parse(held?.id === t.id ? held.at : t.last.at);
+  const at = (t: Topic) => Date.parse(held?.id === t.id ? held.at : t.activeAt);
   const sorted = [...topics].sort((a, b) => at(b) - at(a) || b.id - a.id);
-  const old = (t: Topic) => now.getTime() - Date.parse(t.last.at) > earlierAfter;
+  const old = (t: Topic) => now.getTime() - Date.parse(t.activeAt) > earlierAfter;
+  const live = sorted.filter((t) => !isArchived(t, cards));
   return {
-    topics: sorted.filter((t) => t.kind !== "dm" && !old(t)),
-    direct: sorted.filter((t) => t.kind === "dm" && !old(t)),
-    earlier: sorted.filter(old),
+    topics: live.filter((t) => t.kind !== "dm" && !old(t)),
+    direct: live.filter((t) => t.kind === "dm" && !old(t)),
+    earlier: live.filter(old),
+    archived: sorted.filter((t) => isArchived(t, cards)),
   };
+}
+
+/** Whether a topic is archived: a card's whose card is done (the CEO, 2026-12-10; research/
+ * topics-list-simpler-contract.md §3): its column on a board is `done`, it is retired under
+ * backlog/archive/, or it is gone. Worked out from what the list already holds, nothing stored,
+ * so it comes back by itself when the card reopens. Free topics, DMs and Foreman's never are. */
+export function isArchived(topic: Topic, cards: Card[]): boolean {
+  if (topic.kind !== "card") return false;
+  if (isCardGone(topic)) return true;
+  const path = topic.cardPath ?? "";
+  return (
+    path.startsWith("backlog/archive/") || cards.some((c) => c.path === path && c.column === "done")
+  );
 }
 
 /** Each section's topics shown before its Show more (the CEO, 2026-12-09: the direct messages
@@ -46,6 +70,7 @@ export const sectionFirst: Record<keyof TopicSections, number> = {
   topics: 10,
   direct: 10,
   earlier: 0,
+  archived: 0,
 };
 
 /** A section folded: its first `first` topics, and any after them that must show (`keep`: unread,
@@ -81,7 +106,7 @@ export function authorName(teams: Team[], deployment: string, author: string): s
 
 /** A row's preview of a topic's last post, after its author's name: plain words (firstLine), and
  * for Foreman's without the "From Foreman:" its notices start with, as the row names it already. */
-export function lastPreview(last: Topic["last"]): string {
+export function lastPreview(last: NonNullable<Topic["last"]>): string {
   const text = firstLine(last.text);
   return last.author === "foreman" ? text.replace(/^From Foreman:\s*/, "") : text;
 }

@@ -162,7 +162,7 @@ older: read("#1231", back: 19)
 
 ### `topics`
 
-- One line per topic in the caller's view, most recently written first, at most 30: `<name> · <kind> · last post <time> · waiting on you: #1234`.
+- One line per topic in the caller's view that holds a post (the CEO's empty topics are left out), most recently written first, at most 30: `<name> · <kind> · last post <time> · waiting on you: #1234`. `read` on an empty topic answers `No posts yet in <name>.`
 
 ### `open`
 

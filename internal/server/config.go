@@ -359,12 +359,24 @@ func writeRefused(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	body := map[string]any{"error": home.Sentence(err), "code": code}
+	details := map[string]any{}
 	if field := (*home.FieldError)(nil); errors.As(err, &field) {
-		body["details"] = map[string]string{"field": field.Field}
+		details["field"] = field.Field
+	}
+	var more detailed
+	if errors.As(err, &more) {
+		maps.Copy(details, more.Details())
+	}
+	if len(details) > 0 {
+		body["details"] = details
 	}
 	writeJSON(w, status, body)
 	return true
 }
+
+// detailed is a refusal that adds its own details to the API's error, beside
+// the field a home.FieldError gives (messaging.TakenError's topic, say).
+type detailed interface{ Details() map[string]any }
 
 // writeError writes the API's error format
 // (wiki/product/architecture/api.md#error-format).

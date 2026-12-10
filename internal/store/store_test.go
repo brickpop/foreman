@@ -614,6 +614,68 @@ func TestTopicNames(t *testing.T) {
 	}
 }
 
+// A topic opened alone holds no message, and is active since its creation;
+// its name is unique against a topic a message opened, both ways.
+func TestATopicOpenedAlone(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	empty := Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:plan", Title: "Plan", OpenedBy: "ceo"}
+	if err := db.Topics().Open(ctx, &empty); err != nil || empty.ID == 0 {
+		t.Fatalf("%+v %v", empty, err)
+	}
+	got, err := db.Topics().Get(ctx, empty.ID)
+	if err != nil || got.Posts != 0 || got.Last.ID != 0 || got.Title != "Plan" || !got.ActiveAt().Equal(got.CreatedAt) || got.CreatedAt.IsZero() {
+		t.Errorf("%+v %v", got, err)
+	}
+	again := Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:plan", OpenedBy: "ceo"}
+	if err := db.Topics().Open(ctx, &again); !errors.Is(err, ErrExists) {
+		t.Errorf("opened twice: %v", err)
+	}
+	byPost := Topic{ProjectID: "ledger", Kind: TopicFree, Name: "mara:x", OpenedBy: "mara@ledger"}
+	if _, err := db.Messages().Add(ctx, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "mara@ledger", Kind: "post", Body: "x"}, Open: &byPost}); err != nil {
+		t.Fatal(err)
+	}
+	clash := Topic{ProjectID: "ledger", Kind: TopicFree, Name: "mara:x", OpenedBy: "ceo"}
+	if err := db.Topics().Open(ctx, &clash); !errors.Is(err, ErrExists) {
+		t.Errorf("a name a message's topic has: %v", err)
+	}
+	if _, err := db.Messages().Add(ctx, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "mara@ledger", Kind: "post", Body: "x"}, Open: &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:plan", OpenedBy: "mara@ledger"}}); !errors.Is(err, ErrExists) {
+		t.Errorf("a message opening the empty topic's name: %v", err)
+	}
+}
+
+// The list sorts by when a topic was last active, as a time: within one
+// second, 10:00:05.3 comes before 10:00:05, though its text sorts first.
+// The same time sorts the newer topic first.
+func TestTopicsSortByTimeNotText(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	for _, c := range []struct{ name, at string }{
+		{"ceo:later", "2026-12-10T10:00:05.3Z"},
+		{"ceo:earlier", "2026-12-10T10:00:05Z"},
+		{"ceo:tied-old", "2026-12-10T09:00:00Z"},
+		{"ceo:tied-new", "2026-12-10T09:00:00Z"},
+	} {
+		if _, err := db.sql.ExecContext(ctx, "INSERT INTO topics (project_id, kind, name, opened_by, created_at) VALUES ('ledger', 'free', ?, 'ceo', ?)", c.name, c.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := db.Topics().List(ctx, "ledger")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for i, topic := range list {
+		names = append(names, topic.Name)
+		if i > 0 && topic.ActiveAt().After(list[i-1].ActiveAt()) {
+			t.Errorf("%s sorts after %s, though more recent", topic.Name, list[i-1].Name)
+		}
+	}
+	if want := []string{"ceo:later", "ceo:earlier", "ceo:tied-new", "ceo:tied-old"}; !slices.Equal(names, want) {
+		t.Errorf("order %q, want %q", names, want)
+	}
+}
+
 // Stopping a team ends what waits in it: a tag still queued, and one waiting
 // for an answer, in that deployment only. A new team's agent with the same
 // id gets none of it (Audy, 2026-12-06).

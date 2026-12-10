@@ -1,5 +1,5 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Post, Topic } from "../../api/client";
 import { useMarkRead, useTopicPosts } from "../../app/queries";
 import { scrollWithin } from "../../app/scroll";
@@ -15,11 +15,13 @@ import {
   newestToRead,
   showTopic,
 } from "../../app/topics";
+import { DeployDialog } from "../../components/DeployDialog";
 import { Agent } from "../../components/topics/Actor";
 import { Composer } from "../../components/topics/Composer";
 import { PostView } from "../../components/topics/PostView";
 import { Button, buttonClass, Empty, Loading } from "../../components/ui";
 import { BarActions } from "../Project";
+import { NewTopicDialog } from "./NewTopicDialog";
 import { usePostContext } from "./usePostContext";
 import { useTopicsList } from "./useTopicsList";
 
@@ -42,7 +44,7 @@ export function Topics() {
         </div>
       </div>
     );
-  if (view.list.isPending) return <Loading rows={5} className="m-6" />;
+  if (view.loading) return <Loading rows={5} className="m-6" />;
   if (view.pickedId !== undefined && !view.picked)
     return (
       <div className={center}>
@@ -56,18 +58,48 @@ export function Topics() {
     return (
       <div className={center}>
         <div className="w-full max-w-[440px]">
-          {view.topics.length === 0 ? (
-            <Empty title="No topics yet">
-              Your team's messages show here, one topic per card or subject.
-            </Empty>
-          ) : (
-            <Empty>All read.</Empty>
-          )}
+          <NothingShown />
         </div>
       </div>
     );
   // One per topic: its scroll, its pages and its composer never carry over to the next.
   return <TopicView key={topic.id} topic={topic} />;
+}
+
+/** The page with no topic to show (none unread, or none yet): what to do instead, New topic, or
+ * Deploy a team while no team is on the project. */
+function NothingShown() {
+  const view = useTopicsList();
+  const [opening, setOpening] = useState<"topic" | "team">();
+  const none = view.topics.length === 0;
+  return (
+    <Empty
+      title={none ? "No topics yet" : "All read"}
+      action={
+        view.noTeam ? (
+          view.noTeam.deploy && (
+            <Button variant="small" onClick={() => setOpening("team")}>
+              Deploy a team
+            </Button>
+          )
+        ) : (
+          <Button variant="primary" onClick={() => setOpening("topic")}>
+            New topic
+          </Button>
+        )
+      }
+    >
+      {view.noTeam
+        ? view.noTeam.line
+        : none
+          ? "Start a topic for any subject. A card gets its own topic with its first comment."
+          : "Pick a topic on the left, or start a new one."}
+      {opening === "topic" && <NewTopicDialog onClose={() => setOpening(undefined)} />}
+      {opening === "team" && (
+        <DeployDialog open project={view.project.id} onClose={() => setOpening(undefined)} />
+      )}
+    </Empty>
+  );
 }
 
 /** Who is in a topic: a DM's two agents; else the agents who wrote or were tagged in the posts
@@ -82,6 +114,21 @@ function inIt(topic: Topic, posts: Post[]): string[] {
 function TopicView({ topic }: { topic: Topic }) {
   const view = useTopicsList();
   const posts = useTopicPosts(view.project.id, topic);
+  // Just made by New topic (compose in the URL): the keyboard goes to the composer, once; the
+  // URL drops it, so Back or a reload doesn't do it again.
+  const search = useSearch({ strict: false });
+  const [composeHere] = useState(search.compose === true);
+  const navigate = useNavigate();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the topic opens
+  useEffect(() => {
+    if (search.compose)
+      navigate({
+        to: "/projects/$project/topics",
+        params: { project: view.project.id },
+        search: { ...search, compose: undefined },
+        replace: true,
+      });
+  }, []);
   const markRead = useMarkRead(view.project.id);
   const ctx = usePostContext();
   const all = posts.data?.pages.flatMap((p) => p.posts) ?? [];
@@ -246,6 +293,11 @@ function TopicView({ topic }: { topic: Topic }) {
             </div>
           ) : posts.isPending ? (
             <Loading rows={4} />
+          ) : all.length === 0 ? (
+            // A topic just opened with New topic: its first post is written below.
+            <p className="m-0 py-6 text-center text-[13px] text-tx3">
+              No posts yet. Write the first one below.
+            </p>
           ) : (
             all.map((p, i) => {
               const prev = all[i - 1];
@@ -282,6 +334,7 @@ function TopicView({ topic }: { topic: Topic }) {
               teammates={view.teammates}
               initialTags={defaultTags(topic, view.lead)}
               noTeam={noTeam}
+              focus={composeHere}
             />
           </div>
         </div>

@@ -37,7 +37,7 @@ func (f *fakeTopics) TopicPosts(_ context.Context, project string, topic int64, 
 }
 
 func (f *fakeTopics) OpenTopic(_ context.Context, project string, n messaging.NewTopic) (messaging.Topic, error) {
-	return messaging.Topic{ID: 2, Name: "ceo:plan"}, f.ask("open " + project + " " + n.Title + n.Card + " " + n.Text + " " + strings.Join(n.Tags, ","))
+	return messaging.Topic{ID: 2, Name: "ceo:plan"}, f.ask("open " + project + " " + n.Title + n.Card)
 }
 
 func (f *fakeTopics) PostIn(_ context.Context, project string, topic int64, n messaging.NewPost) (messaging.Post, error) {
@@ -72,7 +72,8 @@ func TestTopicRoutes(t *testing.T) {
 		{"GET", "/api/projects/ledger/topics/4/posts?after=7", "", http.StatusOK, "posts ledger 4 7 0"},
 		{"GET", "/api/projects/ledger/topics/4/posts?after=0", "", http.StatusOK, "posts ledger 4 0 0"},
 		{"GET", "/api/projects/ledger/topics/4/posts?before=7", "", http.StatusOK, "posts ledger 4 - 7"},
-		{"POST", "/api/projects/ledger/topics", `{"title":"Plan","text":"Go","tags":["tove@ledger"]}`, http.StatusCreated, "open ledger Plan Go tove@ledger"},
+		{"POST", "/api/projects/ledger/topics", `{"title":"Plan"}`, http.StatusCreated, "open ledger Plan"},
+		{"POST", "/api/projects/ledger/topics", `{"card":"cal"}`, http.StatusCreated, "open ledger cal"},
 		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"Go","tags":["tove@ledger"],"back":2}`, http.StatusCreated, "post ledger 4 Go 2"},
 		// The longest post, each character escaped as JSON's longest form.
 		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"` + strings.Repeat(`\ud83d\ude00`, 4000) + `","tags":["tove@ledger"]}`, http.StatusCreated, "post ledger 4 " + strings.Repeat("😀", 4000) + " 0"},
@@ -154,5 +155,28 @@ func TestTopicRefusals(t *testing.T) {
 		if c.field == nil && body.Details != nil {
 			t.Errorf("%v: details %v, want none", c.refuse, body.Details)
 		}
+	}
+}
+
+// A topic's name taken: the 409 names the topic that has it, so the UI can
+// offer to open it.
+func TestATakenTopicNamesItsTopic(t *testing.T) {
+	refuse := &messaging.TakenError{Err: home.OnField("card", home.Refuse(home.ErrExists, "The card cal has a topic already: write in it.")), Topic: 7}
+	w := send(withTopics(&fakeTopics{refuse: refuse}), "POST", "/api/projects/ledger/topics", `{"card":"cal"}`)
+	var body struct {
+		Code    string         `json:"code"`
+		Details map[string]any `json:"details"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	if w.Code != http.StatusConflict || body.Code != "EXISTS" || body.Details["field"] != "card" || body.Details["topic"] != float64(7) {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	// Its topic gone meanwhile: the field alone.
+	refuse.Topic = 0
+	w = send(withTopics(&fakeTopics{refuse: refuse}), "POST", "/api/projects/ledger/topics", `{"card":"cal"}`)
+	body.Details = nil
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	if _, has := body.Details["topic"]; w.Code != http.StatusConflict || has || body.Details["field"] != "card" {
+		t.Errorf("no topic: %d %s", w.Code, w.Body)
 	}
 }

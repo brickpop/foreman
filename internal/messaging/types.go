@@ -26,11 +26,12 @@ type Topic struct {
 	CardPath     string         `json:"cardPath,omitempty"`     // a card topic's card, backlog/<slug>.md or backlog/archive/<slug>.md, looked up when read
 	DeploymentID string         `json:"deploymentId,omitempty"` // a DM's
 	Members      []string       `json:"members"`                // a DM's two instances; empty for the others
-	Last         TopicLast      `json:"last"`
-	Unread       bool           `json:"unread"`       // the CEO hasn't read its newest post
-	ReadID       int64          `json:"readId"`       // the newest post the CEO has read in it
-	Posts        int            `json:"posts"`        // how many posts it holds
-	UnreadForCEO int            `json:"unreadForCeo"` // its posts after readId that answer a tag the CEO wrote
+	Last         *TopicLast     `json:"last,omitempty"`         // its newest post; none while it has none
+	ActiveAt     string         `json:"activeAt"`               // its newest post's time, else its creation: the list's order
+	Unread       bool           `json:"unread"`                 // the CEO hasn't read its newest post
+	ReadID       int64          `json:"readId"`                 // the newest post the CEO has read in it
+	Posts        int            `json:"posts"`                  // how many posts it holds
+	UnreadForCEO int            `json:"unreadForCeo"`           // its posts after readId that answer a tag the CEO wrote
 	Waiting      []TopicWaiting `json:"waiting"`
 }
 
@@ -84,14 +85,12 @@ type PostsPage struct {
 	Newer bool   `json:"newer"` // posts exist after the last one
 }
 
-// NewTopic is the CEO opening a topic with its first post: exactly one of
-// Title (a free topic, ceo:<slug of the title>) and Card (a card's slug).
+// NewTopic is the CEO opening a topic, with no post: exactly one of Title
+// (a free topic, ceo:<slug of the title>) and Card (a card's slug). Its
+// posts, the first one included, go through NewPost.
 type NewTopic struct {
-	Title string   `json:"title,omitempty"`
-	Card  string   `json:"card,omitempty"`
-	Text  string   `json:"text"`
-	Tags  []string `json:"tags"`
-	Back  int      `json:"back,omitempty"`
+	Title string `json:"title,omitempty"`
+	Card  string `json:"card,omitempty"`
 }
 
 // NewPost is the CEO's post in a topic.
@@ -112,6 +111,13 @@ type TopicPostEvent struct {
 	ProjectID string `json:"projectId"`
 	TopicID   int64  `json:"topicId"`
 	Post      Post   `json:"post"`
+}
+
+// TopicOpenedEvent is the topic.opened event's data: a topic the CEO opened,
+// with no post yet (one opened by a post sends topic.post).
+type TopicOpenedEvent struct {
+	ProjectID string `json:"projectId"`
+	TopicID   int64  `json:"topicId"`
 }
 
 // TopicReadEvent is the topic.read event's data.

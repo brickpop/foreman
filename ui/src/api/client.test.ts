@@ -464,11 +464,7 @@ describe("httpClient", () => {
     await c.topics.posts("ledger", 7, { before: 120 });
     await c.topics.posts("ledger", 7, { after: 99 });
     await c.topics.post("ledger", 7, "Ship it?", ["leady@ledger"]);
-    await c.topics.create("ledger", {
-      title: "Release plan",
-      text: "Dates?",
-      tags: ["leady@ledger"],
-    });
+    await c.topics.create("ledger", { title: "Release plan" });
     await c.topics.markRead("ledger", 7, 120);
     await c.topics.stopWaiting("ledger", 7, 121, "revy@ledger");
     expect(calls.map((x) => `${x.method} ${x.url} ${x.body ?? ""}`.trim())).toEqual([
@@ -478,22 +474,22 @@ describe("httpClient", () => {
       "GET http://x/api/projects/ledger/topics/7/posts?before=120",
       "GET http://x/api/projects/ledger/topics/7/posts?after=99",
       'POST http://x/api/projects/ledger/topics/7/posts {"text":"Ship it?","tags":["leady@ledger"]}',
-      'POST http://x/api/projects/ledger/topics {"title":"Release plan","text":"Dates?","tags":["leady@ledger"]}',
+      'POST http://x/api/projects/ledger/topics {"title":"Release plan"}',
       'POST http://x/api/projects/ledger/topics/7/read {"upTo":120}',
       'POST http://x/api/projects/ledger/topics/7/posts/121/stop-waiting {"instance":"revy@ledger"}',
     ]);
   });
 
-  it("names the field a refusal is about", async () => {
+  it("names the field a refusal is about, and a taken name's topic", async () => {
     stubFetch(409, {
       error: "A topic named ceo:release-plan exists already: write in it, or pick another title.",
       code: "EXISTS",
-      details: { field: "title" },
+      details: { field: "title", topic: 7 },
     });
     const e = await httpClient("http://x")
-      .topics.create("ledger", { title: "Release plan", text: "x", tags: ["a@ledger"] })
+      .topics.create("ledger", { title: "Release plan" })
       .catch((e: unknown) => e);
-    expect(e).toMatchObject({ code: "EXISTS", field: "title" });
+    expect(e).toMatchObject({ code: "EXISTS", field: "title", topic: 7 });
   });
 
   it("answers a request with the CEO's text", async () => {

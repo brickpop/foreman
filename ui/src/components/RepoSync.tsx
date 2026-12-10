@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { ApiError, type Project, type Repo, useClient } from "../api/client";
 import type { Upstream } from "../api/types/repos";
 import { agentBranch, plural, repoName } from "../app/model";
@@ -98,32 +98,64 @@ export function SyncBar({
   });
   if (!repo.origin) return null;
   const mine = !agentBranch(branch);
-  const up = repo.branches.find((b) => b.name === branch)?.upstream;
-  // A count shows as a pill with its direction (↓ in, ↑ out), heard in the button's name.
-  const button = (verb: Verb, label: string, count = 0, arrow = "") => (
-    <Button
-      variant="small"
+  const shown = repo.branches.find((b) => b.name === branch);
+  const up = shown?.upstream;
+  // A count as its direction and number (↓3, ↑1), said in the button's name.
+  const counted = (count = 0, arrow: string) =>
+    count > 0 ? { chip: `${arrow}${count}`, spoken: plural(count, "commit") } : {};
+  const button = (verb: Verb, label: string, count: { chip?: string; spoken?: string } = {}) => (
+    <CountButton
+      label={label}
+      {...count}
       busy={doing === verb}
       disabled={sync.isPending}
       onClick={() => sync.mutate(verb)}
-      aria-label={count > 0 ? `${label}: ${plural(count, "commit")}` : undefined}
-      className="inline-flex items-center gap-1.5"
-    >
-      {label}
-      {count > 0 && (
-        <CountChip accent aria-hidden="true">
-          {arrow}
-          {count}
-        </CountChip>
-      )}
-    </Button>
+    />
   );
   return (
     <div className="flex shrink-0 items-center gap-2">
       {button("fetch", "Fetch")}
-      {mine && button("pull", "Pull", up?.behind, "↓")}
-      {mine && button("push", "Push", up?.ahead, "↑")}
+      {mine && button("pull", "Pull", counted(up?.behind, "↓"))}
+      {mine &&
+        button(
+          "push",
+          "Push",
+          // A branch origin hasn't yet: Push publishes it, ↑ alone, as a review's Push says it
+          // (Dessy, 2026-12-10).
+          shown && !up ? { chip: "↑", spoken: "new branch" } : counted(up?.ahead, "↑"),
+        )}
     </div>
+  );
+}
+
+/** A small button with what it moves as a pill (↓ in, ↑ out: `↑3`), heard in its name
+ * (`Push: 3 commits`): the repo page's Pull and Push, a review's Push branch. */
+function CountButton({
+  label,
+  chip,
+  spoken,
+  className = "",
+  ...props
+}: Omit<ComponentProps<typeof Button>, "children"> & {
+  label: string;
+  chip?: string;
+  /** What the chip says, in words, after the label in the button's name. */
+  spoken?: string;
+}) {
+  return (
+    <Button
+      variant="small"
+      aria-label={spoken ? `${label}: ${spoken}` : undefined}
+      className={`inline-flex items-center gap-1.5 ${className}`}
+      {...props}
+    >
+      {label}
+      {chip && (
+        <CountChip accent aria-hidden="true">
+          {chip}
+        </CountChip>
+      )}
+    </Button>
   );
 }
 
@@ -192,16 +224,25 @@ export function PushTargets({ project, targets }: { project: Project; targets: T
   const what = targets
     .map((t) => `${t.branch} in ${repoName(project, t.repo)}${t.fresh ? " (new on origin)" : ""}`)
     .join(", ");
+  // As the repo page's Push (the CEO, 2026-12-10): the commits to push over all its branches. A
+  // branch new on origin has no count: alone, the chip is just ↑, and the name says so.
+  const commits = targets.reduce((n, t) => n + t.ahead, 0);
+  const fresh = targets.filter((t) => t.fresh).length;
   return (
     <Tip text={`Push to origin: ${what}`}>
-      <Button
-        variant="small"
+      <CountButton
+        label={targets.length === 1 ? "Push branch" : "Push branches"}
+        chip={`↑${commits > 0 ? commits : ""}`}
+        spoken={[
+          commits > 0 && plural(commits, "commit"),
+          fresh > 0 && plural(fresh, "new branch", "new branches"),
+        ]
+          .filter(Boolean)
+          .join(", ")}
         busy={push.isPending}
         onClick={() => push.mutate(targets)}
         className="shrink-0"
-      >
-        {targets.length === 1 ? "Push branch" : "Push branches"}
-      </Button>
+      />
     </Tip>
   );
 }

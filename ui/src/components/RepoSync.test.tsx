@@ -55,6 +55,14 @@ it("offers Pull and Push, with their counts, only on the CEO's own branch", asyn
   expect(button("Push: 1 commit").textContent).toBe("Push↑1");
 });
 
+it("shows Push's ↑ alone on a branch origin hasn't yet, as a review's Push does", async () => {
+  const fresh = repo("api", true, [{ name: "f/export", ahead: 0, uncommitted: false, agent: "" }]);
+  await show({}, <SyncBar project={project} repo={fresh} branch="f/export" />);
+  expect(button("Push: new branch").textContent).toBe("Push↑");
+  // Nothing to pull from a branch origin hasn't.
+  expect(buttons("Pull")).toHaveLength(1);
+});
+
 it("offers only Fetch on an agent's branch", async () => {
   await show({}, <SyncBar project={project} repo={api} branch="wt/ledger/tove/x" />);
   expect(buttons("Fetch")).toHaveLength(1);
@@ -109,8 +117,7 @@ it("pushes each branch a review lands on, one after the other, each with Push's 
     { repo: "web", branch: "f/export", ahead: 1, fresh: false },
   ];
   await show({ push }, <PushTargets project={project} targets={targets} />);
-  expect(buttons("Push branches")).toHaveLength(1);
-  await click(buttons("Push branches")[0]);
+  await click(button("Push branches: 3 commits"));
   expect(push.mock.calls).toEqual([
     ["ledger", "api", "main"],
     ["ledger", "web", "f/export"],
@@ -120,6 +127,34 @@ it("pushes each branch a review lands on, one after the other, each with Push's 
   expect(text()).toContain("f/export pushed");
 });
 
+it("shows the commits to push over its branches as the repo page's Push does, ↑ alone for a new branch", async () => {
+  const chip = async (
+    targets: { repo: string; branch: string; ahead: number; fresh: boolean }[],
+  ) => {
+    await show({}, <PushTargets project={project} targets={targets} />);
+    const b = document.querySelector("button");
+    const found = [b?.getAttribute("aria-label"), b?.textContent];
+    document.body.replaceChildren();
+    return found;
+  };
+  expect(
+    await chip([
+      { repo: "api", branch: "main", ahead: 2, fresh: false },
+      { repo: "web", branch: "main", ahead: 3, fresh: false },
+    ]),
+  ).toEqual(["Push branches: 5 commits", "Push branches↑5"]);
+  expect(await chip([{ repo: "web", branch: "f/export", ahead: 0, fresh: true }])).toEqual([
+    "Push branch: 1 new branch",
+    "Push branch↑",
+  ]);
+  expect(
+    await chip([
+      { repo: "api", branch: "main", ahead: 1, fresh: false },
+      { repo: "web", branch: "f/export", ahead: 0, fresh: true },
+    ]),
+  ).toEqual(["Push branches: 1 commit, 1 new branch", "Push branches↑1"]);
+});
+
 it("names what it pushes in a tooltip, on keyboard focus too", async () => {
   const targets = [
     { repo: "api", branch: "main", ahead: 1, fresh: false },
@@ -127,7 +162,7 @@ it("names what it pushes in a tooltip, on keyboard focus too", async () => {
   ];
   await show({}, <PushTargets project={project} targets={targets} />);
   expect(text()).not.toContain("Push to origin");
-  await act(async () => buttons("Push branches")[0].focus());
+  await act(async () => button("Push branches: 1 commit, 1 new branch").focus());
   expect(text()).toContain("Push to origin: main in Api, f/export in Web (new on origin)");
 });
 
@@ -139,7 +174,7 @@ it("says Push branch for one, and shows nothing once all are in step", async () 
       targets={[{ repo: "api", branch: "main", ahead: 1, fresh: false }]}
     />,
   );
-  expect(buttons("Push branch")).toHaveLength(1);
+  expect(button("Push branch: 1 commit")).toBeTruthy();
   document.body.replaceChildren();
   await show({}, <PushTargets project={project} targets={[]} />);
   expect(document.querySelectorAll("button")).toHaveLength(0);

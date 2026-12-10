@@ -23,14 +23,27 @@ type Topics interface {
 	PostIn(ctx context.Context, project string, topic int64, n messaging.NewPost) (messaging.Post, error)
 	MarkRead(ctx context.Context, project string, topic, upTo int64) error
 	StopWaiting(ctx context.Context, project string, topic, post int64, instance string) (messaging.Post, error)
+	DeleteTopic(ctx context.Context, project string, topic int64) error
 }
 
 // topicRoutes serve the Topics page: a project's topics, their posts, and
-// the CEO's topics, posts, read position and tags it stops waiting on.
+// the CEO's topics, posts, read position and tags it stops waiting on, and
+// deleting a topic.
 func topicRoutes(mux *http.ServeMux, t Topics) {
 	mux.HandleFunc("GET /api/projects/{p}/topics", func(w http.ResponseWriter, r *http.Request) {
 		list, err := t.ListTopics(r.Context(), r.PathValue("p"), r.URL.Query().Get("deployment"))
 		writeTopics(w, http.StatusOK, list, err)
+	})
+	mux.HandleFunc("DELETE /api/projects/{p}/topics/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := topicID(w, r)
+		if !ok {
+			return
+		}
+		if err := t.DeleteTopic(r.Context(), r.PathValue("p"), id); err != nil {
+			writeTopics(w, 0, nil, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /api/projects/{p}/topics/{id}/posts", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := topicID(w, r)

@@ -27,6 +27,7 @@ import type {
   PostsPage,
   PostTag,
   Topic,
+  TopicDeletedEvent,
   TopicOpenedEvent,
   TopicPostEvent,
   TopicReadEvent,
@@ -112,6 +113,7 @@ export type {
   Soul,
   Team,
   Topic,
+  TopicDeletedEvent,
   TopicOpenedEvent,
   TopicPostEvent,
   TopicReadEvent,
@@ -380,7 +382,7 @@ export interface ChiefOfStaffArea {
   create(id: number): Promise<Team>;
 }
 
-// A project's topics (research/topics-adr.md §6).
+// A project's topics (wiki/product/features/topics.md, wiki/product/architecture/api.md).
 export interface TopicsArea {
   /** The project's card, free and Foreman topics, with the DMs of its active team, or of the
    * stopped deployment given (read-only). */
@@ -393,8 +395,11 @@ export interface TopicsArea {
   ): Promise<PostsPage>;
   /** Writes a post; tags are instance ids, one at least. */
   post(project: string, topic: number, text: string, tags: string[]): Promise<Post>;
-  /** Opens a free topic (`title`), or a card's (`card`, its slug), with its first post. */
+  /** Opens a free topic (`title`), or a card's (`card`, its slug), with no post. */
   create(project: string, first: NewTopic): Promise<Topic>;
+  /** Deletes a topic, its posts and their tags, for everyone
+   * (wiki/product/features/topics.md#deleting-a-topic). */
+  delete(project: string, topic: number): Promise<void>;
   /** Moves the CEO's read position forward to that post. */
   markRead(project: string, topic: number, upTo: number): Promise<void>;
   /** Stops waiting on a tag of the CEO's own post (its instance): it is never delivered or
@@ -707,6 +712,7 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
         ).json(),
       create: async (project, first) =>
         (await request("POST", `/api/projects/${id(project)}/topics`, first)).json(),
+      delete: (project, topic) => send("DELETE", `/api/projects/${id(project)}/topics/${topic}`),
       markRead: (project, topic, upTo) =>
         send("POST", `/api/projects/${id(project)}/topics/${topic}/read`, { upTo }),
       stopWaiting: async (project, topic, post, instance) =>

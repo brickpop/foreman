@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { type ReactNode, type RefObject, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { sentence } from "../app/text";
 import { Button } from "./ui";
 
 // Modals and drawers (wiki/product/features/app-shell.md#overlays), over Radix
@@ -130,7 +131,9 @@ export function Drawer({
   );
 }
 
-/** Asks before a setting that weakens safety, or before deleting. */
+/** Asks before a setting that weakens safety, or before deleting. The keyboard starts on Cancel.
+ * An action that answers later (a promise) keeps it open meanwhile, then closes it, or shows why
+ * it failed under the body, read out, and stays open. */
 export function Confirm({
   open,
   title,
@@ -144,25 +147,49 @@ export function Confirm({
   title: string;
   body: string;
   action: string;
-  onConfirm: () => void;
+  /** Done at once, or a promise: then the dialog waits for it. */
+  onConfirm: () => unknown;
   onClose: () => void;
-  /** Options of the action, under the body (Remove project: also delete its repo). */
+  /** Options of the action, or more to say, under the body (Remove project: also delete its
+   * repo). */
   children?: ReactNode;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  // Each opening starts afresh.
+  useEffect(() => {
+    if (open) setError(undefined);
+  }, [open]);
+  const confirm = async () => {
+    const done = onConfirm();
+    if (!(done instanceof Promise)) return onClose();
+    setBusy(true);
+    setError(undefined);
+    try {
+      await done;
+      onClose();
+    } catch (e) {
+      setError(sentence((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Modal open={open} onClose={onClose} title={title}>
       <div className="flex flex-col gap-4">
         <p className="m-0 text-tx2">{body}</p>
         {children}
+        {error && (
+          <p role="alert" className="m-0 text-[13px] text-err">
+            {error}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              onConfirm();
-              onClose();
-            }}
-          >
+          {/* The safe choice takes the keyboard first. */}
+          <Button autoFocus onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" busy={busy} onClick={confirm}>
             {action}
           </Button>
         </div>

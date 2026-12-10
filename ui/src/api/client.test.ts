@@ -465,6 +465,7 @@ describe("httpClient", () => {
     await c.topics.posts("ledger", 7, { after: 99 });
     await c.topics.post("ledger", 7, "Ship it?", ["leady@ledger"]);
     await c.topics.create("ledger", { title: "Release plan" });
+    await c.topics.delete("ledger", 7);
     await c.topics.markRead("ledger", 7, 120);
     await c.topics.stopWaiting("ledger", 7, 121, "revy@ledger");
     expect(calls.map((x) => `${x.method} ${x.url} ${x.body ?? ""}`.trim())).toEqual([
@@ -475,6 +476,7 @@ describe("httpClient", () => {
       "GET http://x/api/projects/ledger/topics/7/posts?after=99",
       'POST http://x/api/projects/ledger/topics/7/posts {"text":"Ship it?","tags":["leady@ledger"]}',
       'POST http://x/api/projects/ledger/topics {"title":"Release plan"}',
+      "DELETE http://x/api/projects/ledger/topics/7",
       'POST http://x/api/projects/ledger/topics/7/read {"upTo":120}',
       'POST http://x/api/projects/ledger/topics/7/posts/121/stop-waiting {"instance":"revy@ledger"}',
     ]);

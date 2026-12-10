@@ -52,6 +52,10 @@ func (f *fakeTopics) StopWaiting(_ context.Context, project string, topic, post 
 	return messaging.Post{ID: post}, f.ask("stop " + project + " " + itoa(topic) + " " + itoa(post) + " " + instance)
 }
 
+func (f *fakeTopics) DeleteTopic(_ context.Context, project string, topic int64) error {
+	return f.ask("delete " + project + " " + itoa(topic))
+}
+
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func withTopics(t Topics) http.Handler {
@@ -79,6 +83,7 @@ func TestTopicRoutes(t *testing.T) {
 		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"` + strings.Repeat(`\ud83d\ude00`, 4000) + `","tags":["tove@ledger"]}`, http.StatusCreated, "post ledger 4 " + strings.Repeat("😀", 4000) + " 0"},
 		{"POST", "/api/projects/ledger/topics/4/read", `{"upTo":8}`, http.StatusNoContent, "read ledger 4 8"},
 		{"POST", "/api/projects/ledger/topics/4/posts/9/stop-waiting", `{"instance":"tove@ledger"}`, http.StatusOK, "stop ledger 4 9 tove@ledger"},
+		{"DELETE", "/api/projects/ledger/topics/4", "", http.StatusNoContent, "delete ledger 4"},
 	} {
 		f.asked = nil
 		w := send(h, c.method, c.path, c.body)
@@ -116,6 +121,7 @@ func TestTopicRoutesRefuseBadRequests(t *testing.T) {
 		{"POST", "/api/projects/ledger/topics/4/posts/9/stop-waiting", `nope`, http.StatusBadRequest, "BAD_REQUEST"},
 		{"POST", "/api/projects/ledger/topics/4/posts", `{"text":"` + strings.Repeat("x", 1<<16) + `"}`, http.StatusBadRequest, "BAD_REQUEST"},
 		{"GET", "/api/activity?deployment=atlas@ledger", "", http.StatusNotFound, "NOT_FOUND"},
+		{"DELETE", "/api/projects/ledger/topics/x", "", http.StatusNotFound, "NOT_FOUND"},
 	} {
 		f.asked = nil
 		w := send(h, c.method, c.path, c.body)
@@ -155,6 +161,14 @@ func TestTopicRefusals(t *testing.T) {
 		if c.field == nil && body.Details != nil {
 			t.Errorf("%v: details %v, want none", c.refuse, body.Details)
 		}
+	}
+}
+
+// Deleting a topic that isn't the project's is a 404.
+func TestDeletingAnUnknownTopic(t *testing.T) {
+	w := send(withTopics(&fakeTopics{refuse: store.ErrNotFound}), "DELETE", "/api/projects/ledger/topics/4", "")
+	if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "NOT_FOUND") {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
 

@@ -102,6 +102,8 @@ Between the rail and the page, 260px at first (`--side`, a `--line` right border
 
 **A file dropped where nothing takes one** (anywhere but a [Session](./sessions.md)'s terminal or Line and a [topic's composer](./topics.md#the-composer)) does nothing: the browser would open it in the tab, leaving Foreman and its unsent drafts. The window cancels such a drag and drop only when it carries files, so a card dragged on the Board and text dragged into a field work as before.
 
+**A confirm** (`Confirm`, before deleting or weakening safety) starts with the keyboard on **Cancel**. An action that answers later keeps it open meanwhile; failed, it says why under its text in `--err`, read out (`role="alert"`), and stays open.
+
 Drawers and the side sheet overlay the content; they don't push it. Clicking outside a drawer or the side sheet closes it (except on another board card, which the side sheet then shows: [Board](./board.md#interactions)), and clicking a modal backdrop closes the modal. Escape closes the topmost overlay, and modals trap focus. The exception is a modal holding a terminal (the Connect dialog, [Settings](./settings.md#profiles)): it closes through its own buttons only, since Escape belongs to the terminal ([Design system](../design/design-system.md#accessibility-v1-scope)).
 
 ## Toasts

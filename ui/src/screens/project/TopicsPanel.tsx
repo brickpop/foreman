@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router";
-import { Fragment, type KeyboardEvent, useRef, useState } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Topic } from "../../api/client";
 import { ago } from "../../app/model";
 import { useStoppedDeployments } from "../../app/queries";
@@ -82,6 +82,22 @@ const sections = [
 
 function TopicList({ onPicked, words }: { onPicked: () => void; words: string }) {
   const view = useTopicsList();
+  // A topic just deleted (Topics.tsx): the Tab stop takes the keyboard, once the list has drawn
+  // without it.
+  const focusList = useRouterState({
+    select: (s) => (s.location.state.focusList === true ? s.location.href : undefined),
+  });
+  // Once per deletion: tried again as the list draws anew, until the stop's row is there; never
+  // after, so a post coming in later doesn't take the keyboard from where the CEO went.
+  const focused = useRef<string>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again as the list draws anew
+  useEffect(() => {
+    if (!focusList || focused.current === focusList) return;
+    const stop = list.current?.querySelector<HTMLElement>('[data-topic][tabindex="0"]');
+    if (!stop) return;
+    stop.focus();
+    focused.current = focusList;
+  }, [focusList, view.loading, view.topics]);
   // The sections Show more unfolded, until the list is left.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   // The sections open: as at first each time the list opens; the filter never changes it.
@@ -177,6 +193,13 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
               >
                 {p.title}
               </SectionHeading>
+              {p.key === "earlier" && p.open && (
+                // The automatic delete, said where it matters
+                // (wiki/product/features/topics.md#deleting-a-topic).
+                <p className="m-0 px-2 pb-1 text-[12px] text-tx4">
+                  A topic with no posts for 30 days is deleted on its own.
+                </p>
+              )}
               {p.shown.map(row)}
               {/* Shown while some topics of an open section are hidden. It unfolds the section until the list is left (the CEO, 2026-12-09). */}
               {p.open && p.shown.length < p.topics.length && (

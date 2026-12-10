@@ -14,6 +14,7 @@ import {
 } from "../../api/client";
 import { replyFor } from "../../app/notifications";
 import { topicShown } from "../../app/topics";
+import { Toasts } from "../../components/Toasts";
 import {
   alertText,
   button,
@@ -31,8 +32,11 @@ import {
 // composer, on an in-memory server that answers as research/topics-adr.md §6 says.
 
 let search: { topic?: number; post?: number; deployment?: string; compose?: true } = {};
-const navigate = vi.fn((to: { search?: typeof search }) => {
+/** The history entry's state, as the last navigation left it. */
+let navState: Record<string, unknown> = {};
+const navigate = vi.fn((to: { search?: typeof search; state?: Record<string, unknown> }) => {
   search = to.search ?? {};
+  navState = to.state ?? {};
 });
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -61,6 +65,8 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => navigate,
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { href: JSON.stringify(search), state: navState } }),
   useSearch: () => search,
   useParams: () => ({ project: "ledger" }),
 }));
@@ -128,6 +134,7 @@ let boards: () => Promise<unknown>;
 
 beforeEach(() => {
   search = {};
+  navState = {};
   deployed = true;
   repos = [];
   stopped = [];
@@ -160,6 +167,9 @@ beforeEach(() => {
       return p;
     }),
     create: vi.fn(async () => topic(3)),
+    delete: vi.fn(async (_p, id) => {
+      topics = topics.filter((t) => t.id !== id);
+    }),
     markRead: vi.fn(async () => {}),
     // As the server: the tag is stopped, and the post comes back as it is now.
     stopWaiting: vi.fn(async (_p, topic, id, instance) => {
@@ -1321,4 +1331,118 @@ it("keeps its rows links that can't be dragged away, as the rail's", async () =>
   const rows = [...document.querySelectorAll("[data-topic]")];
   expect(rows.length).toBeGreaterThan(0);
   for (const r of rows) expect(r.getAttribute("draggable")).toBe("false");
+});
+
+describe("deleting a topic", () => {
+  /** The page and its list, with the toasts. */
+  const page = () => (
+    <Toasts>
+      <TopicsPanel onPicked={() => {}} />
+      <Topics />
+    </Toasts>
+  );
+  async function ask() {
+    const more = button("Topic actions");
+    await act(async () => more.focus());
+    await act(async () => {
+      more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(item.map((i) => i.textContent)).toEqual(["Delete topic"]);
+    // Drawn as every menu item: the confirm's button carries the danger.
+    expect(item[0].classList.contains("text-tx2")).toBe(true);
+    await click(item[0]);
+    return document.querySelector('[role="dialog"]');
+  }
+
+  it("asks first, from the ⋯ menu in the topic's header: what goes, and who still owes an answer", async () => {
+    search = { topic: 2 };
+    await show(page());
+    const dialog = await ask();
+    expect(dialog?.textContent).toContain("Delete “Auth cleanup”?");
+    expect(dialog?.textContent).toContain(
+      "Its 3 posts are deleted for everyone, agents too. This can't be undone.",
+    );
+    expect(dialog?.textContent).toContain("Revy hasn't answered yet: the answer will be lost.");
+    expect(dialog?.textContent).not.toContain("The card stays");
+    // The safe choice first.
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    await click(button("Cancel"));
+    expect(api.delete).not.toHaveBeenCalled();
+    // Back where it was asked from.
+    expect(document.activeElement).toBe(button("Topic actions"));
+    expect(row("Auth cleanup")).toBeTruthy();
+  });
+
+  it("gives the keyboard back to ⋯ on Escape too", async () => {
+    search = { topic: 2 };
+    await show(page());
+    await ask();
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await act(async () => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(button("Topic actions"));
+  });
+
+  it("names an empty topic alone in the toast", async () => {
+    topics.push(topic(5, { title: "Empty plan", posts: 0, last: undefined }));
+    search = { topic: 5 };
+    await show(page());
+    const dialog = await ask();
+    expect(dialog?.textContent).toContain("It has no posts. This can't be undone.");
+    await click(button("Delete topic"));
+    expect(text()).toContain("“Empty plan”.");
+    expect(text()).not.toContain("its 0 posts");
+  });
+
+  it("says a card's card stays", async () => {
+    topics.push(topic(4, { kind: "card", cardPath: "backlog/x.md", title: undefined, posts: 1 }));
+    search = { topic: 4 };
+    await show(page());
+    const dialog = await ask();
+    expect(dialog?.textContent).toContain("Its 1 post is deleted for everyone");
+    expect(dialog?.textContent).toContain("The card stays on the board, with no comments.");
+  });
+
+  it("deletes it: gone from the list, none picked, a toast saying what went", async () => {
+    search = { topic: 2 };
+    const { again } = await show(page());
+    await ask();
+    await click(button("Delete topic"));
+    expect(api.delete).toHaveBeenCalledWith("ledger", 2);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(row("Auth cleanup")).toBeUndefined();
+    expect(search).toEqual({ deployment: undefined });
+    expect(text()).toContain("Topic deleted");
+    expect(text()).toContain("“Auth cleanup” and its 3 posts.");
+    // The keyboard on the list's Tab stop, once the page has drawn with none picked (the router
+    // here is a stand-in: it draws again when asked).
+    await again();
+    expect(document.activeElement?.getAttribute("data-topic")).toBe("1");
+  });
+
+  it("stays open with the reason when the delete fails", async () => {
+    api.delete = vi.fn(async () => {
+      throw new ApiError("No topic 2 in ledger", "NOT_FOUND");
+    });
+    search = { topic: 2 };
+    await show(page());
+    await ask();
+    await click(button("Delete topic"));
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe("No topic 2 in ledger.");
+  });
+
+  it("says the 30-day rule first thing in Earlier, once opened", async () => {
+    topics.push(topic(8, { title: "Old plan", activeAt: minutesAgo(60 * 24 * 9) }));
+    await show(<TopicsPanel onPicked={() => {}} />);
+    const rule = "A topic with no posts for 30 days is deleted on its own.";
+    expect(text()).not.toContain(rule);
+    await click(button("Earlier"));
+    expect(text()).toContain(rule);
+  });
 });

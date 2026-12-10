@@ -676,6 +676,192 @@ func TestTopicsSortByTimeNotText(t *testing.T) {
 	}
 }
 
+// count is how many rows q finds.
+func count(t *testing.T, db *DB, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := db.sql.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// A deleted topic goes with its posts, every tag of them (queued, waiting,
+// answered) and its read position; another topic keeps its own. Only the
+// topic's project can delete it.
+func TestDeletingATopic(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	m := db.Messages()
+	plan := &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:plan", Title: "Plan", OpenedBy: "ceo"}
+	ask := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "ceo", Kind: "post", Body: "plan?",
+		Tags: []Tag{{Instance: "tove@ledger", Waits: true}, {Instance: "ivo@ledger", Waits: true}}}, Open: plan})
+	if err := m.SetState(ctx, "tove@ledger", []int64{ask.ID}, MessageDelivered, ""); err != nil {
+		t.Fatal(err)
+	}
+	reply := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: plan.ID, From: "tove@ledger", Kind: "post", Body: "here"}})
+	if _, _, err := db.Topics().MarkRead(ctx, plan.ID, reply.ID); err != nil {
+		t.Fatal(err)
+	}
+	other := &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:other", OpenedBy: "ceo"}
+	kept := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "ceo", Kind: "post", Body: "x",
+		Tags: []Tag{{Instance: "tove@ledger", Waits: true}}}, Open: other})
+
+	if _, err := db.Topics().Delete(ctx, "relay", plan.ID, time.Time{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleted from another project: %v", err)
+	}
+	if got, err := db.Topics().Get(ctx, plan.ID); err != nil || got.Posts != 2 {
+		t.Fatalf("after another project's delete: %+v %v", got, err)
+	}
+	deleted, err := db.Topics().Delete(ctx, "ledger", plan.ID, time.Time{})
+	if err != nil || !deleted {
+		t.Fatalf("deleted %v: %v", deleted, err)
+	}
+	if _, err := db.Topics().Get(ctx, plan.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the topic stays: %v", err)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM team_messages WHERE topic_id = ?", plan.ID); n != 0 {
+		t.Errorf("%d posts stay", n)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM message_tags WHERE message_id IN (?, ?)", ask.ID, reply.ID); n != 0 {
+		t.Errorf("%d tags stay", n)
+	}
+	if queued, err := m.Queued(ctx, "atlas@ledger", "ivo@ledger"); err != nil || len(queued) != 0 {
+		t.Errorf("a queued tag of the topic still delivers: %v %v", queued, err)
+	}
+	if got, err := db.Topics().Get(ctx, other.ID); err != nil || got.Posts != 1 || got.Last.ID != kept.ID {
+		t.Errorf("the other topic: %+v %v", got, err)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM message_tags WHERE message_id = ?", kept.ID); n != 1 {
+		t.Errorf("the other topic has %d tags", n)
+	}
+	if _, err := db.Topics().Delete(ctx, "ledger", plan.ID, time.Time{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleted twice: %v", err)
+	}
+}
+
+// A tag elsewhere that points into the topic (which an answer never makes)
+// fails the delete as a whole: the topic keeps every post.
+func TestADeleteThatBreaksAForeignKeyChangesNothing(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	m := db.Messages()
+	gone := &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:gone", OpenedBy: "ceo"}
+	inGone := post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "ceo", Kind: "post", Body: "x"}, Open: gone})
+	other := &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:other", OpenedBy: "ceo"}
+	post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "ceo", Kind: "post", Body: "y",
+		Tags: []Tag{{Instance: "tove@ledger", Waits: true}}}, Open: other})
+	if _, err := db.sql.ExecContext(ctx, "UPDATE message_tags SET answered_by = ?", inGone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Topics().Delete(ctx, "ledger", gone.ID, time.Time{}); err == nil {
+		t.Fatal("deleted, though a tag elsewhere points into it")
+	}
+	if got, err := db.Topics().Get(ctx, gone.ID); err != nil || got.Posts != 1 {
+		t.Errorf("after the failed delete: %+v %v", got, err)
+	}
+}
+
+// A message to a topic deleted since it was found is ErrNotFound; another
+// foreign key failing stays its own error.
+func TestAMessageToAGoneTopic(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	m := db.Messages()
+	gone := &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:gone", OpenedBy: "ceo"}
+	post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "ceo", Kind: "post", Body: "x"}, Open: gone})
+	kept := &Topic{ProjectID: "ledger", Kind: TopicFree, Name: "ceo:kept", OpenedBy: "ceo"}
+	post(t, m, NewMessage{Message: Message{DeploymentID: "atlas@ledger", From: "ceo", Kind: "post", Body: "x"}, Open: kept})
+	if _, err := db.Topics().Delete(ctx, "ledger", gone.ID, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Add(ctx, NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: gone.ID, From: "ceo", Kind: "post", Body: "y"}}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("to the deleted topic: %v", err)
+	}
+	_, err := m.Add(ctx, NewMessage{Message: Message{DeploymentID: "nobody@ledger", TopicID: kept.ID, From: "ceo", Kind: "post", Body: "y"}})
+	if err == nil || errors.Is(err, ErrNotFound) {
+		t.Errorf("an unknown deployment: %v", err)
+	}
+}
+
+// Quiet finds every project's topics last active before a time, the oldest
+// first, an empty one by its creation, not one with a post dated later;
+// the automatic delete keeps a topic that got a post since.
+func TestQuietTopics(t *testing.T) {
+	db := open(t)
+	deployTopics(t, db)
+	for _, c := range []struct{ project, name, at string }{
+		{"ledger", "ceo:old-empty", "2026-10-01T00:00:00Z"},
+		{"relay", "ceo:older-empty", "2026-09-01T00:00:00Z"},
+		{"ledger", "ceo:new-empty", "2026-11-20T00:00:00Z"},
+		{"ledger", "ceo:old-busy", "2026-09-15T00:00:00Z"},
+		{"ledger", "ceo:future", "2026-09-10T00:00:00Z"},
+	} {
+		if _, err := db.sql.ExecContext(ctx, "INSERT INTO topics (project_id, kind, name, opened_by, created_at) VALUES (?, 'free', ?, 'ceo', ?)", c.project, c.name, c.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	busy, err := db.Topics().ByName(ctx, "ledger", "", "ceo:old-busy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	future, err := db.Topics().ByName(ctx, "ledger", "", "ceo:future")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []struct {
+		topic int64
+		at    string
+	}{{busy.ID, "2026-11-25T00:00:00Z"}, {future.ID, "2027-06-01T00:00:00Z"}} {
+		if _, err := db.sql.ExecContext(ctx, "INSERT INTO team_messages (deployment_id, topic_id, from_instance, kind, body, created_at) VALUES ('atlas@ledger', ?, 'ceo', 'post', 'x', ?)", p.topic, p.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	quiet, err := db.Topics().Quiet(ctx, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, q := range quiet {
+		names = append(names, q.Name)
+	}
+	if want := []string{"ceo:older-empty", "ceo:old-empty"}; !slices.Equal(names, want) {
+		t.Fatalf("quiet %q, want %q", names, want)
+	}
+	if deleted, err := db.Topics().Delete(ctx, "ledger", busy.ID, before); err != nil || deleted {
+		t.Errorf("a topic with a newer post: deleted %v, %v", deleted, err)
+	}
+	old := quiet[1]
+	post(t, db.Messages(), NewMessage{Message: Message{DeploymentID: "atlas@ledger", TopicID: old.ID, From: "ceo", Kind: "post", Body: "since"}})
+	if deleted, err := db.Topics().Delete(ctx, "ledger", old.ID, before); err != nil || deleted {
+		t.Errorf("a post since the pass: deleted %v, %v", deleted, err)
+	}
+	if deleted, err := db.Topics().Delete(ctx, "relay", quiet[0].ID, before); err != nil || !deleted {
+		t.Errorf("a quiet topic: deleted %v, %v", deleted, err)
+	}
+}
+
+// The automatic delete's clock is empty until its first run, then keeps
+// what it was last given.
+func TestTheSweepClock(t *testing.T) {
+	db := open(t)
+	if got, err := db.Topics().Sweep(ctx); err != nil || got != (Sweep{}) {
+		t.Fatalf("before a run: %+v %v", got, err)
+	}
+	for _, s := range []Sweep{
+		{LastAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), HoldUntil: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)},
+		{LastAt: time.Date(2026, 12, 2, 0, 0, 0, 5, time.UTC), HoldUntil: time.Date(2026, 12, 2, 0, 0, 0, 5, time.UTC)},
+	} {
+		if err := db.Topics().SetSweep(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := db.Topics().Sweep(ctx); err != nil || !got.LastAt.Equal(s.LastAt) || !got.HoldUntil.Equal(s.HoldUntil) {
+			t.Errorf("got %+v %v, want %+v", got, err, s)
+		}
+	}
+}
+
 // Stopping a team ends what waits in it: a tag still queued, and one waiting
 // for an answer, in that deployment only. A new team's agent with the same
 // id gets none of it (Audy, 2026-12-06).

@@ -31,6 +31,7 @@ Minimum tables, one model entry each: projects and project_repos ([Project confi
 
 - Resolved requests stay in the table as history.
 - Removing a project deletes its rows in every table, in one transaction, and its session logs ([Add a project → Removing a project](../features/add-project.md#removing-a-project)): ids are built from names, so rows left behind would come back with a project of the same name.
+- Deleted rows (a topic deleted, by the CEO or after 30 days, [Team message](../models/team-message.md#deleting-a-topic)) don't shrink the file: SQLite reuses their pages for new rows, so it stops growing but doesn't shrink without a VACUUM, which Foreman doesn't run.
 - On restart, deployments and instances are restored from here ([Agent runtime](./agent-runtime.md#recovery)).
 
 ### Session logs

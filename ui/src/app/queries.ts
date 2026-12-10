@@ -26,6 +26,7 @@ import {
   type Soul,
   type Team,
   type Topic,
+  type TopicDeletedEvent,
   type TopicOpenedEvent,
   type TopicPostEvent,
   type TopicReadEvent,
@@ -239,9 +240,15 @@ export function staleKeys(e: Event): readonly (readonly string[])[] {
     case "topic.post":
     case "topic.read":
     case "topic.opened":
-      // A project's topics: its list (unread, last post, waiting, a topic opened with no post)
-      // and the posts shown.
-      return [topicsKey((e.data as TopicPostEvent | TopicReadEvent | TopicOpenedEvent).projectId)];
+    case "topic.deleted":
+      // A project's topics: its list (unread, last post, waiting, a topic opened with no post or
+      // deleted) and the posts shown.
+      return [
+        topicsKey(
+          (e.data as TopicPostEvent | TopicReadEvent | TopicOpenedEvent | TopicDeletedEvent)
+            .projectId,
+        ),
+      ];
     case "wiki.changed": {
       // A card moved or gone changes its topic's card path too (the server looks it up as the
       // list is read): the topics list reads again with the wiki.
@@ -938,6 +945,22 @@ export function useCreateTopic(project: string) {
     mutationFn: (first: Parameters<ForemanClient["topics"]["create"]>[1]) =>
       c.topics.create(project, first),
     onSuccess: () => queries.invalidateQueries({ queryKey: topicsKey(project) }),
+  });
+}
+
+/** Deletes a topic (the CEO's ⋯ menu): it leaves the list at once, which then reads again. */
+export function useDeleteTopic(project: string) {
+  const c = useClient();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (topic: number) => c.topics.delete(project, topic),
+    onSuccess: (_, topic) => {
+      // The lists (the project's, an earlier team's): not the posts' pages under the same key.
+      queries.setQueriesData({ queryKey: topicsKey(project) }, (d: unknown) =>
+        Array.isArray(d) ? d.filter((t: Topic) => t.id !== topic) : d,
+      );
+      queries.invalidateQueries({ queryKey: topicsKey(project) });
+    },
   });
 }
 

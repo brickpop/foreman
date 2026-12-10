@@ -1,7 +1,9 @@
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Post, Topic } from "../../api/client";
-import { useMarkRead, useTopicPosts } from "../../app/queries";
+import { plural } from "../../app/model";
+import { useDeleteTopic, useMarkRead, useTopicPosts } from "../../app/queries";
 import { scrollWithin } from "../../app/scroll";
 import { sentence } from "../../app/text";
 import {
@@ -14,8 +16,12 @@ import {
   newDay,
   newestToRead,
   showTopic,
+  waitingOn,
 } from "../../app/topics";
 import { DeployDialog } from "../../components/DeployDialog";
+import { MoreIcon } from "../../components/icons";
+import { Confirm } from "../../components/Overlays";
+import { useToast } from "../../components/Toasts";
 import { Agent } from "../../components/topics/Actor";
 import { Composer } from "../../components/topics/Composer";
 import { PostView } from "../../components/topics/PostView";
@@ -270,6 +276,7 @@ function TopicView({ topic }: { topic: Topic }) {
             {card.column}
           </span>
         )}
+        <TopicMenu topic={topic} />
       </div>
       <div
         ref={scroller}
@@ -340,6 +347,93 @@ function TopicView({ topic }: { topic: Topic }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** ⋯ at the right of a topic's header (the CEO, 2026-12-10): a small menu, its one item Delete
+ * topic, on every topic (wiki/product/features/topics.md#deleting-a-topic). It asks first;
+ * deleted, the page shows the topics with none picked, the list's Tab stop takes the keyboard,
+ * and a toast says what went. */
+function TopicMenu({ topic }: { topic: Topic }) {
+  const view = useTopicsList();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const remove = useDeleteTopic(view.project.id);
+  const [asking, setAsking] = useState(false);
+  // Asked from ⋯, cancelled: the keyboard goes back to it (the dialog's own return would find the
+  // menu item gone). Not once deleted: the list's Tab stop takes it then.
+  const more = useRef<HTMLButtonElement>(null);
+  const deleted = useRef(false);
+  const title = view.title(topic);
+  const team = topic.deploymentId ?? view.team;
+  const posts = plural(topic.posts, "post");
+  return (
+    <>
+      <Menu.Root modal={false}>
+        <Menu.Trigger
+          ref={more}
+          aria-label="Topic actions"
+          className="ml-auto grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-tx3 outline-none hover:bg-hover hover:text-tx focus-visible:outline-2 focus-visible:outline-focus data-[state=open]:bg-hover data-[state=open]:text-tx"
+        >
+          <MoreIcon />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content
+            align="end"
+            sideOffset={4}
+            className="z-50 min-w-40 rounded-lg border border-line2 bg-panel p-1.5 shadow-overlay"
+          >
+            <Menu.Item
+              onSelect={() => setAsking(true)}
+              // As every menu item: the confirm's button carries the danger.
+              className="flex cursor-pointer items-center rounded px-2 py-1 text-[13px] text-tx2 outline-none data-[highlighted]:bg-hover data-[highlighted]:text-tx"
+            >
+              Delete topic
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+      <Confirm
+        open={asking}
+        title={`Delete “${title}”?`}
+        body={`${
+          topic.posts === 0
+            ? "It has no posts."
+            : `Its ${posts} ${topic.posts === 1 ? "is" : "are"} deleted for everyone, agents too.`
+        } This can't be undone.`}
+        action="Delete topic"
+        onConfirm={() =>
+          remove.mutateAsync(topic.id).then(() => {
+            deleted.current = true;
+            toast({
+              title: "Topic deleted",
+              body: topic.posts === 0 ? `“${title}”.` : `“${title}” and its ${posts}.`,
+              color: "var(--ok)",
+            });
+            // The list's one Tab stop takes the keyboard once it has drawn without it.
+            navigate({
+              to: "/projects/$project/topics",
+              params: { project: view.project.id },
+              search: { deployment: view.earlier },
+              state: { focusList: true },
+            });
+          })
+        }
+        onClose={() => {
+          setAsking(false);
+          requestAnimationFrame(() => deleted.current || more.current?.focus());
+        }}
+      >
+        {topic.kind === "card" && (
+          <p className="m-0 text-tx2">The card stays on the board, with no comments.</p>
+        )}
+        {waitingOn(topic, view.teams, team).map((name) => (
+          <p key={name} className="m-0 text-[13px] text-attnTx">
+            {name} hasn't answered yet: the answer will be lost.
+          </p>
+        ))}
+      </Confirm>
+    </>
   );
 }
 

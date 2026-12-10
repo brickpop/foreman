@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Message states: a tag's (wiki/product/architecture/protocol.md#messages).
@@ -76,7 +79,8 @@ type Messages interface {
 	// deployment, and reaches those tags' authors (an agent each) as a tag
 	// that doesn't wait, besides its own tags. Every message in the topic
 	// answers, except a contribution. Open's topic is made first:
-	// ErrExists when its name is taken.
+	// ErrExists when its name is taken. ErrNotFound when its topic is gone
+	// (deleted since the caller found it).
 	Add(ctx context.Context, m NewMessage) (Message, error)
 	// Get returns a message by its id.
 	Get(ctx context.Context, id int64) (Message, error)
@@ -153,7 +157,7 @@ func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
 	res, err := tx.ExecContext(ctx, "INSERT INTO team_messages (deployment_id, topic_id, from_instance, kind, request_id, body, artifact_ref, back, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		m.DeploymentID, nullID(m.TopicID), m.From, m.Kind, nullText(m.RequestID), m.Body, nullText(m.Artifact), m.Back, timeText(m.CreatedAt))
 	if err != nil {
-		return Message{}, err
+		return Message{}, topicGone(ctx, tx, m.TopicID, err)
 	}
 	if m.ID, err = res.LastInsertId(); err != nil {
 		return Message{}, err
@@ -186,6 +190,20 @@ func (s messages) Add(ctx context.Context, n NewMessage) (Message, error) {
 		}
 	}
 	return m, tx.Commit()
+}
+
+// topicGone is ErrNotFound when err is a foreign key failing because the
+// message's topic is gone (deleted since the caller found it), else err.
+func topicGone(ctx context.Context, tx *sql.Tx, topic int64, err error) error {
+	var e *sqlite.Error
+	if topic == 0 || !errors.As(err, &e) || e.Code() != sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
+		return err
+	}
+	var one int
+	if errors.Is(tx.QueryRowContext(ctx, "SELECT 1 FROM topics WHERE id = ?", topic).Scan(&one), sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // ReasonSuperseded is the reason of a tag stopped because a newer post of

@@ -6,9 +6,12 @@ What changed in Foreman, newest first. Each section is a git tag.
 
 ### Added
 - **Archived topics.** A card's topic moves by itself to a collapsed "Archived topics" section, last in the list, once its card is done, retired or removed. It comes back if the card reopens. Archived topics still count as unread, and a filter searches them too.
+- **Delete a topic** from the ⋯ menu at the right of its header, after a confirm. Its posts go for everyone, agents included.
+- **Topics with no posts for 30 days are deleted on their own** (an empty topic counts from its creation). After Foreman has been off or the clock has jumped, nothing is deleted for as long as the gap lasted, up to 30 days.
 
 ### Changed
 - **Option/Alt+↑/↓ (and Ctrl+Alt+↑/↓) landing on Session** puts the keyboard in the agent's terminal, ready to type. With nothing to type into, the Session section takes it.
+- **Confirm dialogs** start with the keyboard on Cancel, and wait for their action: a failure shows its reason and keeps the dialog open.
 - **Agent names on a topic page** all look the same: one size and weight, no `@`, each with its status dot. That covers a post's author, whom it asks, the people under the bar and the "Waiting on" lines.
 - **Every Topics section can be collapsed.** Active topics and Direct start open; Earlier, Archived topics and Earlier teams start collapsed and show all their topics when opened. A collapsed section shows no rows; its heading shows the unread dot when a topic inside is unread.
 - **The Topics panel** starts with a "Filter topics" field and a **+** button for a new topic, with no title row. Its sections are "Active topics", Direct, Earlier and "Archived topics".

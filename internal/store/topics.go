@@ -66,6 +66,25 @@ type Topics interface {
 	// most its newest message, and returns the position after; moved says it
 	// changed.
 	MarkRead(ctx context.Context, id, upTo int64) (readID int64, moved bool, err error)
+	// Delete removes a topic of the project with its messages and their
+	// tags, those still waiting or queued included, and its read position,
+	// in one transaction: ErrNotFound when the project has no such topic.
+	// With quietBefore set (the automatic delete), a topic active since then
+	// is kept, and deleted is false.
+	Delete(ctx context.Context, project string, id int64, quietBefore time.Time) (deleted bool, err error)
+	// Quiet returns every project's topics last active (ActiveAt) before t,
+	// the oldest first.
+	Quiet(ctx context.Context, before time.Time) ([]Topic, error)
+	// Sweep returns the automatic delete's clock: zero before its first run.
+	Sweep(ctx context.Context) (Sweep, error)
+	// SetSweep stores the automatic delete's clock.
+	SetSweep(ctx context.Context, s Sweep) error
+}
+
+// Sweep is the automatic delete's clock (wiki/product/models/team-message.md):
+// when it last ran, and until when it deletes nothing.
+type Sweep struct {
+	LastAt, HoldUntil time.Time
 }
 
 // Topics returns the topics table.
@@ -82,8 +101,10 @@ var topicQuery = `SELECT ` + qualified("topics", topicColumns) + `,
 	(SELECT COALESCE(MAX(id), 0) FROM team_messages WHERE topic_id = topics.id AND from_instance NOT IN ('` + FromCEO + `', '` + FromForeman + `')),
 	(SELECT COUNT(DISTINCT t.answered_by) FROM message_tags t JOIN team_messages q ON q.id = t.message_id
 		WHERE q.topic_id = topics.id AND q.from_instance = '` + FromCEO + `' AND t.answered_by > COALESCE(topics.ceo_read_id, 0)),
-	COALESCE(m.id, 0), m.deployment_id, m.from_instance, m.kind, m.body, m.created_at FROM topics
-	LEFT JOIN team_messages m ON m.id = (SELECT MAX(id) FROM team_messages WHERE topic_id = topics.id)`
+	COALESCE(m.id, 0), m.deployment_id, m.from_instance, m.kind, m.body, m.created_at FROM topics ` + newest
+
+// newest joins each topic's newest message, as m.
+const newest = "LEFT JOIN team_messages m ON m.id = (SELECT MAX(id) FROM team_messages WHERE topic_id = topics.id)"
 
 func (s topics) Get(ctx context.Context, id int64) (Topic, error) {
 	return scanTopic(s.db.QueryRowContext(ctx, topicQuery+" WHERE topics.id = ?", id))
@@ -101,8 +122,74 @@ func (s topics) Open(ctx context.Context, t *Topic) error {
 	return addTopic(ctx, s.db, t)
 }
 
+func (s topics) Delete(ctx context.Context, project string, id int64, quietBefore time.Time) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil) // immediate: no post lands between the check and the delete
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var one int
+	err = tx.QueryRowContext(ctx, "SELECT 1 FROM topics WHERE id = ? AND project_id = ?", id, project).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	if err != nil {
+		return false, err
+	}
+	if !quietBefore.IsZero() {
+		var quiet bool
+		if err := tx.QueryRowContext(ctx, "SELECT "+activeAt+" < julianday(?) FROM topics "+newest+" WHERE topics.id = ?", timeText(quietBefore), id).Scan(&quiet); err != nil || !quiet {
+			return false, err
+		}
+	}
+	// Nothing outside the topic points into it (an answer answers within its
+	// topic); if something did, a foreign key fails and nothing goes.
+	for _, q := range []string{
+		"DELETE FROM message_tags WHERE message_id IN (SELECT id FROM team_messages WHERE topic_id = ?)",
+		"DELETE FROM team_messages WHERE topic_id = ?",
+		"DELETE FROM topics WHERE id = ?",
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
+}
+
+func (s topics) Quiet(ctx context.Context, before time.Time) ([]Topic, error) {
+	return s.list(ctx, topicQuery+" WHERE "+activeAt+" < julianday(?) ORDER BY "+activeAt+", topics.id", timeText(before))
+}
+
+func (s topics) Sweep(ctx context.Context) (Sweep, error) {
+	var last, hold sql.NullString
+	err := s.db.QueryRowContext(ctx, "SELECT last_at, hold_until FROM topic_sweep WHERE id = 1").Scan(&last, &hold)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Sweep{}, nil
+	}
+	if err != nil {
+		return Sweep{}, err
+	}
+	var sw Sweep
+	if sw.LastAt, err = parseTime(last); err != nil {
+		return Sweep{}, err
+	}
+	sw.HoldUntil, err = parseTime(hold)
+	return sw, err
+}
+
+func (s topics) SetSweep(ctx context.Context, sw Sweep) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO topic_sweep (id, last_at, hold_until) VALUES (1, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET last_at = excluded.last_at, hold_until = excluded.hold_until`, timeText(sw.LastAt), timeText(sw.HoldUntil))
+	return err
+}
+
 func (s topics) List(ctx context.Context, project string) ([]Topic, error) {
-	rows, err := s.db.QueryContext(ctx, topicQuery+" WHERE topics.project_id = ? ORDER BY "+activeAt+" DESC, topics.id DESC", project)
+	return s.list(ctx, topicQuery+" WHERE topics.project_id = ? ORDER BY "+activeAt+" DESC, topics.id DESC", project)
+}
+
+// list runs a topicQuery that returns many topics.
+func (s topics) list(ctx context.Context, q string, args ...any) ([]Topic, error) {
+	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

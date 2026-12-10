@@ -95,6 +95,9 @@ func (m *Messenger) post(ctx context.Context, c teamtools.Caller, name, text str
 	if errors.Is(err, store.ErrExists) {
 		return teamtools.Refusal("exists", "%s was opened meanwhile: post there again", name)
 	}
+	if errors.Is(err, store.ErrNotFound) { // deleted since it was found
+		return unknownTopic(name)
+	}
 	if err != nil {
 		return teamtools.Refusal("internal", "%v", err)
 	}

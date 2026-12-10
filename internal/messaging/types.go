@@ -120,6 +120,13 @@ type TopicOpenedEvent struct {
 	TopicID   int64  `json:"topicId"`
 }
 
+// TopicDeletedEvent is the topic.deleted event's data: a topic gone, deleted
+// by the CEO or on its own after 30 days with no post.
+type TopicDeletedEvent struct {
+	ProjectID string `json:"projectId"`
+	TopicID   int64  `json:"topicId"`
+}
+
 // TopicReadEvent is the topic.read event's data.
 type TopicReadEvent struct {
 	ProjectID string `json:"projectId"`

@@ -134,11 +134,16 @@ func cardSlug(ref string) string {
 
 // sendOpening sends n, whose topic is open (opened by another message
 // meanwhile) or to open: on a race for its name, the topic is looked up and
-// the message sent there.
+// the message sent there; a topic found but deleted since is opened again.
 func (m *Messenger) sendOpening(ctx context.Context, n store.NewMessage) (store.Message, error) {
 	if n.Open != nil {
 		if t, err := m.Topics.ByName(ctx, n.Open.ProjectID, n.Open.DeploymentID, n.Open.Name); err == nil {
-			n.Open, n.TopicID = nil, t.ID
+			found := n
+			found.Open, found.TopicID = nil, t.ID
+			msg, err := m.Send(ctx, found)
+			if !errors.Is(err, store.ErrNotFound) {
+				return msg, err
+			}
 		}
 	}
 	msg, err := m.Send(ctx, n)

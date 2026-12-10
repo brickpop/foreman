@@ -418,6 +418,8 @@ func run(args []string, stdout io.Writer) error {
 	// tried again every minute, once the checklist says agents can start.
 	messenger.Blocked = checklist.Blocked
 	go messenger.Run(ctx)
+	// Topics quiet for 30 days go, at start and then hourly.
+	go messenger.RunQuietDelete(ctx)
 	views := agents{Manager: manager, logins: login.terms, typed: messenger.Typed}
 	handler := server.New(server.Options{
 		Guard:        access.NewTokenGuard(token, access.LocalHosts(port), port),

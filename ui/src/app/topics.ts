@@ -5,7 +5,7 @@ import { firstLine } from "./text";
 import type { Accent } from "./theme";
 
 // A project's topics (wiki/product/features/topics.md): how its list reads and orders them, and
-// the rules of a post the CEO writes. The data is the server's (research/topics-adr.md §6).
+// the rules of a post the CEO writes. The data is the server's (wiki/product/architecture/api.md).
 
 /** A topic with no post in this long (none since it was made, for an empty one) goes under
  * Earlier. */
@@ -51,8 +51,8 @@ export function topicSections(
   };
 }
 
-/** Whether a topic is archived: a card's whose card is done (the CEO, 2026-12-10; research/
- * topics-list-simpler-contract.md §3): its column on a board is `done`, it is retired under
+/** Whether a topic is archived: a card's whose card is done (the CEO, 2026-12-10;
+ * wiki/product/features/topics.md#the-list): its column on a board is `done`, it is retired under
  * backlog/archive/, or it is gone. Worked out from what the list already holds, nothing stored,
  * so it comes back by itself when the card reopens. Free topics, DMs and Foreman's never are. */
 export function isArchived(topic: Topic, cards: Card[]): boolean {
@@ -81,7 +81,7 @@ export function foldSection(topics: Topic[], first: number, keep: (t: Topic) => 
 }
 
 /** Whether a wiki path is a card, which can have comments: backlog/<slug>.md, or archived under
- * backlog/archive/ (where the server looks for it: research/topics-adr.md §2, Names). A folder's
+ * backlog/archive/ (where the server looks for it: wiki/product/models/team-message.md). A folder's
  * index.md is its navigation, never a card. */
 export function isCardPath(path: string): boolean {
   const id = cardId(path);

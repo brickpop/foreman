@@ -421,7 +421,7 @@ export function cleanupDone(
 }
 
 /** The branch cleanup's result after a Delete where some repos failed, shown in the dialog
- * (spec: research/cleanup-partial-results-ux.md): its head, how many of the branches picked
+ * (wiki/product/features/repos.md#branch-cleanup): its head, how many of the branches picked
  * went, then one line each: the worktrees left idle, what was kept, each failed repo with
  * the picks it never tried, and the 30-day copy when something went. */
 export function cleanupPartial(

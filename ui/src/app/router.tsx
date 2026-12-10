@@ -260,5 +260,7 @@ declare module "@tanstack/react-router" {
     answer?: boolean;
     /** Moved here by the section or project keys: the section takes the focus (Project). */
     byKey?: boolean;
+    /** A topic was just deleted: the Topics list's Tab stop takes the focus. */
+    focusList?: boolean;
   }
 }

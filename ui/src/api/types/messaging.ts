@@ -132,6 +132,14 @@ export interface TopicOpenedEvent {
   topicId: number /* int64 */;
 }
 /**
+ * TopicDeletedEvent is the topic.deleted event's data: a topic gone, deleted
+ * by the CEO or on its own after 30 days with no post.
+ */
+export interface TopicDeletedEvent {
+  projectId: string;
+  topicId: number /* int64 */;
+}
+/**
  * TopicReadEvent is the topic.read event's data.
  */
 export interface TopicReadEvent {

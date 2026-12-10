@@ -6,7 +6,7 @@ const project = (id: string, name = "") => ({ id, name }) as Project;
 const team = (id: string, name: string) => ({ id, config: { name } }) as Team;
 
 describe("staleKeys", () => {
-  it("refreshes a project's topics on a post, a read or a topic opened there", () => {
+  it("refreshes a project's topics on a post, a read, or a topic opened or deleted there", () => {
     const post = { projectId: "ledger", topicId: 7, post: {} };
     expect(staleKeys({ type: "topic.post", data: post })).toEqual([["topics", "ledger"]]);
     expect(
@@ -15,6 +15,10 @@ describe("staleKeys", () => {
     expect(staleKeys({ type: "topic.opened", data: { projectId: "ledger", topicId: 8 } })).toEqual([
       ["topics", "ledger"],
     ]);
+    // Deleted (in another tab, or by the 30-day rule): a page showing it says it is gone.
+    expect(staleKeys({ type: "topic.deleted", data: { projectId: "ledger", topicId: 8 } })).toEqual(
+      [["topics", "ledger"]],
+    );
   });
 
   it("invalidates what each event touches", () => {

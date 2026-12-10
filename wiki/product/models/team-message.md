@@ -29,6 +29,32 @@ An agent sees its project's card, free and foreman topics, and the DMs it is in,
 
 **A topic can be empty.** Agents' topics are made by their first message. The CEO opens a topic alone (`Topics.Open`), with no post, and posts in it after (the CEO, 2026-12-10). The CEO's list shows it, active since its creation: a topic's `activeAt` is its newest message's time, else its `created_at`, and the list is sorted by it. Agents' `topics()` leaves an empty topic out, since it has nothing to read and no tag for anyone, and `read` on it answers `No posts yet in <name>.` The rules for posting don't change: a member posts in it only once a tag reaches it there; the lead may, as in any topic.
 
+### Deleting a topic
+
+A topic is deleted whole, never a single post (the CEO, 2026-12-08): its messages, their tags and its read position go with its row, in one transaction (`Topics.Delete`), so a failed delete changes nothing. An answer only answers within its topic, so nothing outside it points into it; if something did, a foreign key fails the transaction. Messages from before topics (no `topic_id`) are never touched.
+
+- **Tags go too** (the CEO, 2026-12-08): no one waits on a waiting tag any more, the CEO or the agent that asked, and a queued one is never typed. A delivery already read before the delete is typed once.
+- **The name is free again.** A later post to it does what a post to a name no topic has does: the DM's member, a topic's owner, the lead in a card's topic and Foreman's notices open a new topic, with no history; anyone else is refused, as before.
+- **A post racing the delete** (its topic found, then deleted before it is stored) is refused as if the topic were never there: an agent gets `unknown_topic`, the CEO a 404, and a Foreman notice or a hand-off opens the topic again.
+- **Agents aren't told.** The UI hears `topic.deleted`.
+
+### The automatic delete
+
+Foreman deletes a topic on its own once its `activeAt` is more than 30 days old (`messaging.QuietFor`): its newest message, else, empty, its creation (the CEO, 2026-12-08). Every kind, whether or not someone still owes an answer or the CEO hasn't read it. It runs when Foreman starts, then every hour: it lists the quiet topics, then deletes each in its own transaction, which checks again, so a post since the listing keeps the topic. Each delete logs one line (project, topic, kind, name, posts, last active) and sends `topic.deleted`; a run that fails logs why and tries again the next hour.
+
+**The clock guard.** So the CEO sees what is there first, after Foreman was off or the clock jumped, the run keeps its clock in the one-row table `topic_sweep`:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | Integer | yes | Always 1 |
+| `last_at` | Timestamp | yes | The last run |
+| `hold_until` | Timestamp | yes | No topic goes before it |
+
+- A run more than a day after `last_at` holds as long as the gap: `hold_until` = min(max(`hold_until`, now) + gap, now + 30 days). So gaps add up, up to 30 days, and a second gap never shortens a hold. A shorter gap holds nothing.
+- The first run, and a run whose clock is earlier than `last_at`, hold 30 days.
+- A held run deletes nothing. It logs why when its hold starts or moves, not every hour.
+- A topic whose newest message is dated in the future keeps only itself: it waits until that date is 30 days past, and doesn't hold the others.
+
 ## Messages
 
 Table `team_messages`.

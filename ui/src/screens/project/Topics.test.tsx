@@ -502,19 +502,25 @@ describe("Archived topics", () => {
   });
   const panel = () => show(<TopicsPanel onPicked={() => {}} />);
   const sectionTitles = () =>
-    [...document.querySelectorAll("h2")].map((h) => h.textContent?.replace(/\d+$/, ""));
+    [...document.querySelectorAll("h2")].map((h) =>
+      h.textContent?.replace(/\d+$/, "").replace(", unread", ""),
+    );
 
-  it("comes last, collapsed, still showing a topic that needs the CEO", async () => {
+  it("comes last and collapsed, showing no rows, its heading's dot saying one is unread", async () => {
     await panel();
     expect(sectionTitles()).toEqual(["Active topics", "Archived topics"]);
-    const toggle = button("Archived topics");
+    // Unread inside: the heading says it, the row stays hidden.
+    const toggle = button("Archived topics, unread");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    // Unread: it stays in view, so the rail's dot never points at a hidden topic.
-    expect(row("Shipped export")).toBeTruthy();
+    expect(toggle.querySelector(".bg-accTx")).toBeTruthy();
+    expect(row("Shipped export")).toBeUndefined();
     expect(row("Shipped login")).toBeUndefined();
     await click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    // Open, every row, with its own dot: the heading's goes.
+    expect(row("Shipped export")).toBeTruthy();
     expect(row("Shipped login")).toBeTruthy();
+    expect(toggle.querySelector(".bg-accTx")).toBeNull();
     expect(text()).not.toContain("Show more");
   });
 
@@ -525,7 +531,7 @@ describe("Archived topics", () => {
     expect(row("Release plan")).toBeUndefined();
     await type(field("Filter topics"), "");
     expect(row("Shipped login")).toBeUndefined();
-    expect(button("Archived topics").getAttribute("aria-expanded")).toBe("false");
+    expect(button("Archived topics, unread").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("never shows a done card's topic under Active topics while the boards load", async () => {
@@ -561,6 +567,77 @@ describe("Archived topics", () => {
     await panel();
     expect(row("Shipped login")).toBeTruthy();
     expect(sectionTitles()[0]).toBe("Active topics");
+  });
+});
+
+describe("collapsible sections", () => {
+  const panel = () => show(<TopicsPanel onPicked={() => {}} />);
+
+  it("opens Active topics and Direct at first, the others collapsed", async () => {
+    topics = [
+      ...topics,
+      topic(7, { kind: "dm", members: ["leady@ledger", "revy@ledger"] }),
+      topic(8, { title: "Old plan", activeAt: minutesAgo(60 * 24 * 9) }),
+    ];
+    await panel();
+    expect(button("Active topics").getAttribute("aria-expanded")).toBe("true");
+    expect(button("Direct").getAttribute("aria-expanded")).toBe("true");
+    expect(button("Earlier").getAttribute("aria-expanded")).toBe("false");
+    expect(row("Leady · Revy")).toBeTruthy();
+    expect(row("Old plan")).toBeUndefined();
+  });
+
+  it("collapses any section to its heading alone, the topic open in the page included", async () => {
+    search = { topic: 1 };
+    await panel();
+    // Release plan is unread and open, Auth cleanup waits on Revy: neither stays.
+    await click(button("Active topics"));
+    expect(button("Active topics, unread").getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelectorAll("[data-topic]")).toHaveLength(0);
+    await click(button("Active topics, unread"));
+    expect(row("Release plan")).toBeTruthy();
+    expect(row("Auth cleanup")).toBeTruthy();
+  });
+
+  it("keeps the list's one Tab stop on a row in view when the open topic's section is collapsed", async () => {
+    topics = [...topics, topic(7, { kind: "dm", members: ["leady@ledger", "revy@ledger"] })];
+    search = { topic: 1 };
+    await panel();
+    await click(button("Active topics"));
+    const stops = [...document.querySelectorAll<HTMLElement>("[data-topic]")].filter(
+      (r) => r.tabIndex === 0,
+    );
+    expect(stops.map((r) => r.textContent?.startsWith("Leady · Revy"))).toEqual([true]);
+  });
+
+  it("shows all of a section that starts collapsed once opened: no Show more", async () => {
+    topics = Array.from({ length: 13 }, (_, i) =>
+      topic(100 + i, { title: `Old ${i}`, activeAt: minutesAgo(60 * 24 * 9 + i) }),
+    );
+    await panel();
+    await click(button("Earlier"));
+    expect(document.querySelectorAll("[data-topic]")).toHaveLength(13);
+    expect(buttons("Show more")).toEqual([]);
+  });
+
+  it("keeps each heading's chevron while the filter holds words, so the titles don't move", async () => {
+    await panel();
+    await type(field("Filter topics"), "plan");
+    const heading = [...document.querySelectorAll("h2")].find((h) =>
+      h.textContent?.startsWith("Active topics"),
+    );
+    expect(heading?.querySelector("button")).toBeNull();
+    expect(heading?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("collapses Earlier teams with the same heading", async () => {
+    stopped = [
+      { id: "old@ledger", teamId: "core", projectId: "ledger", stoppedAt: minutesAgo(60) },
+    ];
+    await panel();
+    const toggle = button("Earlier teams");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.querySelector("svg")).toBeTruthy();
   });
 });
 
@@ -862,8 +939,9 @@ it("finds quiet topics too while the filter has words; lists stopped teams with 
     },
   ];
   await show();
+  // Earlier starts collapsed.
   expect(row("Old plan")).toBeUndefined();
-  expect(button("Show more")).toBeTruthy();
+  expect(button("Earlier").getAttribute("aria-expanded")).toBe("false");
   await type(field("Filter topics"), "old");
   expect(row("Old plan")).toBeTruthy();
 
@@ -881,6 +959,8 @@ it("names a gone card's topic by its slug, marked, with nothing pointing at the 
   posts[3] = [post(30, { topicId: 3 })];
   search = { topic: 3 };
   await show();
+  // A gone card's topic is archived: its section opened to see its row.
+  await click(button("Archived topics"));
   const gone = row("admin-plugin-build");
   expect(gone?.textContent).toContain("admin-plugin-build (card removed)");
   // The marker stays in view, muted, as the slug is cut.

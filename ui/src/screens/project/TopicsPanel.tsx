@@ -11,6 +11,7 @@ import {
   foldSection,
   isCardGone,
   lastPreview,
+  openAtFirst,
   sectionFirst,
   topicMatches,
   topicSections,
@@ -70,8 +71,8 @@ function NewTopicButton({ noTeam, onClick }: { noTeam?: string; onClick: () => v
   );
 }
 
-/** The list's sections, in order, with their titles. Archived topics is put away on purpose:
- * collapsed, with no Show more once open. */
+/** The list's sections, in order, with their titles. Each collapses under its heading (the CEO,
+ * 2026-12-10). */
 const sections = [
   ["topics", "Active topics"],
   ["direct", "Direct"],
@@ -83,13 +84,18 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
   const view = useTopicsList();
   // The sections Show more unfolded, until the list is left.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  // Archived topics, opened: collapsed each time the list opens; the filter never changes it.
-  const [archivedOpen, setArchivedOpen] = useState(false);
+  // The sections open: as at first each time the list opens; the filter never changes it.
+  const [opened, setOpened] = useState(openAtFirst);
+  const toggle = (key: string) => {
+    const next = new Set(opened);
+    if (!next.delete(key)) next.add(key);
+    setOpened(next);
+  };
   const list = useRef<HTMLDivElement>(null);
   // The open topic keeps its place while new posts come in it: its newest post when it opened.
-  const opened = useRef<{ id: number; at: string }>(undefined);
-  if (view.picked && opened.current?.id !== view.picked.id)
-    opened.current = { id: view.picked.id, at: view.picked.activeAt };
+  const held = useRef<{ id: number; at: string }>(undefined);
+  if (view.picked && held.current?.id !== view.picked.id)
+    held.current = { id: view.picked.id, at: view.picked.activeAt };
   if (view.list.error)
     return (
       <p className="m-0 px-2 pt-3 text-[12.5px] text-err">
@@ -101,22 +107,32 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
     );
   if (view.loading) return <Loading rows={4} />;
   const found = view.topics.filter((t) => topicMatches(t, view.title(t), words));
-  const s = topicSections(found, view.cards, new Date(), view.picked ? opened.current : undefined);
+  const s = topicSections(found, view.cards, new Date(), view.picked ? held.current : undefined);
   const filtering = words.trim() !== "";
   const shown = view.pickedId ?? view.previewed?.id;
-  // Folded, a section shows its first topics and those that must show: unread, waiting on an
-  // answer, the one open. While the filter holds words, every match shows: it finds them all.
+  // Collapsed, a section shows no rows, the topic open in the page included: its heading says when
+  // one inside is unread. Open, a section that starts collapsed shows all its rows; one open at
+  // first is folded to its first topics and those that must show (unread, waiting on an answer,
+  // the one open), until Show more. While the filter holds words, every section is open and every
+  // match shows: it finds them all.
   const keep = (t: Topic) => t.unread || t.waiting.length > 0 || t.id === shown;
-  const open = (key: string) =>
-    filtering || (key === "archived" ? archivedOpen : unfolded.has(key));
-  const parts = sections.map(([key, title]) => ({
-    key,
-    title,
-    topics: s[key],
-    shown: open(key) ? s[key] : foldSection(s[key], sectionFirst[key], keep),
-  }));
+  const parts = sections.map(([key, title]) => {
+    const open = filtering || opened.has(key);
+    return {
+      key,
+      title,
+      open,
+      topics: s[key],
+      shown: !open
+        ? []
+        : openAtFirst.has(key) && !filtering && !unfolded.has(key)
+          ? foldSection(s[key], sectionFirst, keep)
+          : s[key],
+    };
+  });
   const all = parts.flatMap((p) => p.shown);
-  const stop = shown ?? all[0]?.id;
+  // The one Tab stop: the topic shown, when its row is; else the first row.
+  const stop = all.some((t) => t.id === shown) ? shown : all[0]?.id;
   const row = (t: Topic) => (
     <Row
       key={t.id}
@@ -152,24 +168,18 @@ function TopicList({ onPicked, words }: { onPicked: () => void; words: string })
         (p) =>
           p.topics.length > 0 && (
             <Fragment key={p.key}>
-              <DividerTitle count={p.topics.length}>
-                {p.key === "archived" && !filtering ? (
-                  <button
-                    type="button"
-                    aria-expanded={archivedOpen}
-                    onClick={() => setArchivedOpen(!archivedOpen)}
-                    className="flex items-center gap-1 rounded-sm uppercase outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
-                  >
-                    <Chevron open={archivedOpen} />
-                    {p.title}
-                  </button>
-                ) : (
-                  p.title
-                )}
-              </DividerTitle>
+              <SectionHeading
+                count={p.topics.length}
+                open={p.open}
+                // While the filter holds words every section is open: nothing to toggle.
+                onToggle={filtering ? undefined : () => toggle(p.key)}
+                unread={!p.open && p.topics.some((t) => t.unread)}
+              >
+                {p.title}
+              </SectionHeading>
               {p.shown.map(row)}
-              {/* Shown while some topics are hidden. It unfolds the section until the list is left (the CEO, 2026-12-09). */}
-              {p.key !== "archived" && p.shown.length < p.topics.length && (
+              {/* Shown while some topics of an open section are hidden. It unfolds the section until the list is left (the CEO, 2026-12-09). */}
+              {p.open && p.shown.length < p.topics.length && (
                 <ShowMore
                   onClick={() => {
                     setUnfolded(new Set(unfolded).add(p.key));
@@ -272,25 +282,69 @@ function Row({
   );
 }
 
-/** The stopped teams of the project, collapsed: each opens its DMs, read-only. */
+/** A section's heading, a divider with its count, which collapses and opens it (the CEO,
+ * 2026-12-10). Collapsed with an unread topic inside, it shows the filled unread dot, said to
+ * screen readers: a topic has no state of waiting on the CEO, so unread is the signal. No toggle
+ * while the filter holds words, every section open then: its chevron stays, open and hidden from
+ * screen readers, so the titles don't move (Dessy). */
+function SectionHeading({
+  count,
+  open,
+  onToggle,
+  unread,
+  children,
+}: {
+  count: number;
+  open: boolean;
+  onToggle?: () => void;
+  unread: boolean;
+  children: string;
+}) {
+  return (
+    <DividerTitle count={count}>
+      {onToggle ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="flex items-center gap-1 rounded-sm uppercase outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <Chevron open={open} />
+          {children}
+          {unread && (
+            <>
+              <RowDot filled className="ml-1 text-[11px]" />
+              <span className="sr-only">, unread</span>
+            </>
+          )}
+        </button>
+      ) : (
+        <span className="flex items-center gap-1">
+          <Chevron open />
+          {children}
+        </span>
+      )}
+    </DividerTitle>
+  );
+}
+
+/** The stopped teams of the project, collapsed at first: each opens its DMs, read-only. */
 function EarlierTeams({ view }: { view: ReturnType<typeof useTopicsList> }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(openAtFirst.has("earlierTeams"));
   const stopped = (useStoppedDeployments().data ?? []).filter(
     (d) => d.projectId === view.project.id,
   );
   if (stopped.length === 0) return null;
   return (
     <>
-      <DividerTitle count={stopped.length}>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="rounded-sm uppercase outline-none hover:text-tx focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          Earlier teams
-        </button>
-      </DividerTitle>
+      <SectionHeading
+        count={stopped.length}
+        open={open}
+        onToggle={() => setOpen(!open)}
+        unread={false}
+      >
+        Earlier teams
+      </SectionHeading>
       {open &&
         stopped.map((d) => {
           const name = view.teams.find((t) => t.id === d.teamId)?.config.name ?? d.teamId;

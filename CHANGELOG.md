@@ -9,6 +9,7 @@ What changed in Foreman, newest first. Each section is a git tag.
 
 ### Changed
 - **Agent names on a topic page** all look the same: one size and weight, no `@`, each with its status dot. That covers a post's author, whom it asks, the people under the bar and the "Waiting on" lines.
+- **Every Topics section can be collapsed.** Active topics and Direct start open; Earlier, Archived topics and Earlier teams start collapsed and show all their topics when opened. A collapsed section shows no rows; its heading shows the unread dot when a topic inside is unread.
 - **The Topics panel** starts with a "Filter topics" field and a **+** button for a new topic, with no title row. Its sections are "Active topics", Direct, Earlier and "Archived topics".
 - **New topic asks only for a title.** Create opens the topic with its composer ready; the first post and whom it goes to are written there. A title already taken offers **Open it**.
 - **With no topic open,** the page offers a **New topic** button instead of a bare "All read.".

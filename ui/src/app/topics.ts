@@ -64,14 +64,15 @@ export function isArchived(topic: Topic, cards: Card[]): boolean {
   );
 }
 
-/** Each section's topics shown before its Show more (the CEO, 2026-12-09: the direct messages
- * sat far below); Earlier, quiet topics, starts folded. */
-export const sectionFirst: Record<keyof TopicSections, number> = {
-  topics: 10,
-  direct: 10,
-  earlier: 0,
-  archived: 0,
-};
+/** The topics a section open at first shows before its Show more (the CEO, 2026-12-09: the direct
+ * messages sat far below). A section that starts collapsed shows them all once opened: opening it
+ * is the deliberate act (the lead, 2026-12-10). */
+export const sectionFirst = 10;
+
+/** The sections open when the list opens (the CEO, 2026-12-10): Active topics and Direct; Earlier,
+ * Archived topics and Earlier teams (`earlierTeams`) start collapsed. The one place the starting
+ * states are set. */
+export const openAtFirst: ReadonlySet<string> = new Set(["topics", "direct"]);
 
 /** A section folded: its first `first` topics, and any after them that must show (`keep`: unread,
  * waiting on an answer, the one open), in their place. */

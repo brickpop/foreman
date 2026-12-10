@@ -3,15 +3,8 @@ import type { Board, Card, MergeRequest, Node, Request } from "../../api/client"
 import { agentBranch, linkLine } from "../../app/model";
 import { railWidth } from "../../app/rail";
 import { widest, within } from "../../app/widths";
-import {
-  cellLook,
-  columnLabel,
-  laneLabel,
-  lanesShown,
-  moveOf,
-  revealBy,
-  sheetWidths,
-} from "./Board";
+import { cellLook, columnLabel, laneLabel, lanesShown, moveOf, revealBy } from "./Board";
+import { sheetWidths } from "./CardSheet";
 import { sourceLabel } from "./Pipeline";
 import { treeLabel } from "./WikiFiles";
 

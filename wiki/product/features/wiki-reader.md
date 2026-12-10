@@ -18,7 +18,7 @@ Under the header, the project's description (15px `--tx3`, at most 780px), from 
 
 ## Layout
 
-The file tree is in the [side panel](./app-shell.md#the-side-panel) (the design the CEO accepted on 2026-11-28: one tree only), so the page holds the entry alone, at most 820px wide. The tree and the entry **scroll apart** (the CEO, 2026-11-02): opening an entry shows its top while the tree stays where it is. Under 760px the page scrolls as one. Body padding `24px 24px 24px` (`48px` at the bottom under 760px), 16px between the header, the description and the entry. A card's [comments](./topics.md#comments-on-a-card) go beside the entry in a 320px column from 1280px wide, under it narrower.
+The file tree is in the [side panel](./app-shell.md#the-side-panel) (the design the CEO accepted on 2026-11-28: one tree only), so the page holds the entry alone, at most 820px wide. The tree and the entry **scroll apart** (the CEO, 2026-11-02): opening an entry shows its top while the tree stays where it is. Under 760px the page scrolls as one. Body padding `24px 24px 24px` (`48px` at the bottom under 760px), 16px between the header, the description and the entry. A card's [comments](./topics.md#comments-on-a-card) fold into one line, and the entry keeps its full width.
 
 ## Toolbar
 

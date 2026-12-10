@@ -78,6 +78,11 @@ A dialog: **Title** (up to 80 characters; once it makes a name, under it `Its na
 
 ## Comments on a card
 
-The board's [side sheet](./board.md#side-sheet) and the [Wiki reader](./wiki-reader.md) show a card's topic under its entry, so the card stays short; in the Wiki reader from 1280px wide it is a 320px column beside the entry. A card is `backlog/<slug>.md` or `backlog/archive/<slug>.md`, never an `index.md`.
+The board's [side sheet](./board.md#side-sheet) shows a card's topic under its entry, so the card stays short. A card is `backlog/<slug>.md` or `backlog/archive/<slug>.md`, never an `index.md`.
 - **Comments · <n>:** the 5 newest posts, `Show all <n> in Topics` (`Open in Topics` when all of them show), then the composer.
 - **No topic yet:** `No comments yet.` and the composer; the first comment makes the card's topic.
+
+In the [Wiki reader](./wiki-reader.md) a card's comments fold into **one line** (the CEO, 2026-12-10), so the entry keeps its full width (820px):
+- **What it says** (12.5px `--tx3`): `<n> comments · Show`, `1 comment · Show`, or `No comments yet · Add one`. It counts the posts only: no authors, and nothing about waits. While the topics load its place stays empty, its row kept, so nothing moves; if they fail, `Couldn't load the comments` (`--err`).
+- **Where:** at the top right, beside the entry, where the page has room outside the entry's 820px. It reserves no column. Narrower, it sits at the right end of the entry's sticky path row, and under 760px on its own line below the path.
+- **Show** (a link-coloured button; named `Show the <n> comments`, `Show the comment` or `Add one: the first comment`, with `aria-expanded` and `aria-controls`) opens the board's card sheet, at the same kept width, titled `Comments · <n>` (`Comments` with no topic yet). It holds the comments as above, without their own heading, and leaves out a post's `Open in wiki` to the page already open. **Add one** opens it with the keyboard in the composer. It closes on ✕, Escape, a second click on Show, or when another entry opens. Closed by ✕, Escape or Show, the focus goes back to Show; a click elsewhere leaves the focus where it landed.

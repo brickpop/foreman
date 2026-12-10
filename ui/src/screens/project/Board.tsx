@@ -14,15 +14,14 @@ import {
   useTick,
 } from "../../app/queries";
 import { isCardPath } from "../../app/topics";
-import { shownWidth, useDraggedWidth, type Widths } from "../../app/widths";
+import { shownWidth, useDraggedWidth } from "../../app/widths";
 import { MoreIcon } from "../../components/icons";
-import { Drawer } from "../../components/Overlays";
 import { useToast } from "../../components/Toasts";
 import { Button, Loading, Segmented } from "../../components/ui";
-import { WidthHandle } from "../../components/WidthHandle";
 import { WikiArticle } from "../../components/WikiArticle";
 import { ScaffoldNotice, WikiSetup } from "../../components/WikiSetup";
 import { CardComments } from "./CardComments";
+import { CardSheet, sheetWidths } from "./CardSheet";
 import { useProject } from "./useProject";
 
 // A kanban over wiki entries (wiki/product/features/board.md). A move rewrites
@@ -31,17 +30,6 @@ import { useProject } from "./useProject";
 // Every column 240–320px (the CEO, 2026-10-17): readable cards, never a
 // stretched one on a wide screen; the board scrolls sideways when it must.
 const columnTrack = "minmax(240px, 320px)";
-
-// The side sheet's width: 460px, dragged wider by its left edge up to what leaves the board
-// 480px, remembered in this browser (the CEO, 2026-12-07). While it is open the board gets as
-// much room on its right (the CEO, 2026-10-21), so any column can be scrolled out from under the
-// sheet to sit beside it.
-export const sheetWidths: Widths = {
-  min: 460,
-  max: Number.POSITIVE_INFINITY,
-  start: 460,
-  key: "foreman.cardSheetWidth",
-};
 
 /**
  * How far to scroll the board right so an opened card sits beside the sheet,
@@ -461,8 +449,6 @@ function MoveMenu({
   );
 }
 
-const sheetId = "card-sheet";
-
 /** The columns' grid. While the sheet is open, the board is as wide again as the sheet, so the
  * columns keep their width and any can be scrolled out from under it. It alone follows a drag of
  * the sheet's width, not the cards it holds. */
@@ -487,47 +473,6 @@ function Columns({
     >
       {children}
     </div>
-  );
-}
-
-/** The sheet's drawer and its dragged edge. It alone follows a drag, not the card's entry in it. */
-function SheetFrame({
-  open,
-  onClose,
-  onResized,
-  title,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onResized: (px: number) => void;
-  title: ReactNode;
-  children: ReactNode;
-}) {
-  const { width, max, setWidth } = useDraggedWidth(sheetWidths);
-  return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      width={width}
-      id={sheetId}
-      edge={
-        <WidthHandle
-          widths={sheetWidths}
-          width={width}
-          max={max}
-          side="left"
-          label="The card sheet's width"
-          controls={sheetId}
-          onWidth={setWidth}
-          onKept={onResized}
-        />
-      }
-      keepOpenOn="[data-card]"
-      title={title}
-    >
-      {children}
-    </Drawer>
   );
 }
 
@@ -567,10 +512,11 @@ function SideSheet({
     });
   };
   return (
-    <SheetFrame
+    <CardSheet
       open={path !== undefined}
       onClose={onClose}
       onResized={onResized}
+      keepOpenOn="[data-card]"
       title={
         <span className="flex min-w-0 items-center gap-3">
           <span
@@ -604,6 +550,6 @@ function SideSheet({
         {/* Its topic, under it, so the card itself stays short. */}
         {path && isCardPath(path) && <CardComments key={path} path={path} />}
       </div>
-    </SheetFrame>
+    </CardSheet>
   );
 }

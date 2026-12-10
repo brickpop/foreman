@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, type Topic } from "../../api/client";
 import { useCreateTopic, usePostToTopic } from "../../app/queries";
 import type { Accent } from "../../app/theme";
@@ -31,6 +31,7 @@ export function Composer({
   teammates,
   initialTags,
   noTeam,
+  focus = false,
 }: {
   project: string;
   /** The topic it writes in, or a card whose first comment makes its topic (its slug). */
@@ -42,6 +43,8 @@ export function Composer({
   /** Why it can't write here, said in its place: no team on the project, or an earlier team's
    * record. Deploy a team shows with the first. */
   noTeam?: { line: string; deploy?: boolean };
+  /** Puts the keyboard in its text when it shows (a card's Add one). */
+  focus?: boolean;
 }) {
   const key = "topic" in target ? `topic:${target.topic.id}` : `card:${target.card}`;
   const kept = drafts.get(key);
@@ -51,6 +54,11 @@ export function Composer({
   const tags = chosen ?? initialTags;
   const [deploying, setDeploying] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  // When its text shows: after the team has loaded, as a sheet opens with it still loading.
+  const writable = noTeam === undefined;
+  useEffect(() => {
+    if (focus && writable) input.current?.focus();
+  }, [focus, writable]);
   const ids = useId();
   const post = usePostToTopic(project, "topic" in target ? target.topic.id : 0);
   const create = useCreateTopic(project);

@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import type { ReactNode } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 import { Button } from "./ui";
 
 // Modals and drawers (wiki/product/features/app-shell.md#overlays), over Radix
@@ -67,6 +67,7 @@ export function Drawer({
   keepOpenOn,
   id,
   edge,
+  returnFocus,
 }: {
   open: boolean;
   onClose: () => void;
@@ -79,7 +80,11 @@ export function Drawer({
   /** A selector for what a click outside may land on without closing it: on
    * the board, another card, which the drawer then shows. */
   keepOpenOn?: string;
+  /** Where the focus goes back when it closes (it has no Radix trigger), unless a click
+   * elsewhere closed it: the focus stays where that click put it. */
+  returnFocus?: RefObject<HTMLElement | null>;
 }) {
+  const clickedOutside = useRef(false);
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()} modal={false}>
       <Dialog.Portal>
@@ -88,9 +93,18 @@ export function Drawer({
           aria-describedby={undefined}
           // Non-modal: the page behind it stays usable, its keys too (app/rail.ts overlayUp).
           aria-modal="false"
+          onOpenAutoFocus={() => {
+            clickedOutside.current = false;
+          }}
           onInteractOutside={(e) => {
             const at = e.target instanceof Element ? e.target : null;
             if (keepOpenOn && at?.closest(keepOpenOn)) e.preventDefault();
+            else clickedOutside.current = true;
+          }}
+          onCloseAutoFocus={(e) => {
+            if (!returnFocus) return;
+            e.preventDefault();
+            if (!clickedOutside.current) returnFocus.current?.focus();
           }}
           className="fixed top-0 right-0 flex h-full flex-col border-l border-line2 bg-panel shadow-overlay focus:outline-none"
           style={{ width: `min(${width}px, 100vw)`, zIndex: 44 }}

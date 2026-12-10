@@ -29,6 +29,8 @@ export type PostContext = {
   hue: (deployment: string, author: string) => Accent | undefined;
   /** The project's repos holding a branch, by id and name. */
   branchRepos: (branch: string) => { id: string; name: string }[];
+  /** The wiki entry on screen, when the posts show on its page: a link to it is left out. */
+  here?: string;
 };
 
 export function PostView({
@@ -198,7 +200,7 @@ function Links({ post, ctx }: { post: Post; ctx: PostContext }) {
             {holding.length === 1 ? "Open branch" : `Open branch in ${r.name}`}
           </Link>
         ))}
-      {post.wikiPath && (
+      {post.wikiPath && post.wikiPath !== ctx.here && (
         <Link
           to="/projects/$project/wiki"
           params={{ project: ctx.project }}

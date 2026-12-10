@@ -67,7 +67,7 @@ vi.mock("./useProject", () => ({ useProject: () => project }));
 
 const { Topics } = await import("./Topics");
 const { TopicsPanel } = await import("./TopicsPanel");
-const { CardComments } = await import("./CardComments");
+const { CardComments, CommentsLine } = await import("./CardComments");
 const { SidePanel } = await import("./SidePanel");
 
 const project = { id: "ledger", name: "Ledger", repos: [] } as unknown as Project;
@@ -785,6 +785,67 @@ it("says Open in Topics when a card's comments are all on screen", async () => {
   await show(<CardComments path="backlog/topics-page.md" />);
   expect(text()).toContain("Open in Topics");
   expect(text()).not.toContain("Show all");
+});
+
+describe("a card's comments in the wiki, folded into one line", () => {
+  const card = "backlog/topics-page.md";
+  const line = () => <CommentsLine project="ledger" path={card} />;
+  const sheet = () => document.getElementById("card-sheet");
+
+  it("counts the comments, or offers to add the first", async () => {
+    await show(line());
+    expect(text()).toBe("No comments yet · Add one");
+    const t = topic(4, { kind: "card", cardPath: card, title: undefined, posts: 1 });
+    topics.push(t);
+    await show(line());
+    expect(text()).toContain("1 comment · Show");
+    expect(button("Show the comment")).toBeTruthy();
+    t.posts = 6;
+    await show(line());
+    expect(text()).toContain("6 comments · Show");
+    expect(button("Show the 6 comments")).toBeTruthy();
+  });
+
+  it("says so when the topics can't load", async () => {
+    api.list = vi.fn(async () => {
+      throw new ApiError("Foreman is restarting.", "INTERNAL");
+    });
+    await show(line());
+    expect(text()).toBe("Couldn't load the comments");
+  });
+
+  it("opens them in the card sheet, and gives the focus back to Show when it closes", async () => {
+    topics.push(topic(4, { kind: "card", cardPath: card, title: undefined, posts: 2 }));
+    posts[4] = [
+      post(40, { kind: "contribute", wikiPath: card }),
+      post(41, { kind: "contribute", wikiPath: "research/other.md" }),
+    ];
+    await show(line());
+    const toggle = button("Show the 2 comments");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBe("card-sheet");
+    await press(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(sheet()?.querySelector("h2")?.textContent).toBe("Comments · 2");
+    expect(document.querySelectorAll("article")).toHaveLength(2);
+    // No heading of its own: the sheet's title says it.
+    expect(sheet()?.querySelectorAll("h2")).toHaveLength(1);
+    // A link to the page it is on is left out; one to another page stays.
+    const wikiLinks = [...(sheet()?.querySelectorAll("a") ?? [])].filter(
+      (a) => a.textContent === "Open in wiki",
+    );
+    expect(wikiLinks).toHaveLength(1);
+    await click(button("Close"));
+    expect(sheet()).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("puts the keyboard in the composer for the first comment", async () => {
+    await show(line());
+    await press(button("Add one: the first comment"));
+    expect(sheet()?.querySelector("h2")?.textContent).toBe("Comments");
+    expect(document.activeElement).toBe(field("Post"));
+  });
 });
 
 it("opens an agent from the people under the bar, as from its post", async () => {

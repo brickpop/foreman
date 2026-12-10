@@ -2,6 +2,11 @@
 
 What changed in Foreman, newest first. Each section is a git tag.
 
+## 0.16.0 (2026-12-10)
+
+### Changed
+- **Agent names on a topic page** all look the same: one size and weight, no `@`, each with its status dot. That covers a post's author, whom it asks, the people under the bar and the "Waiting on" lines.
+
 ## 0.15.0 (2026-12-10)
 
 ### Changed

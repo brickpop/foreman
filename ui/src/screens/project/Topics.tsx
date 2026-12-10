@@ -5,6 +5,7 @@ import { useMarkRead, useTopicPosts } from "../../app/queries";
 import { scrollWithin } from "../../app/scroll";
 import { sentence } from "../../app/text";
 import {
+  agentStatus,
   authorName,
   cardId,
   continues,
@@ -14,7 +15,7 @@ import {
   newestToRead,
   showTopic,
 } from "../../app/topics";
-import { AgentName } from "../../components/topics/Actor";
+import { Agent } from "../../components/topics/Actor";
 import { Composer } from "../../components/topics/Composer";
 import { PostView } from "../../components/topics/PostView";
 import { Button, buttonClass, Empty, Loading } from "../../components/ui";
@@ -202,11 +203,16 @@ function TopicView({ topic }: { topic: Topic }) {
       )}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-6 py-2">
         {inIt(topic, all).map((m, i) => (
-          <span key={m} className="text-[13px] font-semibold">
-            {i > 0 && <span className="pr-1.5 font-normal text-tx4">·</span>}
-            <AgentName instance={m} hue={view.hue(team, m)} linked={team === view.team}>
+          <span key={m} className="inline-flex items-baseline">
+            {i > 0 && <span className="pr-1.5 text-[13px] text-tx4">·</span>}
+            <Agent
+              instance={m}
+              hue={view.hue(team, m)}
+              linked={team === view.team}
+              status={agentStatus(ctx.instances, m, team)}
+            >
               {authorName(view.teams, team, m)}
-            </AgentName>
+            </Agent>
           </span>
         ))}
         {topic.kind === "card" && topic.cardPath && (

@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
+import { instanceStatusLabel } from "../../app/model";
 import { sessionOf } from "../../app/project";
 import type { Accent } from "../../app/theme";
+import { Dot } from "../ui";
 
 // Who writes and is tagged in topics, in their own colour (app/topics actorHue), the same on every
 // element: the avatar, the name, the chips. data-accent scopes the hue tokens (styles.css), whose
@@ -65,6 +67,50 @@ export function AgentName({
     >
       {children}
     </Link>
+  );
+}
+
+/** How the topic page names an actor, the one style for every name (the CEO, 2026-12-10): an
+ * agent's (Agent) and the CEO's `You`. */
+export const actorNameStyle = "text-[14px] font-semibold";
+
+/** An agent as the topic page names it, one way everywhere (the CEO, 2026-12-10): its name, 14px
+ * semibold (AgentName: in its colour, opening its Session), then its status dot, the status said
+ * to screen readers. No `@`. The post's author, whom a post asks, the people under the bar, a
+ * tag's Waiting on. inText (inside a sentence, a tag's line): the line's colour, and the status
+ * left to the dot's tooltip, so the sentence is heard whole. */
+export function Agent({
+  instance,
+  hue,
+  linked,
+  inText,
+  status,
+  children,
+}: {
+  instance: string;
+  hue?: Accent;
+  linked: boolean;
+  inText?: boolean;
+  /** Its status now (app/topics agentStatus). */
+  status: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className="inline-flex items-baseline gap-1.5">
+      <AgentName
+        instance={instance}
+        hue={hue}
+        linked={linked}
+        inText={inText}
+        className={actorNameStyle}
+      >
+        {children}
+      </AgentName>
+      <span className="self-center">
+        <Dot status={status} title={instanceStatusLabel(status)} breathe={status === "running"} />
+      </span>
+      {!inText && <span className="sr-only">, {instanceStatusLabel(status)}</span>}
+    </span>
   );
 }
 

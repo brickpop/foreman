@@ -197,10 +197,53 @@ describe("every agent name in a post", () => {
     ],
   });
 
+  it("names every agent one way: 14px semibold, no @, its status dot after it", async () => {
+    const p = post({
+      author: "leady@ledger",
+      authorKind: "lead",
+      tags: [
+        { instance: "revy@ledger", waits: true, state: "delivered" },
+        { instance: "audy@ledger", waits: true, state: "failed", reason: "it crashed" },
+      ],
+    });
+    await render(
+      <ClientContext.Provider value={{} as ForemanClient}>
+        <QueryClientProvider client={new QueryClient()}>
+          <RouterContextProvider router={router}>
+            <PostView
+              post={p}
+              ctx={{
+                ...ctx,
+                instances: [
+                  { id: "revy@ledger", deploymentId: "core@ledger", status: "running" },
+                ] as Instance[],
+              }}
+            />
+          </RouterContextProvider>
+        </QueryClientProvider>
+      </ClientContext.Provider>,
+    );
+    const names = [...document.querySelectorAll("a")].filter((a) =>
+      a.getAttribute("href")?.includes("/session"),
+    );
+    // The author, the two it asks, and the two in their lines.
+    expect(names.map((a) => a.textContent)).toEqual(["leady", "revy", "audy", "revy", "audy"]);
+    expect(document.querySelector("header")?.textContent).not.toContain("@");
+    for (const a of names) {
+      expect(a.classList.contains("text-[14px]"), a.textContent ?? "").toBe(true);
+      expect(a.classList.contains("font-semibold"), a.textContent ?? "").toBe(true);
+      const dot = a.nextElementSibling?.querySelector("[title]");
+      expect(dot?.getAttribute("title"), a.textContent ?? "").toBe(
+        a.textContent === "revy" ? "working" : "stopped",
+      );
+    }
+    document.body.replaceChildren();
+  });
+
   it("opens the agent: whom a post asks, and whom it waits on or couldn't reach", async () => {
     expect(await sessionLinks(asks)).toEqual([
-      ["header", "@revy", "/projects/ledger/session?agent=revy"],
-      ["header", "@audy", "/projects/ledger/session?agent=audy"],
+      ["header", "revy", "/projects/ledger/session?agent=revy"],
+      ["header", "audy", "/projects/ledger/session?agent=audy"],
       ["line", "revy", "/projects/ledger/session?agent=revy"],
       ["line", "audy", "/projects/ledger/session?agent=audy"],
     ]);

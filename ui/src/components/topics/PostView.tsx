@@ -1,15 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 import type { Instance, Post, PostTag, Request, Team } from "../../api/client";
-import { agentOf, instanceStatusLabel, waitingReason, when } from "../../app/model";
+import { agentOf, waitingReason, when } from "../../app/model";
 import { reviewOf } from "../../app/project";
 import { type SendingPost, useStopWaiting } from "../../app/queries";
 import { sentence } from "../../app/text";
 import type { Accent } from "../../app/theme";
-import { authorName } from "../../app/topics";
+import { agentStatus, authorName } from "../../app/topics";
 import { ArrowIcon } from "../icons";
-import { Button, buttonClass, Dot, LeadTag } from "../ui";
-import { ActorName, AgentName, Avatar } from "./Actor";
+import { Button, buttonClass, LeadTag } from "../ui";
+import { ActorName, Agent, Avatar, actorNameStyle } from "./Actor";
 import { PostText } from "./PostText";
 
 // A post in a topic (wiki/product/features/topics.md#a-post): an avatar, then a header (who wrote
@@ -100,14 +100,14 @@ export function PostView({
                 {asks.map((t, i) => (
                   <span key={t.instance}>
                     {i > 0 && ", "}
-                    <AgentName
+                    <Agent
                       instance={t.instance}
                       hue={hue(t.instance)}
                       linked={!continued && team === ctx.team}
-                      className="font-medium"
+                      status={agentStatus(ctx.instances, t.instance, team)}
                     >
-                      @{authorName(ctx.teams, team, t.instance)}
-                    </AgentName>
+                      {authorName(ctx.teams, team, t.instance)}
+                    </Agent>
                   </span>
                 ))}
               </span>
@@ -140,10 +140,9 @@ function clock(iso: string): string {
 function Author({ post, ctx, linked }: { post: Post; ctx: PostContext; linked: boolean }) {
   const team = post.deploymentId || ctx.team;
   const hue = ctx.hue(team, post.author);
-  const label = "text-[14px] font-semibold";
   if (post.authorKind === "ceo")
     return (
-      <ActorName hue={hue} className={label}>
+      <ActorName hue={hue} className={actorNameStyle}>
         You
       </ActorName>
     );
@@ -153,20 +152,17 @@ function Author({ post, ctx, linked }: { post: Post; ctx: PostContext; linked: b
   const earlier = team !== ctx.team;
   const teamId = team.split("@")[0];
   const other = earlier && (ctx.teams.find((t) => t.id === teamId)?.config.name || teamId);
-  // Its status now, not when it posted (the CEO, 2026-12-07): stopped with no instance, as on
-  // Team, so an earlier team's agent too.
-  const status =
-    ctx.instances.find((i) => i.id === post.author && i.deploymentId === team)?.status ?? "stopped";
   // A grouped post's header is out of sight: its name is text, never a Tab stop nobody sees.
   return (
     <span className="inline-flex items-baseline gap-1.5">
-      <AgentName instance={post.author} hue={hue} linked={linked && !earlier} className={label}>
+      <Agent
+        instance={post.author}
+        hue={hue}
+        linked={linked && !earlier}
+        status={agentStatus(ctx.instances, post.author, team)}
+      >
         {name}
-      </AgentName>
-      <span className="self-center">
-        <Dot status={status} title={instanceStatusLabel(status)} breathe={status === "running"} />
-      </span>
-      <span className="sr-only">, {instanceStatusLabel(status)}</span>
+      </Agent>
       {post.authorKind === "lead" && <LeadTag name={name} />}
       {other && <span className="text-[12px] text-tx3">· {other}</span>}
     </span>
@@ -253,11 +249,17 @@ function TagLine({ tag, post, ctx }: { tag: PostTag; post: Post; ctx: PostContex
   }, [refused]);
   const team = post.deploymentId || ctx.team;
   const name = agentOf(ctx.teams, team, tag.instance)?.soul.name ?? tag.instance.split("@")[0];
-  // The name in the line, opening the agent as the author's does, in the line's colour.
+  // The name in the line as everywhere on the page, opening the agent as the author's does, in
+  // the line's colour.
   const who = (
-    <AgentName instance={tag.instance} linked={team === ctx.team} inText className="font-medium">
+    <Agent
+      instance={tag.instance}
+      linked={team === ctx.team}
+      inText
+      status={agentStatus(ctx.instances, tag.instance, team)}
+    >
       {name}
-    </AgentName>
+    </Agent>
   );
   // A refusal stays in view even when the reload shows the tag answered meanwhile.
   const refusal = stop.error && (

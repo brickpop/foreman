@@ -1,4 +1,4 @@
-import type { Card, Post, Team, Topic } from "../api/client";
+import type { Card, Instance, Post, Team, Topic } from "../api/client";
 import { agentOf, slug } from "./model";
 import { hueOf, projectHues } from "./rail";
 import { firstLine } from "./text";
@@ -174,6 +174,14 @@ export function topicMatches(topic: Topic, title: string, words: string): boolea
   if (!w) return true;
   const id = topic.cardPath ? cardId(topic.cardPath) : "";
   return title.toLowerCase().includes(w) || id.includes(w);
+}
+
+/** An agent's status now, as the topic page shows it by its name (the CEO, 2026-12-07: now, not
+ * when it posted): `stopped` with no instance, as on Team, so an earlier team's agent too. */
+export function agentStatus(instances: Instance[], instance: string, deployment: string): string {
+  return (
+    instances.find((i) => i.id === instance && i.deploymentId === deployment)?.status ?? "stopped"
+  );
 }
 
 /** The agents a topic waits on (tags with no answer yet), each once, by name. */

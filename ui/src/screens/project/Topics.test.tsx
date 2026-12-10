@@ -857,6 +857,11 @@ it("opens an agent from the people under the bar, as from its post", async () =>
       (a) => !a.closest("article") && !a.closest("[data-topic]") && a.textContent !== "Open card",
     );
   expect(people().map((a) => a.textContent)).toEqual(["Leady", "Revy"]);
+  // Named as in the posts: 14px semibold, each with its status dot.
+  for (const a of people()) {
+    expect(a.classList.contains("text-[14px]")).toBe(true);
+    expect(a.nextElementSibling?.querySelector("[title]")?.getAttribute("title")).toBe("stopped");
+  }
   await click(people()[1]);
   expect(search).toEqual({ agent: "revy" });
 });

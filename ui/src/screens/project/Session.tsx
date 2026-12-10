@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Instance, type Team, useClient } from "../../api/client";
@@ -102,9 +102,35 @@ export function Session() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   step.current = undefined; // set below, only while a team is on the project
+  // Arrived by the section or project keys (Alt+↑/↓): the shown agent's terminal, or its Line
+  // when open, takes the keyboard, ready to type (the CEO, 2026-12-10), once the agent is known.
+  // With nothing to type into (no team, an agent asleep), the section's area takes it, as on every
+  // other section. Project leaves the focus on Session to this.
+  const shown = roster.find((i) => i.agentId === agent);
+  const typing = shown && hasSession(shown.status) ? shown.id : undefined;
+  const root = useRef<HTMLDivElement>(null);
+  const byKey = useRouterState({
+    select: (s) => (s.location.state.byKey === true ? s.location.href : undefined),
+  });
+  // Once per arrival (its href), decided the first time the data is in: an agent waking later, or a
+  // team deployed from the no-team page, never takes the keyboard from where the CEO went since.
+  // Switching agents replaces the history entry, dropping byKey.
+  const arrived = useRef<string>(undefined);
+  useEffect(() => {
+    if (!byKey || !ready || arrived.current === byKey) return;
+    arrived.current = byKey;
+    if (typing) setFocusAsk((f) => ({ id: typing, n: f.n + 1 }));
+    // The section's area (Project's), around Session.
+    else root.current?.closest("section")?.focus();
+  }, [byKey, ready, typing]);
 
   if (!ready) return <Loading rows={5} className="m-6 max-[760px]:mt-14" />;
-  if (!d) return <NoTeam project={project} />;
+  if (!d)
+    return (
+      <div ref={root} className="contents">
+        <NoTeam project={project} />
+      </div>
+    );
 
   const team = teams.data.find((t) => t.id === d.id.split("@")[0]);
   const instance = roster.find((i) => i.agentId === agent);
@@ -123,7 +149,7 @@ export function Session() {
     if (next) pick(next);
   };
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={root} className="flex h-full min-h-0 flex-col">
       {/* Under 760px, room on the left for the menu button, as the project's bar has. */}
       <div className="flex h-(--barH) shrink-0 items-center gap-2.5 border-b border-line px-4 max-[760px]:pl-14">
         <Dot status={d.status} title={instanceStatusLabel(d.status)} />

@@ -165,4 +165,11 @@ it("gives the focus to the new section after a key moved there, unless it stayed
   await rerender(<Project />);
   expect(document.activeElement).toBe(document.body);
   rail.remove();
+  // Landing on Session by a key: its area doesn't take the focus; the agent's terminal does
+  // (Session, SessionKeys.test.tsx).
+  byKey = true;
+  pathname = "/projects/ledger/session";
+  outlet = <p>session</p>;
+  await rerender(<Project />);
+  expect(document.activeElement).toBe(document.body);
 });

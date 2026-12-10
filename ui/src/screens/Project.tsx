@@ -52,14 +52,17 @@ export function Project() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // After the section or project keys moved here: the focus, lost with the section it was in,
   // goes to the new one's area; not when it is still on something that stayed (a rail link).
+  // Session gives it to the agent's terminal itself, so this leaves it alone.
   const area = useRef<HTMLElement>(null);
   const byKey = useRouterState({
     select: (s) => (s.location.state.byKey === true ? s.location.href : undefined),
   });
+  const onSession = section?.path === "session";
   useEffect(() => {
     const at = document.activeElement;
-    if (byKey && (!at || at === document.body || !at.isConnected)) area.current?.focus();
-  }, [byKey]);
+    if (byKey && !onSession && (!at || at === document.body || !at.isConnected))
+      area.current?.focus();
+  }, [byKey, onSession]);
   // Two bars can be up at once while the router moves between sections (Session without a
   // team draws its own, and may leave after the project's bar came): one leaving gives the
   // slot up only if it is still its own, never the bar that stays.
@@ -97,7 +100,8 @@ export function Project() {
           <div className="flex min-w-0 flex-1 flex-col">
             {section && section.path !== "session" && <ProjectBar section={section.path} />}
             {/* The section's area: after a key moved here, it takes the focus, read out by its
-                name, the next Tab starting in it. */}
+                name, the next Tab starting in it. Session focuses it itself, finding it as the
+                nearest <section> around it (closest("section")): keep it one, with none between. */}
             <section
               ref={area}
               tabIndex={-1}

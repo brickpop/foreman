@@ -68,6 +68,10 @@
   --synType: light-dark(#953800, #f69d50);
   --synTag: light-dark(#116329, #8ddb8c);
   --synConstant: light-dark(#0550ae, #6cb6ff);
+  /* Inline code: a warm red-orange, as Slack and Notion show it, so it doesn't read as the blue
+     accent (the CEO, 2026-12-10). Its hue sits between the orange accent's and --err's, apart
+     from both. */
+  --codeTx: light-dark(#a8361a, #ff9d7e);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -283,8 +287,8 @@ a {
   color: var(--synConstant);
 }
 /* Markdown, in the same colours: headings as GitHub shows them, list markers and quotes as
-   keywords, inline and fenced code as strings. After the keywords: Prism also marks headings
-   "important" and code "keyword". */
+   keywords, fenced code as strings, inline code as rendered Markdown shows it. After the
+   keywords: Prism also marks headings "important" and code "keyword". */
 .syn-title {
   color: var(--synConstant);
   font-weight: 600;
@@ -292,8 +296,12 @@ a {
 :is(.syn-list, .syn-blockquote, .syn-hr) {
   color: var(--synKeyword);
 }
-:is(.syn-code-snippet, .syn-code) {
+.syn-code {
   color: var(--synString);
+}
+/* Prism also marks inline code "code", so .syn-code-snippet comes after .syn-code. */
+.syn-code-snippet {
+  color: var(--codeTx);
 }
 .syn-bold {
   font-weight: 600;
@@ -378,13 +386,12 @@ a {
   cursor: pointer;
   vertical-align: -2px;
 }
-/* Inline code in its own colour, a step apart from the text around it (the CEO, 2026-12-09): the
-   colour the highlighter gives inline code in a Markdown source. */
+/* Inline code in its own colour, a step apart from the text around it (the CEO, 2026-12-09). */
 .wiki code {
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--raised);
-  color: var(--synString);
+  color: var(--codeTx);
   font-family: var(--font-mono);
   font-size: 0.88em;
 }

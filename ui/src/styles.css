@@ -25,6 +25,10 @@
   --tx2: light-dark(#424a53, #adbac7);
   --tx3: light-dark(#59636e, #96a2af);
   --tx4: light-dark(#636c76, #929daa);
+  /* The composer's hint, under its placeholder (--tx2) on its --raised box: the dimmest tone that
+     keeps 4.5:1 there (the CEO, 2026-12-10). --tx4's value in light; in dark --tx3 and --tx4 fall
+     short. */
+  --hintTx: light-dark(#636c76, #9facb9);
   --ok: light-dark(#1a7f37, #5cae5f);
   --info: light-dark(#0550ae, #6cb6ff);
   --team: light-dark(#8250df, #b287f0);
@@ -137,6 +141,7 @@
   --color-tx2: var(--tx2);
   --color-tx3: var(--tx3);
   --color-tx4: var(--tx4);
+  --color-hintTx: var(--hintTx);
   --color-acc: var(--acc);
   --color-focus: var(--focus);
   --color-accTx: var(--accTx);

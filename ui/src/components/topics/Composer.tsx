@@ -198,7 +198,7 @@ export function Composer({
               <span
                 id={`${ids}-status`}
                 aria-live="polite"
-                className="min-w-0 flex-1 text-[12px] text-tx2"
+                className="min-w-0 flex-1 text-[12px] text-hintTx"
               >
                 {hint}
                 {image.added && <span className="sr-only"> Image added</span>}

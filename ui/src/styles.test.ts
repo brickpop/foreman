@@ -76,10 +76,10 @@ describe("the palettes", () => {
             contrast(root[name][i], root[surface][i]),
             `${name} on ${surface}`,
           ).toBeGreaterThanOrEqual(4.5);
-      // Text on --raised (chips, a picked or active row) and on --head (a card's header band,
-      // the same colour in dark) is --tx or --tx2 only (design-system.md): the others fall
-      // short there.
-      for (const name of ["tx", "tx2"])
+      // Text on --raised (chips, a picked or active row, the composer) and on --head (a card's
+      // header band, the same colour in dark) is --tx, --tx2 or the composer's --hintTx only
+      // (design-system.md): the others fall short there.
+      for (const name of ["tx", "tx2", "hintTx"])
         for (const surface of ["raised", "head"])
           expect(
             contrast(root[name][i], root[surface][i]),

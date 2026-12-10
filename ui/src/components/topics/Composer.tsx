@@ -143,73 +143,82 @@ export function Composer({
         ? `${note.left} left`
         : "Enter to send · Shift+Enter for a new line · @ to tag";
   return (
+    // Two groups, 12px apart (the CEO, 2026-12-10): To with its note, then the box with its error.
     <form
-      className="flex flex-col gap-1.5"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <ToChips tags={tags} teammates={teammates} onChange={setTags} describedBy={`${ids}-to`} />
-      {/* Always there, so a refusal that appears is read out. */}
-      <span
-        id={`${ids}-to`}
-        aria-live="polite"
-        className={`px-1 text-[12.5px] empty:hidden ${refusedTags ? "text-err" : "text-tx3"}`}
-      >
-        {refusedTags ?? (noTags ? "Tag at least one agent: click a name, or type @." : "")}
-      </span>
-      <div className="relative">
-        {mentions.list}
-        {/* One box, raised: the chat box, lighter than the page and the sheet around it, its
-            fill its edge (the CEO, 2026-12-10). The text, then the hint, and Send. */}
-        <div
-          {...image.zone}
-          className={`flex flex-col rounded-xl border bg-raised has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus ${image.over ? "border-dashed border-accTx" : error ? "border-err" : "border-transparent"}`}
+      <div className="flex flex-col gap-1.5">
+        <ToChips tags={tags} teammates={teammates} onChange={setTags} describedBy={`${ids}-to`} />
+        {/* Always there, so a refusal that appears is read out. */}
+        <span
+          id={`${ids}-to`}
+          aria-live="polite"
+          className={`text-[12.5px] empty:hidden ${refusedTags ? "text-err" : "text-tx3"}`}
         >
-          <textarea
-            ref={input}
-            value={text}
-            rows={Math.min(Math.max(text.split("\n").length, 2), 8)}
-            onChange={(e) => {
-              setText(e.target.value);
-              mentions.changed(e.target.value, e.target.selectionStart);
-              image.clear();
-            }}
-            onPaste={image.onPaste}
-            onKeyDown={(e) => {
-              if (mentions.key(e)) return;
-              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-              e.preventDefault();
-              submit();
-            }}
-            placeholder={placeholder(tags, teammates)}
-            aria-label="Post"
-            aria-invalid={textError ? true : undefined}
-            aria-describedby={`${ids}-status ${ids}-error`}
-            aria-autocomplete="list"
-            className="w-full resize-none rounded-t-xl bg-transparent px-3.5 pt-2.5 pb-1 text-[14.5px] leading-[1.55] text-tx placeholder:text-tx2 focus-visible:outline-none"
-          />
-          <div className="flex items-center gap-3 px-2 pb-2 pl-3.5">
-            <span
-              id={`${ids}-status`}
-              aria-live="polite"
-              className="min-w-0 flex-1 text-[12px] text-tx2"
-            >
-              {hint}
-              {image.added && <span className="sr-only"> Image added</span>}
-            </span>
-            <Button type="submit" variant="primary" disabled={!ready}>
-              Send
-            </Button>
+          {refusedTags ?? (noTags ? "Tag at least one agent: click a name, or type @." : "")}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <div className="relative">
+          {mentions.list}
+          {/* One box, raised: the chat box, lighter than the page and the sheet around it, its
+            fill its edge (the CEO, 2026-12-10). The text, then the hint, and Send. */}
+          <div
+            {...image.zone}
+            className={`flex flex-col rounded-xl border bg-raised has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus ${image.over ? "border-dashed border-accTx" : error ? "border-err" : "border-transparent"}`}
+          >
+            <textarea
+              ref={input}
+              value={text}
+              rows={Math.min(Math.max(text.split("\n").length, 2), 8)}
+              onChange={(e) => {
+                setText(e.target.value);
+                mentions.changed(e.target.value, e.target.selectionStart);
+                image.clear();
+              }}
+              onPaste={image.onPaste}
+              onKeyDown={(e) => {
+                if (mentions.key(e)) return;
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                submit();
+              }}
+              placeholder={placeholder(tags, teammates)}
+              aria-label="Post"
+              aria-invalid={textError ? true : undefined}
+              aria-describedby={`${ids}-status ${ids}-error`}
+              aria-autocomplete="list"
+              className="w-full resize-none rounded-t-xl bg-transparent px-3.5 pt-2.5 pb-1 text-[14.5px] leading-[1.55] text-tx placeholder:text-tx2 focus-visible:outline-none"
+            />
+            <div className="flex items-center gap-3 px-2 pb-2 pl-3.5">
+              <span
+                id={`${ids}-status`}
+                aria-live="polite"
+                className="min-w-0 flex-1 text-[12px] text-tx2"
+              >
+                {hint}
+                {image.added && <span className="sr-only"> Image added</span>}
+              </span>
+              <Button type="submit" variant="primary" disabled={!ready}>
+                Send
+              </Button>
+            </div>
           </div>
         </div>
+        {/* Always there, so an error that appears is read out. */}
+        <span
+          id={`${ids}-error`}
+          aria-live="polite"
+          className="text-[12.5px] text-err empty:hidden"
+        >
+          {error}
+        </span>
+        <ServerError error={other} />
       </div>
-      {/* Always there, so an error that appears is read out. */}
-      <span id={`${ids}-error`} aria-live="polite" className="text-[12.5px] text-err empty:hidden">
-        {error}
-      </span>
-      <ServerError error={other} />
     </form>
   );
 }

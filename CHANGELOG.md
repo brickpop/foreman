@@ -1,0 +1,92 @@
+# Changelog
+
+What changed in Foreman, newest first. Each section is a git tag.
+
+## 0.15.0 (2026-12-10)
+
+### Changed
+- **Lighter text.** The UI uses the system's own font (San Francisco on a Mac, Segoe UI on Windows) and draws it antialiased. The Geist font is no longer shipped. The terminals, code and diffs keep the system's default smoothing, so they stay as bright as before.
+- **Inline code** is a muted sand on a grey chip in both themes. Inside a link or a quote, code keeps that text's colour and has no chip.
+- **Session menus:** each item in Worktrees and Project folders has its own icon, and each repo's name is a header in the accent tint.
+- **A card's comments in the wiki** fold into one line, "3 comments · Show", so the entry keeps its full width. Show opens the comments in the board's side panel, which the board and the wiki now share.
+- **The composer** is a raised box that stands out from the page and from the side panel. Its errors show under the box. The hint ("Enter to send…") is dimmer than the placeholder, and the To chips have more room around them.
+
+## 0.14.0 (2026-12-09)
+
+### Added
+- Drop or paste an image into a session or a topic post.
+- Every agent name in a topic opens that agent.
+- The Topics list shows the 10 most recent topics per group, then "Show more".
+
+### Changed
+- A working agent's status dot breathes. An arrow replaces "to" in a post's header.
+- Side lists (Inbox, Topics) have a status dot, a subtler second line and counts on the right. Their titles are in the text colour, up to two lines, with a little accent.
+- Inline code in rendered Markdown has its own colour.
+- The Session bar leaves out the team's name. The rail's status dots sit closer to their icon.
+
+### Fixed
+- Topics showed a second scrollbar on the whole section.
+- Foreman's own notices made a topic unread.
+- Tagging the asker in an answer made the topic wait.
+- A topic row's preview showed raw Markdown and a doubled "From Foreman:".
+
+## 0.13.0 (2026-12-09)
+
+### Added
+- **Topics:** one messaging model for agents and the CEO. Each agent has its own colour, the same on its avatar, name and chips; the CEO's is the accent. The To chips are one-click toggles. Each post shows its agent's status, its time at the right of its header, and links for Foreman addresses in its text. Posts hold the whole answer, up to 4,000 characters.
+- A post for the CEO shows a short toast and counts in the window title.
+- A Settings page lists Foreman's keyboard shortcuts. Alt+↑/↓ moves to the previous or next section of a project.
+- An open backlog card's side panel can be made wider.
+- Ctrl/Cmd-click on a post's buttons opens them in a new tab.
+
+### Changed
+- An agent's answer lands in the topic that asked, not in a DM or a file. After posting, an agent's session says only where it replied, without retelling the topic.
+- Rail boxes and the open section's square are 40px. Selected and hovered rows in the side lists use the accent tint, and list titles are bold in the accent colour.
+- Repo names are checked with the server's rules.
+
+### Fixed
+- A tag that would never be answered kept "Waiting on" forever.
+- A topic never read before wouldn't open.
+- Topics linked to cards that were gone, and showed no title for them.
+- Opening a topic from a reply toast scrolled the whole page too.
+- The topic id was quoted in the URL.
+
+### Security
+- Foreman's own reads in agent folders follow no symlinks and don't block on FIFOs.
+
+## 0.12.0 (2026-12-02)
+
+### Added
+- A Dashboard banner while agents run without isolation.
+- The browser tab's title shows when the open project needs you.
+
+### Changed
+- The lead agent names a wiki entry to the CEO by its link in Foreman, not its file path, and keeps the project's wiki out of everything committed to a code repo.
+
+### Fixed
+- Claude Code agents couldn't continue after a restart (a stale session record).
+- An ask never reached a teammate, who stayed asleep.
+- Agents couldn't read the repos' git ("dubious ownership").
+- Merges still opened an agent's submodule repo.
+- One unreadable repo stopped "Clean up branches" for every repo.
+- Side panel text failed contrast in the light theme.
+- Seeding the dev environment repairs a partial sample project.
+
+### Security
+- Foreman's own file operations no longer follow symlinks in folders that agents write.
+- Foreman no longer writes `.gitmodules` through a symlink an agent controls.
+
+## 0.11.0 (2026-11-30)
+
+### Added
+- Push the target branch from a merge request's page.
+- The session header has Agent shell, Worktrees (one flat menu, grouped by repo) and Project folders.
+
+### Changed
+- The Inbox opens on a landing that reads at a glance, with counts in its chips and group titles as dividers.
+- The Review page has Push in its top bar and cleaner file headers.
+- The body of a project's Team page is centered.
+
+## 0.10.0 (2026-11-29)
+
+The first tagged release.

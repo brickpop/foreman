@@ -129,20 +129,19 @@ export function Composer({
     if ("topic" in target) post.mutate(sent, { onError: restore });
     else create.mutate({ card: target.card, ...sent }, { onError: restore });
   };
-  // Under the text: why it can't go (too long, or the server's refusal of it), else the count.
-  const status = note.tooLong
-    ? { text: tooLongText, err: true }
-    : refusedText
-      ? { text: refusedText, err: true }
-      : undefined;
-  // The image's state comes first: dragged over, being added, or why it wasn't.
-  const shown = image.over
-    ? { text: "Drop to add the image", err: false }
+  // What's wrong with the text: too long, or the server's refusal of it.
+  const textError = note.tooLong ? tooLongText : refusedText;
+  // Why it can't go, under the box, on the page (--err isn't AA on the box's --raised): an image
+  // refused, else the text's error, which stays until it is fixed.
+  const error = image.error ?? textError;
+  // In the box: the image dragged over or being added, else the count, else how to send.
+  const hint = image.over
+    ? "Drop to add the image"
     : image.adding
-      ? { text: "Adding the image…", err: false }
-      : image.error
-        ? { text: image.error, err: true }
-        : status;
+      ? "Adding the image…"
+      : note.left !== undefined
+        ? `${note.left} left`
+        : "Enter to send · Shift+Enter for a new line · @ to tag";
   return (
     <form
       className="flex flex-col gap-1.5"
@@ -162,10 +161,11 @@ export function Composer({
       </span>
       <div className="relative">
         {mentions.list}
-        {/* One box: the text, then the hint or why it can't go, and Send. */}
+        {/* One box, raised: the chat box, lighter than the page and the sheet around it, its
+            fill its edge (the CEO, 2026-12-10). The text, then the hint, and Send. */}
         <div
           {...image.zone}
-          className={`flex flex-col rounded-xl border bg-panel has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus ${image.over ? "border-dashed border-accTx" : shown?.err ? "border-err" : "border-line2"}`}
+          className={`flex flex-col rounded-xl border bg-raised has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus ${image.over ? "border-dashed border-accTx" : error ? "border-err" : "border-transparent"}`}
         >
           <textarea
             ref={input}
@@ -185,21 +185,18 @@ export function Composer({
             }}
             placeholder={placeholder(tags, teammates)}
             aria-label="Post"
-            aria-invalid={status?.err ? true : undefined}
-            aria-describedby={`${ids}-status`}
+            aria-invalid={textError ? true : undefined}
+            aria-describedby={`${ids}-status ${ids}-error`}
             aria-autocomplete="list"
-            className="w-full resize-none rounded-t-xl bg-transparent px-3.5 pt-2.5 pb-1 text-[14.5px] leading-[1.55] text-tx placeholder:text-tx4 focus-visible:outline-none"
+            className="w-full resize-none rounded-t-xl bg-transparent px-3.5 pt-2.5 pb-1 text-[14.5px] leading-[1.55] text-tx placeholder:text-tx2 focus-visible:outline-none"
           />
           <div className="flex items-center gap-3 px-2 pb-2 pl-3.5">
             <span
               id={`${ids}-status`}
               aria-live="polite"
-              className={`min-w-0 flex-1 text-[12px] ${shown?.err ? "text-err" : "text-tx4"}`}
+              className="min-w-0 flex-1 text-[12px] text-tx2"
             >
-              {shown?.text ??
-                (note.left !== undefined
-                  ? `${note.left} left`
-                  : "Enter to send · Shift+Enter for a new line · @ to tag")}
+              {hint}
               {image.added && <span className="sr-only"> Image added</span>}
             </span>
             <Button type="submit" variant="primary" disabled={!ready}>
@@ -208,6 +205,10 @@ export function Composer({
           </div>
         </div>
       </div>
+      {/* Always there, so an error that appears is read out. */}
+      <span id={`${ids}-error`} aria-live="polite" className="text-[12.5px] text-err empty:hidden">
+        {error}
+      </span>
       <ServerError error={other} />
     </form>
   );

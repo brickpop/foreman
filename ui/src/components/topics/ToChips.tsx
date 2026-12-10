@@ -32,7 +32,7 @@ export function ToChips({
       role="group"
       aria-label="To"
       aria-describedby={describedBy}
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap items-center gap-2"
     >
       <span className="pr-0.5 text-[12.5px] text-tx3">To</span>
       {teammates.map((m) => {

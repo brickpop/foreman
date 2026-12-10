@@ -214,7 +214,7 @@ Project state text (Dashboard): `needs you` `--attnTx`, `on track` `--ok`, `idle
 
 ## Form controls
 
-- **Text input / textarea**: `--term` background, 1px `--line2`, radius 7–9, padding `7–10px 10–12px`, `--tx`. Textareas resize vertically.
+- **Text input / textarea**: `--term` background, 1px `--line2`, radius 7–9, padding `7–10px 10–12px`, `--tx`. Textareas resize vertically. **The one exception is the topic composer**, the chat box: raised, `--raised` with a transparent border, radius 12, its placeholder and hint in `--tx2`, and why it can't go on a line under it (the CEO, 2026-12-10, from a reference; [Topics → The composer](../features/topics.md#the-composer)).
 - **Field** (`Field` in `components/ui.tsx`, the one pattern for a labelled input or choice: a text input, a `Select`, a `Segmented`): the label (500 13px, `--tx4`), the input, then its hint (12.5px, `--tx4`) and, when the input is refused, the reason (12.5px, `--err`). The hint and the reason sit outside the label, linked to the input with `aria-describedby`; a refusal sets `aria-invalid`. Both wrap anywhere, so a long id fits on a phone. A refusal from the server shows over the form's button, with `role="alert"`, and clears when a field changes.
 - **Toggle switch**: track 34×20, radius 10, `--acc` on, `--line3` off. Knob 16×16 `#fff` at `top: 2px`, `left: 2px` (off) or `16px` (on), 0.15s transition.
 - **Stepper**: two 28×28 outline buttons `−` and `+` around the value (Mono 500 14px, min-width 28px, centered).

@@ -9,7 +9,7 @@ import {
   type InboxFile,
   type Topic,
 } from "../../api/client";
-import { button, field, render, type } from "../../test/dom";
+import { button, click, field, render, type } from "../../test/dom";
 import { Composer } from "./Composer";
 
 // An image dropped or pasted on the composer (wiki/product/features/topics.md): saved by
@@ -19,12 +19,17 @@ const inbox = "/home/ceo/foreman/projects/ledger/files/inbox";
 /** The server's answers, one per upload, in turn; each upload waits for its own. */
 let answers: { resolve: (f: InboxFile) => void; reject: (e: unknown) => void }[];
 let addToInbox: ReturnType<typeof vi.fn>;
+/** The server's answer to a post. */
+let postToTopic: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   answers = [];
   addToInbox = vi.fn(
     () => new Promise<InboxFile>((resolve, reject) => answers.push({ resolve, reject })),
   );
+  postToTopic = vi.fn(async () => {
+    throw new ApiError("The text holds a control character.", "INVALID", "text");
+  });
 });
 
 /** Each test writes in a topic of its own: the composer keeps drafts per topic. */
@@ -32,7 +37,10 @@ let topicId = 0;
 
 async function show() {
   topicId += 1;
-  const client = { home: { addToInbox }, topics: {} } as unknown as ForemanClient;
+  const client = {
+    home: { addToInbox },
+    topics: { post: postToTopic },
+  } as unknown as ForemanClient;
   const queries = new QueryClient();
   await render(
     <ClientContext.Provider value={client}>
@@ -50,7 +58,13 @@ async function show() {
 
 const png = (name = "shot.png") => new File(["png"], name, { type: "image/png" });
 const box = () => field("Post").parentElement as HTMLElement;
-const status = () => document.getElementById(field("Post").getAttribute("aria-describedby") ?? "");
+/** What the text is described by: the hint in the box, then why it can't go, under the box. */
+const described = () =>
+  (field("Post").getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id));
+const hint = () => described()[0];
+const error = () => described()[1];
 
 /** A drag event over the composer's box, carrying files (or other types). */
 async function drag(
@@ -85,11 +99,11 @@ async function answer(path: string) {
 it("shows where a dragged file would go, and stops showing it when the drag leaves", async () => {
   await show();
   await drag("dragenter", [png()]);
-  expect(status()?.textContent).toBe("Drop to add the image");
+  expect(hint()?.textContent).toBe("Drop to add the image");
   expect(box().classList.contains("border-dashed")).toBe(true);
   await drag("dragleave", []);
   expect(box().classList.contains("border-dashed")).toBe(false);
-  expect(status()?.textContent).not.toContain("Drop");
+  expect(hint()?.textContent).not.toContain("Drop");
 });
 
 it("ignores a drag that carries no files: a card, or text", async () => {
@@ -106,7 +120,7 @@ it("adds a dropped image, then types its escaped path at the cursor", async () =
   const e = await drag("drop", [png()]);
   expect(e.defaultPrevented).toBe(true);
   expect(addToInbox).toHaveBeenCalledWith("ledger", expect.any(File), "drop");
-  expect(status()?.textContent).toBe("Adding the image…");
+  expect(hint()?.textContent).toBe("Adding the image…");
   // A post never leaves without its path.
   expect(button("Send").disabled).toBe(true);
   expect(document.activeElement).toBe(field("Post"));
@@ -114,7 +128,7 @@ it("adds a dropped image, then types its escaped path at the cursor", async () =
   // No second space: one follows already.
   expect(field("Post").value).toBe(`see ${inbox}/my\\ shot.png now`);
   expect(button("Send").disabled).toBe(false);
-  expect(status()?.textContent).toContain("Image added");
+  expect(hint()?.textContent).toContain("Image added");
 });
 
 it("adds a pasted image, its HTML beside it dropped; plain text pastes as usual", async () => {
@@ -148,23 +162,26 @@ it("does nothing for a drop with no file in it, a folder in some browsers", asyn
   await show();
   await drag("drop", []);
   expect(addToInbox).not.toHaveBeenCalled();
-  expect(status()?.classList.contains("text-err")).toBe(false);
+  expect(error()?.textContent).toBe("");
 });
 
 it("refuses two files, too big or not an image before sending; the next edit clears it", async () => {
   await show();
   await drag("drop", [png(), png("b.png")]);
-  expect(status()?.textContent).toBe("You can add one image at a time.");
-  expect(status()?.classList.contains("text-err")).toBe(true);
+  expect(error()?.textContent).toBe("You can add one image at a time.");
+  expect(error()?.classList.contains("text-err")).toBe(true);
+  // Under the box, on the page: --err isn't AA on the box's fill.
+  expect(box().contains(error())).toBe(false);
+  expect(box().classList.contains("border-err")).toBe(true);
   await drag("drop", [new File(["%PDF"], "notes.pdf", { type: "application/pdf" })]);
-  expect(status()?.textContent).toBe("notes.pdf isn't a PNG, JPEG, GIF, WebP or SVG image.");
+  expect(error()?.textContent).toBe("notes.pdf isn't a PNG, JPEG, GIF, WebP or SVG image.");
   const big = png("huge.png");
   Object.defineProperty(big, "size", { value: 5 * 1024 * 1024 + 1 });
   await paste([big]);
-  expect(status()?.textContent).toBe("The pasted file is too big: the limit is 5 MB per image.");
+  expect(error()?.textContent).toBe("The pasted file is too big: the limit is 5 MB per image.");
   expect(addToInbox).not.toHaveBeenCalled();
   await type(field("Post"), "x");
-  expect(status()?.classList.contains("text-err")).toBe(false);
+  expect(error()?.textContent).toBe("");
 });
 
 it("shows the server's refusal as it is, and says so when Foreman doesn't answer", async () => {
@@ -172,10 +189,10 @@ it("shows the server's refusal as it is, and says so when Foreman doesn't answer
   await drag("drop", [png("x.png")]);
   const said = "x.png isn't a PNG, JPEG, GIF, WebP or SVG image.";
   await act(async () => answers.shift()?.reject(new ApiError(said, "NOT_AN_IMAGE")));
-  expect(status()?.textContent).toBe(said);
+  expect(error()?.textContent).toBe(said);
   await drag("drop", [png()]);
   await act(async () => answers.shift()?.reject(new TypeError("Failed to fetch")));
-  expect(status()?.textContent).toBe("The image wasn't added: Foreman didn't answer. Try again.");
+  expect(error()?.textContent).toBe("The image wasn't added: Foreman didn't answer. Try again.");
   expect(field("Post").value).toBe("");
 });
 
@@ -184,7 +201,7 @@ it("types nothing for a saved path holding a control character", async () => {
   await drag("drop", [png()]);
   await answer(`${inbox}/a\x1b[201~b.png`);
   expect(field("Post").value).toBe("");
-  expect(status()?.textContent).toBe(
+  expect(error()?.textContent).toBe(
     "The image was saved in the inbox, but its path can't be typed here.",
   );
 });
@@ -198,4 +215,27 @@ it("takes no second image while one is being added, and shows no highlight for i
   await drag("drop", [png("b.png")]);
   await paste([png("c.png")]);
   expect(addToInbox).toHaveBeenCalledTimes(1);
+});
+
+it("says why the text can't go under the box, and keeps saying it while an image is dragged over", async () => {
+  await show();
+  await type(field("Post"), "x".repeat(4001));
+  expect(error()?.textContent).toBe("Too long: at most 4,000 characters.");
+  expect(box().contains(error())).toBe(false);
+  expect(box().classList.contains("border-err")).toBe(true);
+  expect(field("Post").getAttribute("aria-invalid")).toBe("true");
+  await drag("dragenter", [png()]);
+  expect(hint()?.textContent).toBe("Drop to add the image");
+  expect(error()?.textContent).toBe("Too long: at most 4,000 characters.");
+});
+
+it("shows the server's refusal of the text under the box", async () => {
+  await show();
+  await type(field("Post"), "hello");
+  await click(button("Send"));
+  expect(postToTopic).toHaveBeenCalled();
+  expect(error()?.textContent).toBe("The text holds a control character.");
+  expect(box().contains(error())).toBe(false);
+  expect(box().classList.contains("border-err")).toBe(true);
+  expect(field("Post").value).toBe("hello");
 });

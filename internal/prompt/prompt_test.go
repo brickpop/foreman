@@ -189,6 +189,7 @@ func TestTodaysTools(t *testing.T) {
 			"set_submodule(repo, path, ref, url) Pin a submodule",
 			"branch, commit\nand merge only through switch(), commit() and merge().",
 			`A tag arrives as one line, "#N in <topic> from <name> (tag): …", with the read it needs, or "(whole post)" when the line holds all of it.`,
+			"You may post where you are tagged and haven't answered, in any card's topic, in your DMs, or in a new topic for a finding to the lead, and tag any teammate there. ",
 			"Answer in the topic that asked, with post(topic, text), even after a contribute(): an answer needs no tag and reaches whoever tagged you. " +
 				"A DM is only for side talk that would be noise to the topic. " +
 				`Every (tag) line gets an answer, even one that isn't yours: say so in one line, and whose it is, such as "Not mine: this is Tic's". ` +

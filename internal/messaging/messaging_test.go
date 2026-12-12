@@ -633,8 +633,10 @@ func TestAnAnswerReachesOnlyItsTaggers(t *testing.T) {
 			t.Errorf("tag %+v", tag)
 		}
 	}
-	// Answered: tove has nothing more to post there until tagged again.
-	f.refused("tove@ledger", "post", map[string]any{"topic": "cal", "text": "and also"}, "not_allowed")
+	// Answered: a follow-up in the card's topic reaches no one unless it tags.
+	if text := f.ok("tove@ledger", "post", map[string]any{"topic": "cal", "text": "and also"}); !strings.HasSuffix(text, "it reaches no one, and is there to be read.") {
+		t.Errorf("follow-up %q", text)
+	}
 }
 
 // A member's own topic tags the lead; a name taken by it is refused when it
@@ -654,13 +656,13 @@ func TestAMemberOpensATopicForTheLead(t *testing.T) {
 // Where a post may go, and what it may carry.
 func TestPostRefusals(t *testing.T) {
 	f := newFixture(t)
-	f.posted("mara@ledger", map[string]any{"topic": "cal", "text": "a card's topic"})
+	f.posted("mara@ledger", map[string]any{"topic": "mara:plan", "text": "the lead's own topic"})
 	for _, tc := range []struct {
 		from string
 		args map[string]any
 		code string
 	}{
-		{"tove@ledger", map[string]any{"topic": "cal", "text": "x"}, "not_allowed"},           // not tagged there
+		{"tove@ledger", map[string]any{"topic": "mara:plan", "text": "x"}, "not_allowed"},     // not tagged there
 		{"tove@ledger", map[string]any{"topic": "auth", "text": "x"}, "not_allowed"},          // a card's topic is the lead's to open
 		{"mara@ledger", map[string]any{"topic": "nope", "text": "x"}, "unknown_topic"},        // no such card
 		{"mara@ledger", map[string]any{"topic": "foreman", "text": "x"}, "not_allowed"},       // Foreman's
@@ -1075,7 +1077,8 @@ func TestHandoffsAndContributions(t *testing.T) {
 			t.Errorf("%s: %v, wrote %v", topic, err, wrote)
 		}
 	}
-	refusedTopic("cal", "not_allowed")          // not tagged there
+	f.posted("mara@ledger", map[string]any{"topic": "mara:plan", "text": "the lead's own topic"})
+	refusedTopic("mara:plan", "not_allowed")    // not tagged there
 	refusedTopic("dm:mara+tove", "not_allowed") // a DM, which the lead may not read
 	refusedTopic("nope", "unknown_topic")
 }

@@ -14,10 +14,10 @@ import (
 
 // post is the post tool (wiki/product/architecture/team-tools.md): one rule
 // for where a member writes, a topic where it is tagged and hasn't answered,
-// a DM of its own, or a topic it opens; the lead writes in any topic it sees
-// but foreman. Its tags wait for an answer, but for a tag of an author it
-// answers, a mention; its post answers its own waiting tags there, and
-// reaches their authors.
+// any card's topic, a DM of its own, or a topic it opens; the lead writes in
+// any topic it sees but foreman. Its tags wait for an answer, but for a tag
+// of an author it answers, a mention; its post answers its own waiting tags
+// there, and reaches their authors.
 func (m *Messenger) post(ctx context.Context, c teamtools.Caller, name, text string, tagged []string, backArg *int, artifact string) agentlink.Result {
 	back := 0
 	if backArg != nil {
@@ -105,12 +105,13 @@ func (m *Messenger) post(ctx context.Context, c teamtools.Caller, name, text str
 }
 
 // mayPost says whether the caller may post in topic, which exists and it
-// sees; waiting says it has tags waiting there.
+// sees; waiting says it has tags waiting there. Any card's topic is open to
+// every member: who posts there is the lead's to manage (the CEO, 2026-12-12).
 func mayPost(c teamtools.Caller, topic store.Topic, waiting bool) (agentlink.Result, bool) {
 	switch {
 	case topic.Kind == store.TopicForeman:
 		return teamtools.Refusal("not_allowed", "foreman is Foreman's: no one posts in it"), false
-	case c.Lead, waiting, topic.Kind == store.TopicDM:
+	case c.Lead, waiting, topic.Kind == store.TopicDM, topic.Kind == store.TopicCard:
 		return agentlink.Result{}, true
 	case strings.HasPrefix(topic.Name, c.Instance.AgentID+":"):
 		return teamtools.Refusal("exists", "%s exists: you post in it again when you're tagged there; for something new, open another topic", topic.Name), false

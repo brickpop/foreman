@@ -98,7 +98,7 @@ var _ teamtools.Block = (*Messenger)(nil)
 
 var definitions = []agentlink.Tool{
 	{Name: "post", Description: "Post in a topic: work for a teammate (tag them), the answer to your tags there (an answer needs no tag), or a finding. " +
-		"At most 4,000 characters, no longer than it needs: put the whole answer in it, and link the wiki or a branch only for documents. You post where you're tagged and haven't answered, in your DMs (dm:<a>+<b>), or in a topic you open, <your-id>:<slug>.",
+		"At most 4,000 characters, no longer than it needs: put the whole answer in it, and link the wiki or a branch only for documents. You post where you're tagged and haven't answered, in any card's topic, in your DMs (dm:<a>+<b>), or in a topic you open, <your-id>:<slug>.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"topic":{"type":"string","description":"The topic's name: a card's slug, <opener>:<slug>, or dm:<a>+<b> (two agent ids, sorted)"},` +
 			`"text":{"type":"string","description":"The post: the whole answer, finding or request, in Markdown (shown formatted: use lists, code and tables where they help)"},` +

@@ -296,8 +296,16 @@ func TestMissingReposAreLocatedOrRemoved(t *testing.T) {
 	}
 	h.reload()
 	p, _ := h.Project("ledger")
-	if p.Repos[0].Ready() || !strings.Contains(p.Repos[0].Problem, api+" is missing") || !hasProblem(p.Problems, "repos.api: "+api+" is missing") {
+	if p.Repos[0].Ready() || !strings.Contains(p.Repos[0].Problem, api+" is missing") || len(p.Problems) > 0 {
 		t.Errorf("a moved repo: %+v", p)
+	}
+
+	// A missing repo isn't a problem of project.toml's: an edit made
+	// meanwhile is read, not left for the last good config.
+	writeFile(t, filepath.Join(p.Path, "project.toml"), "description = \"Settles accounts.\"\n")
+	h.reload()
+	if p, _ := h.Project("ledger"); p.Config.Description != "Settles accounts." {
+		t.Errorf("project.toml edited while a repo is missing: %+v", p.Config)
 	}
 
 	// Another repo isn't it, even with the same name.

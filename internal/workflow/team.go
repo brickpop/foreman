@@ -48,7 +48,7 @@ func (t tool) team(ctx context.Context) agentlink.Result {
 			continue
 		}
 		line += t.w.status(inst)
-		if repos := t.w.checkouts(ctx, t.project, t.w.Config.Sandbox(t.project.ID, inst.AgentID)); len(repos) > 0 {
+		if repos := t.w.checkouts(ctx, t.project, t.w.Config.Sandbox(t.project.ID, inst.AgentID), inst.MountedRepos); len(repos) > 0 {
 			line += "\n  " + strings.Join(repos, " · ")
 		}
 		lines = append(lines, line)
@@ -75,9 +75,9 @@ func (w *Workflow) status(inst store.Instance) string {
 
 // checkouts are each worktree's branch, and what it holds not committed: a
 // merge under way, or changes.
-func (w *Workflow) checkouts(ctx context.Context, project home.Project, sandbox string) []string {
+func (w *Workflow) checkouts(ctx context.Context, project home.Project, sandbox string, mounted []string) []string {
 	var each []string
-	for _, r := range worktreesIn(project, sandbox) {
+	for _, r := range worktreesIn(project, sandbox, mounted) {
 		on, err := w.Git.Branch(ctx, r.dir)
 		if err != nil {
 			each = append(each, r.name+" unreadable: "+err.Error())

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Deployment, Profile, Project, Team } from "../api/client";
-import { hasTeam, profileChoices, projectChoices, teamChoices } from "./deploy";
+import { hasTeam, leftOut, profileChoices, projectChoices, teamChoices } from "./deploy";
 
 const project = (id: string, name = "") => ({ id, name }) as Project;
 const on = (teamId: string, projectId: string) => ({ teamId, projectId }) as Deployment;
@@ -75,5 +75,36 @@ describe("the Deploy dialog's choices", () => {
       { value: "alt", label: "alt", detail: "Claude Code · not connected" },
       { value: "work", label: "work", detail: "Codex · not connected" },
     ]);
+  });
+});
+
+describe("leftOut", () => {
+  const repo = (id: string, problem = "", name = "") =>
+    ({ id, name, problem }) as Project["repos"][number];
+  const project = (repos: Project["repos"]) => ({ id: "p", repos }) as Project;
+
+  it("names the repos agents can't use, by name, each with its reason for the tooltip", () => {
+    expect(
+      leftOut(
+        project([
+          repo("web"),
+          repo("gitmate", "not on this machine yet"),
+          repo("api-core", "/srv/api is missing: Locate it", "API core"),
+        ]),
+      ),
+    ).toEqual({
+      names: ["API core", "Gitmate"],
+      reasons: ["API core: /srv/api is missing: Locate it", "Gitmate: not on this machine yet"],
+      all: false,
+    });
+  });
+
+  it("says when none of the repos can be used", () => {
+    expect(leftOut(project([repo("a", "gone"), repo("b", "gone")]))?.all).toBe(true);
+  });
+
+  it("says nothing when every repo is usable", () => {
+    expect(leftOut(project([repo("web"), repo("api")]))).toBeUndefined();
+    expect(leftOut(project([]))).toBeUndefined();
   });
 });

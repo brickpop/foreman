@@ -185,7 +185,7 @@ func TestOpenRefusesAFilledFolder(t *testing.T) {
 func TestOpenRefusesARepoAddedAfterTheStart(t *testing.T) {
 	f := newFixture(t)
 	f.mounted = map[string][]string{"ivo": {"api"}, "mara": {"api"}}
-	if got := f.refused("ivo", "open", map[string]string{"repo": "web"}, "added_after_start"); !strings.Contains(got, "web was added to the project after you started") || !strings.Contains(got, "ask the lead, who asks the CEO to restart you") {
+	if got := f.refused("ivo", "open", map[string]string{"repo": "web"}, "added_after_start"); !strings.Contains(got, "web became usable after you started (added to the project, or located on this machine)") || !strings.Contains(got, "ask the lead, who asks the CEO to restart you") {
 		t.Errorf("refusal: %q", got)
 	}
 	f.git(filepath.Join(f.root, "ledger", "web"), "branch", "wt/ledger/ivo/old", "trunk")

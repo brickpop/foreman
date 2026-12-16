@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useRouterState, useSearch } from "@tansta
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Instance, type Team, useClient } from "../../api/client";
+import { leftOut } from "../../app/deploy";
 import { agentOf, instanceStatusLabel, plural, slotsTaken } from "../../app/model";
 import { latestStopped } from "../../app/project";
 import {
@@ -34,6 +35,7 @@ import { setUnsentLine, useUnsentLine } from "../../app/unsentLines";
 import { typeInto, useImageDrop } from "../../app/useImageDrop";
 import { DeployDialog } from "../../components/DeployDialog";
 import { PlayIcon, PromptIcon, TeamIcon } from "../../components/icons";
+import { LeftOut } from "../../components/LeftOut";
 import { useMentions } from "../../components/Mentions";
 import { ReloadButton } from "../../components/ReloadButton";
 import { Terminal, type TerminalHandle } from "../../components/Terminal";
@@ -164,6 +166,7 @@ export function Session() {
           name={instance ? (team?.config.agents[instance.agentId]?.name ?? instance.agentId) : ""}
         />
       </div>
+      <LeftOutBand />
       {instance && (
         <AgentTabs
           roster={roster}
@@ -639,5 +642,20 @@ function IconButton({
     >
       {children}
     </button>
+  );
+}
+
+/** The repos agents can't use here, in one line under the header; nothing while every repo is
+ * usable. */
+function LeftOutBand() {
+  const project = useProject();
+  const out = leftOut(project);
+  if (!out) return null;
+  return (
+    <LeftOut
+      project={project}
+      out={out}
+      className="shrink-0 border-b border-attnLine bg-attnSoft px-4 py-1.5 text-[12.5px] text-attnTx"
+    />
   );
 }

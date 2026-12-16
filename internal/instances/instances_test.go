@@ -2690,3 +2690,69 @@ func TestShellCommandForALiveInstance(t *testing.T) {
 		t.Errorf("no containers: %v, want ErrNoContainer", err)
 	}
 }
+
+// A code repo agents can't use here (missing, say) is left out of a deploy,
+// not a reason to refuse it: the agents get the others only, in their mounts
+// and prompt. Once it is back, it reaches an agent on its next start. With no
+// repo left to use, the deploy is refused, saying why.
+func TestDeployLeavesOutAMissingRepo(t *testing.T) {
+	f := newFixture(t, keepsRunning, 12)
+	rec := &specs{}
+	f.deps.Runner = rec
+	f.deps.Agent = AgentLink{Host: "/bin/foreman-agent", Path: "/opt/foreman/foreman-agent", URL: "http://h:8889",
+		Token: func(id string) string { return "token-of-" + id }}
+	f.m = New(f.deps)
+	gitmate := filepath.Join(f.root, "dev", "gitmate")
+	gitRun(t, "init", "--quiet", "--initial-branch=main", gitmate)
+	gitRun(t, "-C", gitmate, "commit", "--quiet", "--allow-empty", "-m", "first")
+	if _, err := f.hm.AddRepo(ctx, "ledger", "gitmate", gitmate, ""); err != nil {
+		t.Fatal(err)
+	}
+	away := filepath.Join(f.root, "away")
+	if err := os.Rename(gitmate, away); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.Deploy(ctx, "atlas", "ledger", false); err != nil {
+		t.Fatalf("a missing repo blocks the deploy: %v", err)
+	}
+	f.waitStatus("mara@ledger", Running)
+	for _, m := range rec.last().Mounts {
+		if strings.Contains(m.Source, "gitmate") {
+			t.Errorf("the missing repo is mounted: %+v", m)
+		}
+	}
+	if inst, err := f.db.Instances().Get(ctx, "mara@ledger"); err != nil || !slices.Equal(inst.MountedRepos, []string{"ledger-api"}) {
+		t.Errorf("the run's mounted repos: %v, %v", inst.MountedRepos, err)
+	}
+	if shown, err := f.m.Prompt(ctx, "mara@ledger"); err != nil || strings.Contains(shown, "gitmate") || !strings.Contains(shown, "ledger-api") {
+		t.Errorf("the prompt's repos (%v):\n%s", err, shown)
+	}
+
+	// Back where it was: the next agent to start gets it.
+	if err := os.Rename(away, gitmate); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.Wake(ctx, "tove@ledger"); err != nil {
+		t.Fatal(err)
+	}
+	f.waitStatus("tove@ledger", Running)
+	if inst, err := f.db.Instances().Get(ctx, "tove@ledger"); err != nil || !slices.Equal(inst.MountedRepos, []string{"gitmate", "ledger-api"}) {
+		t.Errorf("tove's mounted repos once it is back: %v, %v", inst.MountedRepos, err)
+	}
+
+	// None left to use: refused, naming each and why.
+	if err := f.m.Stop(ctx, "atlas@ledger"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(gitmate, away); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(f.root, "dev", "ledger-api"), filepath.Join(f.root, "away-api")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.m.Deploy(ctx, "atlas", "ledger", false)
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "none of project ledger's code repos can be used here") ||
+		!strings.Contains(err.Error(), "gitmate (") || !strings.Contains(err.Error(), "ledger-api (") {
+		t.Errorf("no repo to use: %v", err)
+	}
+}

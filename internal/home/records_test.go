@@ -174,7 +174,7 @@ func TestARecordFromAnotherMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Name != "The ledger" || len(p.Repos) != 1 || p.Repos[0].Path != "" || p.Repos[0].Ready() || !hasProblem(p.Problems, "repos.api: not on this machine yet") {
+	if p.Name != "The ledger" || len(p.Repos) != 1 || p.Repos[0].Path != "" || p.Repos[0].Ready() || hasProblem(p.Problems, "not on this machine yet") {
 		t.Errorf("%+v", p)
 	}
 	if _, err := h.SetRepoDefault(ctx, "ledger", "api", "main"); !errors.Is(err, ErrInvalid) {

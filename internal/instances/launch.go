@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/brickpop/foreman/internal/harness"
 	"github.com/brickpop/foreman/internal/home"
@@ -27,7 +28,8 @@ type runsOn struct {
 }
 
 // deployable checks what deploying needs: a valid team and project, and the
-// project's profile, with an adapter for its harness and its credentials.
+// project's profile, with an adapter for its harness and its credentials. The
+// project comes back as its agents see it (home.Project.Usable).
 func (m *Manager) deployable(ctx context.Context, teamID, projectID string) (home.Team, home.Project, runsOn, error) {
 	var on runsOn
 	team, err := m.Config.Team(teamID)
@@ -44,6 +46,12 @@ func (m *Manager) deployable(ctx context.Context, teamID, projectID string) (hom
 	if len(project.Problems) > 0 {
 		return team, project, on, fmt.Errorf("%w: project %s has problems: %v", ErrInvalid, projectID, project.Problems)
 	}
+	// A repo agents can't use is left out (Usable), unless none is left: the
+	// project would count as gone (ProjectsChanged), its team stopped.
+	if usable := project.Usable(); len(usable.Repos) == 0 && len(project.Repos) > 0 {
+		return team, project, on, fmt.Errorf("%w: none of project %s's code repos can be used here: %s", ErrInvalid, projectID, leftOut(project))
+	}
+	project = project.Usable()
 	p, login, err := m.Profile(projectID)
 	if err != nil {
 		return team, project, on, fmt.Errorf("%w: project %s's profile: %v (Settings → Agents → Profiles, and its Project settings)", ErrInvalid, projectID, err)
@@ -57,6 +65,17 @@ func (m *Manager) deployable(ctx context.Context, teamID, projectID string) (hom
 		return team, project, on, fmt.Errorf("%w: profile %s isn't connected yet: Connect it under Settings → Agents → Profiles", ErrInvalid, p.Name)
 	}
 	return team, project, on, nil
+}
+
+// leftOut says which of the project's code repos agents can't use, and why.
+func leftOut(p home.Project) string {
+	var out []string
+	for _, r := range p.Repos {
+		if !r.Ready() {
+			out = append(out, r.ID+" ("+r.Problem+")")
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // launch does the work of a start: image, worktrees, prompt, harness files,
@@ -204,6 +223,7 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 		if err != nil {
 			return nil, err
 		}
+		inst.PromptHash, inst.MountedRepos = hash, mounted // as Started reads it
 	}
 	session := harness.Session{
 		Instance: id, Sandbox: sandbox, Dir: dir, Prompt: text, Login: on.login,
@@ -276,7 +296,9 @@ func gitTrust(dirs []string) []string {
 }
 
 // compose is an instance's session prompt: launch writes it, Prompt shows it.
+// It names only the code repos agents can use.
 func (m *Manager) compose(inst store.Instance, dep store.Deployment, team home.Team, project home.Project) string {
+	project = project.Usable()
 	return prompt.Compose(prompt.Input{
 		Agent: inst.AgentID, Team: team.Config, Project: project.ID, Sandbox: project.Sandbox(inst.AgentID), HQ: project.Path, Files: project.Files, Config: project.Config, Repos: project.Repos,
 		Tools:        m.tools(inst.AgentID == team.Config.Lead, len(project.Repos) > 0),

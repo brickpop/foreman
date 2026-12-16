@@ -270,7 +270,7 @@ func (w *Workflow) Call(ctx context.Context, c teamtools.Caller, name string, ar
 		return teamtools.Refusal("git_error", "the project: %v", err)
 	}
 	act := &store.TeamAction{DeploymentID: c.Deployment.ID, Instance: c.Instance.ID, Tool: name}
-	t := tool{w: w, c: c, project: project, act: act}
+	t := tool{w: w, c: c, project: project.Usable(), all: project, act: act}
 	var res agentlink.Result
 	switch name {
 	case "open":
@@ -348,7 +348,8 @@ func (w *Workflow) record(ctx context.Context, a store.TeamAction) {
 type tool struct {
 	w       *Workflow
 	c       teamtools.Caller
-	project home.Project
+	project home.Project // with only the code repos agents can use (home.Project.Usable)
+	all     home.Project // with every code repo
 	act     *store.TeamAction
 }
 
@@ -359,13 +360,22 @@ type repo struct{ name, dir string }
 func (t tool) sandbox() string { return t.w.Config.Sandbox(t.project.ID, t.c.Instance.AgentID) }
 
 // worktrees are the caller's worktrees.
-func (t tool) worktrees() []repo { return worktreesIn(t.project, t.sandbox()) }
+func (t tool) worktrees() []repo {
+	return worktreesIn(t.project, t.sandbox(), t.c.Instance.MountedRepos)
+}
 
 // worktreesIn are an agent's worktrees under its sandbox, one per code repo of
-// the project that it has (a repo added since its deploy has none yet).
-func worktreesIn(project home.Project, sandbox string) []repo {
+// the project that it has (a repo added since its deploy has none yet), of
+// the repos agents can use (home.Project.Usable) and, unless mounted is nil
+// (a Direct run), that its run mounted: the folder of another has no mount,
+// so the agent may have put a symlink in its place, which Foreman's git, on
+// the host, must never follow.
+func worktreesIn(project home.Project, sandbox string, mounted []string) []repo {
 	var repos []repo
-	for _, r := range project.Repos {
+	for _, r := range project.Usable().Repos {
+		if mounted != nil && !slices.Contains(mounted, r.ID) {
+			continue
+		}
 		dir := filepath.Join(sandbox, r.ID)
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 			repos = append(repos, repo{r.ID, dir})
@@ -374,11 +384,13 @@ func worktreesIn(project home.Project, sandbox string) []repo {
 	return repos
 }
 
-// unopened are the project's code repos the caller has no worktree of yet.
+// unopened are the project's code repos the caller has no worktree of yet: a
+// repo its run didn't mount is one, whatever its folder holds.
 func (t tool) unopened() []home.Repo {
+	open := t.worktrees()
 	var out []home.Repo
 	for _, r := range t.project.Repos {
-		if _, err := os.Stat(filepath.Join(t.sandbox(), r.ID, ".git")); err != nil {
+		if !slices.ContainsFunc(open, func(w repo) bool { return w.name == r.ID }) {
 			out = append(out, r)
 		}
 	}
@@ -477,7 +489,7 @@ type filledError struct{ repo, dir string }
 
 func (e *filledError) Error() string { return e.dir + " holds files, but " + e.repo + " isn't open" }
 
-// unmountedError: a repo added to the project after the caller's run
+// unmountedError: a repo added to the project, or located, after the caller's run
 // started, so its folder has no mount in this run.
 type unmountedError struct{ repo string }
 
@@ -491,14 +503,18 @@ func (t tool) openError(err error) agentlink.Result {
 	}
 	var unmounted *unmountedError
 	if errors.As(err, &unmounted) {
-		// Only the CEO restarts an agent.
-		who := "the lead, who asks the CEO"
-		if t.c.Lead {
-			who = "the CEO"
-		}
-		return teamtools.Refusal("added_after_start", "%s was added to the project after you started, so it can't be opened until you restart: ask %s to restart you", unmounted.repo, who)
+		return teamtools.Refusal("added_after_start", "%s became usable after you started (added to the project, or located on this machine), so it can't be opened until you restart: ask %s to restart you", unmounted.repo, t.restarter())
 	}
 	return gitError(err)
+}
+
+// restarter is whom the caller asks for a restart: only the CEO restarts an
+// agent, and a member asks through its lead.
+func (t tool) restarter() string {
+	if t.c.Lead {
+		return "the CEO"
+	}
+	return "the lead, who asks the CEO"
 }
 
 // dirty are the repos with changes or an unfinished merge.
@@ -568,6 +584,9 @@ func names(repos []repo) string {
 // openRepo is the open tool: the caller's worktree of a code repo, on the
 // branch its other worktrees are on, or detached at the default while idle.
 func (t tool) openRepo(ctx context.Context, name string) agentlink.Result {
+	if res, ok := t.leftOut(name); !ok {
+		return res
+	}
 	i := slices.IndexFunc(t.project.Repos, func(r home.Repo) bool { return r.ID == name })
 	if i < 0 {
 		var all []string
@@ -593,6 +612,16 @@ func (t tool) openRepo(ctx context.Context, name string) agentlink.Result {
 		text += " Switch to a topic before you commit there."
 	}
 	return agentlink.Result{Text: text + t.synced(ctx, []repo{wt})}
+}
+
+// leftOut refuses a code repo of the project that agents can't use on this
+// machine (not cloned here, missing, moved…), with why.
+func (t tool) leftOut(name string) (agentlink.Result, bool) {
+	i := slices.IndexFunc(t.all.Repos, func(r home.Repo) bool { return r.ID == name })
+	if i < 0 || t.all.Repos[i].Ready() {
+		return agentlink.Result{}, true
+	}
+	return teamtools.Refusal("repo_left_out", "%s is left out on this machine: %s. Once the CEO fixes that, it reaches you on your next start: ask %s to restart you then", name, t.all.Repos[i].Problem, t.restarter()), false
 }
 
 // onBranch says where a worktree is: on its branch, or idle on none.
@@ -722,6 +751,9 @@ func (t tool) commit(ctx context.Context) agentlink.Result {
 		a := &asked[i]
 		a.Message = withoutAttribution(a.Message)
 		if _, ok := repos[a.Repo]; !ok {
+			if res, ok := t.leftOut(a.Repo); !ok {
+				return res
+			}
 			if slices.ContainsFunc(t.unopened(), func(r home.Repo) bool { return r.ID == a.Repo }) {
 				return teamtools.Refusal("not_open", "%s isn't open, so nothing changed there: open(%s) to work in it", a.Repo, a.Repo)
 			}
@@ -1068,6 +1100,9 @@ func (t tool) discard(ctx context.Context, asked []string) agentlink.Result {
 		for _, name := range asked {
 			name = strings.TrimSpace(name)
 			i := slices.IndexFunc(repos, func(r repo) bool { return r.name == name })
+			if res, ok := t.leftOut(name); !ok {
+				return res
+			}
 			if i < 0 {
 				return teamtools.Refusal("unknown_repo", "%q isn't one of your repos: yours are %s", name, names(repos))
 			}
@@ -1114,6 +1149,9 @@ func (t tool) discard(ctx context.Context, asked []string) agentlink.Result {
 // (adding it from url first), committed on its branch, or staged during a
 // merge (wiki/product/architecture/sandboxes-and-git.md#submodules).
 func (t tool) setSubmodule(ctx context.Context, name, path, ref, url string) agentlink.Result {
+	if res, ok := t.leftOut(name); !ok {
+		return res
+	}
 	i := slices.IndexFunc(t.project.Repos, func(r home.Repo) bool { return r.ID == name })
 	switch {
 	case i < 0:

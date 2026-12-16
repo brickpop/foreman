@@ -1959,3 +1959,56 @@ func TestReviewRequestsStayOnePerReview(t *testing.T) {
 		t.Errorf("settled %v", answers)
 	}
 }
+
+// A code repo the agents can't use on this machine is left out: each tool
+// naming it refuses it with its problem, and the others work as always.
+func TestToolsRefuseALeftOutRepoWithWhy(t *testing.T) {
+	f := newFixture(t)
+	f.problems["web"] = "not on this machine yet"
+	for tool, args := range map[string]any{
+		"open":          map[string]any{"repo": "web"},
+		"commit":        commits("web", "x"),
+		"discard":       map[string]any{"repos": []string{"web"}},
+		"set_submodule": map[string]any{"repo": "web", "path": "lib/x", "ref": "main"},
+	} {
+		if text := f.refused("tove", tool, args, "repo_left_out"); !strings.Contains(text, "web is left out on this machine: not on this machine yet") {
+			t.Errorf("%s: %q", tool, text)
+		}
+	}
+	if text := f.refused("tove", "open", map[string]any{"repo": "web"}, "repo_left_out"); !strings.HasSuffix(text, "ask the lead, who asks the CEO to restart you then") {
+		t.Errorf("a member's refusal: %q", text)
+	}
+	if text := f.refused("mara", "open", map[string]any{"repo": "web"}, "repo_left_out"); !strings.HasSuffix(text, "ask the CEO to restart you then") {
+		t.Errorf("the lead's refusal: %q", text)
+	}
+	writeFile(t, filepath.Join(f.wt("tove", "api"), "cal.go"), "package cal\n")
+	f.ok("tove", "commit", commits("api", "cal"))
+}
+
+// A repo left out at start has no mount in the run, so the agent may put a
+// symlink in its folder's place. Located while the agent runs, it is usable
+// again, but Foreman's git never goes through that folder until a restart
+// mounts it: here the symlink leads to another repo, which stays untouched.
+func TestARepoLocatedWhileTheAgentRunsIsNotUsedThroughItsFolder(t *testing.T) {
+	f := newFixture(t)
+	f.problems["web"] = "not on this machine yet"
+	f.mounted = map[string][]string{"tove": {"api"}}
+	decoy := filepath.Join(f.root, "decoy")
+	f.git(f.root, "init", "--quiet", "--initial-branch=main", decoy)
+	f.git(decoy, "-c", "user.name=CEO", "-c", "user.email=ceo@example.com", "commit", "--quiet", "--allow-empty", "-m", "first")
+	if err := os.RemoveAll(f.wt("tove", "web")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(decoy, f.wt("tove", "web")); err != nil {
+		t.Fatal(err)
+	}
+	delete(f.problems, "web") // located
+	f.ok("tove", "switch", map[string]string{"branch": "wt/ledger/tove/x"})
+	if on := f.git(decoy, "branch", "--show-current"); on != "main" || f.git(decoy, "branch", "--list", "wt/*") != "" {
+		t.Errorf("switch went through the symlink: the other repo is on %q", on)
+	}
+	f.refused("tove", "commit", commits("web", "x"), "not_open")
+	if text := f.refused("tove", "open", map[string]string{"repo": "web"}, "added_after_start"); !strings.Contains(text, "web became usable after you started (added to the project, or located on this machine)") {
+		t.Errorf("a located repo's refusal: %q", text)
+	}
+}

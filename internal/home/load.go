@@ -42,7 +42,7 @@ type Project struct {
 	Config    ProjectConfig `json:"config"`
 	Repos     []Repo        `json:"repos"`    // the code repos agents get worktrees of, by name
 	Version   string        `json:"version"`  // of project.toml
-	Problems  []string      `json:"problems"` // what is wrong with project.toml or a repo; Config is then the last good one
+	Problems  []string      `json:"problems"` // what is wrong with project.toml; Config is then the last good one. A repo's problem is on the repo (Repo.Problem)
 	Source    string        `json:"source"`   // project.toml as it is on disk, shown read-only
 	worktrees string        // its agents' worktrees, one folder each (Sandbox)
 	harness   string        // its agents' harness folders, one each (HarnessDir)
@@ -68,6 +68,13 @@ func (r Repo) Shown() string { return cmp.Or(r.Name, readable(r.ID)) }
 
 // Ready says whether agents can use the repo.
 func (r Repo) Ready() bool { return r.Problem == "" }
+
+// Usable is the project as its agents see it: only the code repos they can
+// use. The others are left out of a deploy, each with its Problem.
+func (p Project) Usable() Project {
+	p.Repos = slices.DeleteFunc(slices.Clone(p.Repos), func(r Repo) bool { return !r.Ready() })
+	return p
+}
 
 // Gone says why the project is gone, as found on disk now, or "" while it
 // isn't: its HQ's folder deleted, or every code repo's folder
@@ -372,9 +379,6 @@ func (h *Home) project(ctx context.Context, id string, r Record, here store.Proj
 		path := paths[strings.ToLower(id)]
 		repo := Repo{ID: id, Name: rec.DisplayName, Path: path, Default: rec.DefaultBranch, Remote: rec.Remote, root: rec.RootCommit}
 		repo.Problem = cmp.Or(followed[id], h.checkRepo(ctx, path, rec.RootCommit))
-		if !repo.Ready() {
-			p.Problems = append(p.Problems, fmt.Sprintf("repos.%s: %s", repo.ID, repo.Problem))
-		}
 		p.Repos = append(p.Repos, repo)
 	}
 	p.Problems = normalize(p.Problems)

@@ -1,5 +1,5 @@
 import type { Deployment, Profile, Project, Team } from "../api/client";
-import { byName, compareNames, projectName } from "./model";
+import { byName, compareNames, projectName, repoName } from "./model";
 
 // The Deploy dialog's choices (wiki/product/features/deploy-team.md): each list
 // by name, the options that can't be picked last, greyed, with why.
@@ -50,4 +50,21 @@ export function profileChoices(profiles: Profile[], harness: (h: string) => stri
     label: p.name,
     detail: p.connected ? harness(p.harness) : `${harness(p.harness)} · not connected`,
   }));
+}
+
+/** The repos of a project its agents can't use here, which a deploy leaves out (the Deploy
+ * dialog and the Session page show them): their names in name order ("Gitmate"), each one's
+ * reason for the tooltip ("Gitmate: not on this machine yet"), and whether that is all of them,
+ * when there is nothing to deploy to. None when every repo is usable. */
+export function leftOut(
+  project: Project,
+): { names: string[]; reasons: string[]; all: boolean } | undefined {
+  const out = byName(project.repos.filter((r) => r.problem));
+  if (out.length === 0) return undefined;
+  const names = out.map((r) => repoName(project, r.id));
+  return {
+    names,
+    reasons: out.map((r, i) => `${names[i]}: ${r.problem}`),
+    all: out.length === project.repos.length,
+  };
 }

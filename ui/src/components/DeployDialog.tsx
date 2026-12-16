@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useClient } from "../api/client";
-import { hasTeam, profileChoices, projectChoices, teamChoices } from "../app/deploy";
+import { hasTeam, leftOut, profileChoices, projectChoices, teamChoices } from "../app/deploy";
 import { harnessLabel, replacingLine } from "../app/model";
 import { sessionOf } from "../app/project";
 import {
@@ -17,6 +17,7 @@ import {
   useTeams,
 } from "../app/queries";
 import { ConnectDialog } from "./ConnectDialog";
+import { LeftOut } from "./LeftOut";
 import { Modal } from "./Overlays";
 import { Select } from "./Select";
 import { useToast } from "./Toasts";
@@ -110,7 +111,9 @@ export function DeployDialog({
       });
     },
   });
-  const ready = team && project && !already(project) && profileReady && !engineDown;
+  // The repos a deploy here would leave out; with none usable, nothing to deploy.
+  const left = chosen && !already(chosen.id) ? leftOut(chosen) : undefined;
+  const ready = team && project && !already(project) && profileReady && !engineDown && !left?.all;
   // Under the profile: what picking it means, or what is missing, and Connect.
   const profileHint = (
     <span className="flex items-center gap-2">
@@ -172,6 +175,15 @@ export function DeployDialog({
           <p className="m-0 rounded-lg border border-attnLine bg-attnSoft px-3 py-2.5 text-[13px] text-attnTx">
             {replacingLine(nameOf(replaced.teamId), projectNameOf(replaced.projectId), ending)}
           </p>
+        )}
+        {chosen && left && (
+          <LeftOut
+            project={chosen}
+            out={left}
+            deploying
+            onFix={onClose}
+            className="rounded-lg border border-attnLine bg-attnSoft px-3 py-2.5 text-[13px] text-attnTx"
+          />
         )}
         {project && !already(project) && continuing.length > 0 && (
           <label className="flex items-start gap-2 text-[13px] text-tx2">

@@ -103,10 +103,10 @@ func (r *Router) List(instance string) []agentlink.Tool {
 }
 
 // offered are the tools the caller gets: its role's, those needing a code
-// repo only while its project has one.
+// repo only while its project has one agents can use.
 func (r *Router) offered(c Caller) []string {
 	p, err := r.Config.Project(c.Deployment.ProjectID)
-	return prompt.Offered(c.Lead, err != nil || len(p.Repos) > 0)
+	return prompt.Offered(c.Lead, err != nil || len(p.Usable().Repos) > 0)
 }
 
 // Call implements agentlink.Tools.

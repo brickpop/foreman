@@ -171,7 +171,7 @@ export interface Project {
   config: ProjectConfig;
   repos: Repo[]; // the code repos agents get worktrees of, by name
   version: string; // of project.toml
-  problems: string[]; // what is wrong with project.toml or a repo; Config is then the last good one
+  problems: string[]; // what is wrong with project.toml; Config is then the last good one. A repo's problem is on the repo (Repo.Problem)
   source: string; // project.toml as it is on disk, shown read-only
 }
 /**

@@ -1,6 +1,6 @@
 # Foreman
 
-A self-hosted server and web UI that lets one person (the CEO) run several teams of AI coding agents across several projects on their own machine. Agents run as real coding-harness processes (Claude Code, Codex CLI, …) in isolated sandboxes, talk to each other through Foreman, and reach `main` only through a pull request that the CEO merges.
+A self-hosted server and web UI that lets one person (the CEO) run several teams of AI coding agents across several projects on their own machine. Agents run as real coding-harness processes (Claude Code, Codex CLI, …) in isolated sandboxes, talk to each other through Foreman, and reach `main` only through a merge request that the CEO reviews and merges on their machine.
 
 The stack is defined in [wiki/product/architecture/tech-stack.md](./wiki/product/architecture/tech-stack.md). Don't restate it here: that entry is the single source of truth.
 

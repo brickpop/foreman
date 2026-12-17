@@ -6,7 +6,7 @@ tags: [feature, pipeline, git]
 
 # Pipeline and merges
 
-How work moves from a member's worktree into one of the CEO's branches ([where a merge goes](#where-a-merge-goes)): its repo's default branch (`main`, say) or another. Only the team **lead** asks for changes to reach one, with a **merge request**; only the **CEO** decides, on the branch's [review](./reviews.md): Merge (Foreman merges locally), Request changes, or Dismiss. **Foreman never pushes code nor talks to a forge** (the CEO, 2026-11-15): the CEO pushes their branches, signed, with their own git. Branch rules: [Sandboxes and git policy](../architecture/sandboxes-and-git.md).
+How work moves from a member's worktree into one of the CEO's branches ([where a merge goes](#where-a-merge-goes)): its repo's default branch (`main`, say) or another. Only the team **lead** asks for changes to reach one, with a **merge request**; only the **CEO** decides, on the branch's [review](./reviews.md): Merge (Foreman merges locally), Request changes, or Dismiss. **Foreman never pushes code on its own and has no account on a forge** (the CEO, 2026-11-15): the CEO pushes their branches, signed, with their own git or the Repos page's Push. Foreman does push its HQ and each project's HQ (wiki and board) to their origin when it starts and when it stops, with the lead's commits as they are, and fetches with the CEO's own git when the CEO or the lead asks ([Team tools](../architecture/team-tools.md)). Branch rules: [Sandboxes and git policy](../architecture/sandboxes-and-git.md).
 
 The pipeline has two kinds of entries, both shown in the [project pipeline](./project-pipeline.md) (In flight and Merged in the project's [Team](./project-team.md) section). Built so far (2026-10-17): work items ([Work item → Phasing](../models/work-item.md#phasing)) and merge requests ([Merge request → Phasing](../models/merge-request.md#phasing)); since 2026-10-21 decided on their branch's page in [Reviews](./reviews.md).
 
@@ -40,7 +40,7 @@ The review request's card shows the entry's title and the repos, and opens the r
 
 The lead can take a review back before the CEO decides, and Foreman does when the CEO merges a review that holds all of another open one of the same lead ([Reviews → Withdrawn](./reviews.md#withdrawn)).
 
-**Only the code repos have merge requests.** The project's [HQ](../models/project-config.md#the-projects-hq) gets the lead's `commit()` straight on `main`, and [Foreman's HQ](../models/home.md#foremans-hq) gets the UI's team and instructions saves, the Chief of Staff's confirmed proposals included ([Chief of Staff](./chief-of-staff.md)); nothing pushes either on its own (their automatic sync comes with [Portable projects](../../backlog/portable-projects.md)).
+**Only the code repos have merge requests.** The project's [HQ](../models/project-config.md#the-projects-hq) gets the lead's `commit()` straight on `main`, and [Foreman's HQ](../models/home.md#foremans-hq) gets the UI's team and instructions saves, the Chief of Staff's confirmed proposals included ([Chief of Staff](./chief-of-staff.md)); Foreman pulls and pushes both to their origin when it starts and when it stops.
 
 ### Where a merge goes
 

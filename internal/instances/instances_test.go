@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -2119,15 +2120,18 @@ func TestAFailedStartSaysWhy(t *testing.T) {
 // crowded is a fixture with one session slot: its lead runs script, then
 // `exec cat` (so the shell itself is gone), and is idle; tove, woken, waits
 // for the slot. Hooks are read as activities. In script, $HELPER is a
-// foreman-agent: sleep under that name.
+// foreman-agent that sleeps for the seconds given (TestMain).
 func crowded(t *testing.T, script string) *fixture {
 	t.Helper()
-	helper := filepath.Join(t.TempDir(), "foreman-agent")
-	sleep, err := exec.LookPath("sleep")
+	// The test binary itself, as foreman-agent (TestMain): a link to sleep
+	// would exit at once where sleep is a multicall binary (busybox, uutils),
+	// which picks its tool by the name it was run as.
+	helper := filepath.Join(t.TempDir(), helperName)
+	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(sleep, helper); err != nil {
+	if err := os.Symlink(self, helper); err != nil {
 		t.Fatal(err)
 	}
 	f := newFixture(t, strings.ReplaceAll(script, "$HELPER", helper)+"\necho ready\nexec cat", 1)
@@ -2145,6 +2149,24 @@ func crowded(t *testing.T, script string) *fixture {
 	}
 	f.waitStatus("tove@ledger", Queued)
 	return f
+}
+
+// helperName is the name the test binary runs as foreman-agent under.
+const helperName = "foreman-agent"
+
+// TestMain runs the tests, or, run as foreman-agent (crowded), stands in for
+// it: it sleeps for the seconds given, then exits.
+func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) == helperName {
+		seconds, err := strconv.Atoi(strings.Join(os.Args[1:], " "))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "foreman-agent stand-in: want <seconds>, got %q\n", os.Args[1:])
+			os.Exit(2)
+		}
+		time.Sleep(time.Duration(seconds) * time.Second)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
 }
 
 // settled waits until the instance runs n live processes besides its own:

@@ -10,7 +10,7 @@ type Repo struct {
 	ID       string   `json:"id"`
 	HQ       bool     `json:"hq"` // the project's HQ, listed last
 	Default  string   `json:"defaultBranch"`
-	Origin   bool     `json:"origin"`   // it has an origin to fetch, pull and push
+	Origin   string   `json:"origin"`   // its origin's URL as git has it now, without credentials; "" when none
 	Branches []Branch `json:"branches"` // the default first, then newest commit first
 	Idle     []Idle   `json:"idle"`     // the agents' worktrees of it on no branch, by agent
 }

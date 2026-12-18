@@ -103,7 +103,7 @@ func (b Browser) Repos(ctx context.Context, project string) ([]Repo, error) {
 		if err != nil {
 			return nil, err
 		}
-		list = append(list, Repo{ID: name, HQ: name == hq, Default: def, Origin: b.Git.Origin(ctx, dir) != "", Branches: branches, Idle: idle})
+		list = append(list, Repo{ID: name, HQ: name == hq, Default: def, Origin: b.Git.Origin(ctx, dir), Branches: branches, Idle: idle})
 	}
 	return list, nil
 }

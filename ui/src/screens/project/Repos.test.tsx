@@ -108,6 +108,47 @@ it("names a single clone in its toast", async () => {
   expect(document.body.textContent).toContain("1 repo cloned");
 });
 
+it("shows each card's path, then its origin's URL under it; a repo without an origin, its path only", async () => {
+  project = {
+    ...withRepos([
+      { ...repo("api", ""), path: "/r/api", problem: "" },
+      { ...repo("docs", ""), path: "/r/docs", problem: "" },
+    ]),
+    path: "/f/projects/ledger/hq",
+  };
+  const read = (id: string, origin: string, hq = false) => ({
+    id,
+    hq,
+    defaultBranch: "main",
+    origin,
+    branches: [{ name: "main", ahead: 0, uncommitted: false, agent: "" }],
+    idle: [],
+  });
+  const client = {
+    repos: {
+      list: async () => [
+        read("api", "https://github.com/me/api.git"),
+        read("docs", ""),
+        read("hq", "git@github.com:me/ledger-hq.git", true),
+      ],
+    },
+    deployments: { list: async () => [] },
+  } as unknown as ForemanClient;
+  await render(
+    <ClientContext.Provider value={client}>
+      <QueryClientProvider client={new QueryClient()}>
+        <Repos />
+      </QueryClientProvider>
+    </ClientContext.Provider>,
+  );
+  const text = document.body.textContent;
+  expect(text).toContain("/r/apihttps://github.com/me/api.gitmain (default)");
+  expect(text).toContain("/r/docsmain (default)");
+  expect(text).toContain(
+    "/f/projects/ledger/hqgit@github.com:me/ledger-hq.gitproject.toml and the wiki",
+  );
+});
+
 /** Opens Rename on the Docs card of a project with Store and Docs, the server's rename given. */
 async function openRename(renameRepo: () => Promise<Project>) {
   project = withRepos([

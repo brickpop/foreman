@@ -19,7 +19,7 @@ const repo = (id: string, origin: boolean, branches: Repo["branches"] = []): Rep
   id,
   hq: id === "hq",
   defaultBranch: "main",
-  origin,
+  origin: origin ? `git@example.com:ledger/${id}.git` : "",
   branches,
   idle: [],
 });

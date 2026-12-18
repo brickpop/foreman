@@ -138,8 +138,8 @@ func TestReposStandWithOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !list[0].Origin || list[1].Origin {
-		t.Errorf("origins: api %v, hq %v", list[0].Origin, list[1].Origin)
+	if list[0].Origin != origin || list[1].Origin != "" {
+		t.Errorf("origins: api %q, hq %q", list[0].Origin, list[1].Origin)
 	}
 	if up := list[0].Branches[0].Upstream; up == nil || up.Ahead != 1 || up.Behind != 0 {
 		t.Errorf("trunk %+v", up)

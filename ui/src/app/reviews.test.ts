@@ -470,7 +470,7 @@ describe("toPush", () => {
   const repo = (id: string, origin: boolean, ahead: Record<string, number>) =>
     ({
       id,
-      origin,
+      origin: origin ? `git@github.com:me/${id}.git` : "",
       branches: Object.entries(ahead).map(([name, n]) => ({
         name,
         upstream: { ahead: n, behind: 0 },
@@ -510,7 +510,7 @@ describe("toPush", () => {
       mr("web", { state: "merged", target: "trunk" }),
     ]);
     const unpublished = (id: string, name: string) =>
-      ({ id, origin: true, branches: [{ name }] }) as unknown as Repo;
+      ({ id, origin: `git@example.com:ledger/${id}.git`, branches: [{ name }] }) as unknown as Repo;
     expect(toPush(v, [unpublished("api", "f/export"), unpublished("web", "trunk")])).toEqual([
       { repo: "api", branch: "f/export", ahead: 0, fresh: true },
     ]);

@@ -121,6 +121,8 @@ export function Repos() {
             title={repoName(project, hq.id)}
             tooltip={repoTitle(project, hq.id)}
           >
+            <span className={place}>{project.path}</span>
+            {hq.origin && <span className={place}>{hq.origin}</span>}
             <span className="text-[12.5px] text-tx4">project.toml and the wiki</span>
             <span className="text-[12.5px] text-tx3">
               {count(hq)}
@@ -289,9 +291,12 @@ const standing = (r: Repo) => {
   return words && ` · ${words}`;
 };
 
-/** A code repo's card: its name, its folder, its default branch and branch
- * count, or what keeps agents from using it, with the ways out: Clone it
- * (when its record keeps a remote) and Locate it. */
+/** Where a repo is, on a card: its path, then its origin's URL under it. */
+const place = "font-mono text-[12px] break-all text-tx4";
+
+/** A code repo's card: its name, its folder, its origin's URL, its default
+ * branch and branch count, or what keeps agents from using it, with the
+ * ways out: Clone it (when its record keeps a remote) and Locate it. */
 function RepoCard({
   project,
   repo: r,
@@ -333,7 +338,8 @@ function RepoCard({
       }
     >
       {/* A repo not on this machine yet has no path here: where it clones from instead. */}
-      <span className="font-mono text-[12px] break-all text-tx4">{r.path || r.remote}</span>
+      <span className={place}>{r.path || r.remote}</span>
+      {read?.origin && <span className={place}>{read.origin}</span>}
       {r.problem ? (
         <>
           <span className="text-[13px] text-err">{r.problem}</span>

@@ -12,7 +12,7 @@ export interface Repo {
   id: string;
   hq: boolean; // the project's HQ, listed last
   defaultBranch: string;
-  origin: boolean; // it has an origin to fetch, pull and push
+  origin: string; // its origin's URL as git has it now, without credentials; "" when none
   branches: Branch[]; // the default first, then newest commit first
   idle: Idle[]; // the agents' worktrees of it on no branch, by agent
 }

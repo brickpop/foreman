@@ -139,6 +139,11 @@ export interface Notifications {
 
 export const FilesInbox = "inbox"; // the CEO's files for the agents: read-only for them
 export const FilesShared = "shared"; // the agents' data that outlives a task and a team: every agent writes it
+/**
+ * FolderHQ names the project's HQ where a folder of the project is
+ * opened by name, beside FilesInbox and FilesShared.
+ */
+export const FolderHQ = "hq";
 
 //////////
 // source: load.go

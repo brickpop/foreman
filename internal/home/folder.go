@@ -59,6 +59,9 @@ func (p Project) HarnessDir(agent string) string { return filepath.Join(p.harnes
 const (
 	FilesInbox  = "inbox"  // the CEO's files for the agents: read-only for them
 	FilesShared = "shared" // the agents' data that outlives a task and a team: every agent writes it
+	// FolderHQ names the project's HQ where a folder of the project is
+	// opened by name, beside FilesInbox and FilesShared.
+	FolderHQ = "hq"
 )
 
 // FileFolders are the folders of a project's files

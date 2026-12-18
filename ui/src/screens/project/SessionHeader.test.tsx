@@ -2,13 +2,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { ClientContext, type ForemanClient, type Instance, type Project } from "../../api/client";
 import { buttons, render } from "../../test/dom";
 import { HeaderActions } from "./SessionHeader";
 
+let here = true;
+afterEach(() => {
+  here = true;
+});
 vi.mock("./useProject", () => ({
-  useProject: () => ({ id: "ledger", files: "/f", repos: [] }) as unknown as Project,
+  useProject: () => ({ id: "ledger", files: "/f", here, repos: [] }) as unknown as Project,
 }));
 // Show git branch is a router link: an anchor taking the menu item's props is enough here.
 vi.mock("@tanstack/react-router", async () => {
@@ -88,16 +92,72 @@ it("lists each worktree's actions under its repo's name, in one flat menu", asyn
   await press(buttons("Worktrees")[0], "Enter");
   // No submenus: each repo a group, named by its label, its actions in it.
   const groups = [...document.querySelectorAll('[role="group"]')];
-  expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Api", "Web"]);
+  expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Api", "Web", "HQ"]);
   expect(
     groups.map((g) => [...g.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent)),
   ).toEqual([
     ["Open in terminal", "Open folder", "Show git branch"],
     ["Open in terminal", "Open folder", "Show git branch"],
+    ["Open folder"],
   ]);
   expect(iconsFirst()).toBe(true);
-  expect(document.querySelectorAll('[role="separator"]')).toHaveLength(1);
+  expect(document.querySelectorAll('[role="separator"]')).toHaveLength(2);
   expect(document.querySelector('[role="menu"] [title]')).toBeNull();
+});
+
+it("ends with the HQ's folder, even with no branch checked out yet; none where folders can't open", async () => {
+  const open = vi.fn(async () => {});
+  const header = async (canOpen: boolean) => {
+    const client = {
+      home: { settings: async () => ({ settings: { engine: "direct" }, version: "" }) },
+      desktop: { can: async () => ({ canOpen, canTerminal: false }), open },
+      repos: { list: async () => [] },
+    } as unknown as ForemanClient;
+    await render(
+      <ClientContext.Provider value={client}>
+        <QueryClientProvider client={new QueryClient()}>
+          <HeaderActions shown={agent("tic", "idle")} name="tic" />
+        </QueryClientProvider>
+      </ClientContext.Provider>,
+    );
+    await press(buttons("Worktrees")[0], "Enter");
+  };
+
+  await header(true);
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain(
+    "No branch checked out yet",
+  );
+  const hq = document.querySelector('[role="group"][aria-label="HQ"]');
+  expect(hq?.querySelector('[role="separator"]')).not.toBeNull();
+  const item = hq?.querySelector('[role="menuitem"]') as HTMLElement;
+  expect(item.textContent).toBe("Open folder");
+  await act(async () => item.click());
+  expect(open).toHaveBeenCalledWith({ project: "ledger", folder: "hq" });
+
+  document.body.innerHTML = "";
+  await header(false);
+  expect(document.querySelector('[role="group"][aria-label="HQ"]')).toBeNull();
+  expect(items()).toEqual([]);
+});
+
+it("has no HQ group while the project's HQ isn't on this machine", async () => {
+  here = false;
+  const client = {
+    home: { settings: async () => ({ settings: { engine: "direct" }, version: "" }) },
+    desktop: { can: async () => ({ canOpen: true, canTerminal: false }) },
+    repos: { list: async () => [] },
+  } as unknown as ForemanClient;
+  await render(
+    <ClientContext.Provider value={client}>
+      <QueryClientProvider client={new QueryClient()}>
+        <HeaderActions shown={agent("tic", "idle")} name="tic" />
+      </QueryClientProvider>
+    </ClientContext.Provider>,
+  );
+  await press(buttons("Worktrees")[0], "Enter");
+  // Folders open here (Project folders shows), the HQ alone is missing.
+  expect(buttons("Project folders")).toHaveLength(1);
+  expect(document.querySelector('[role="menu"]')?.textContent).toBe("No branch checked out yet");
 });
 
 it("lists the project's folders, File inbox first", async () => {

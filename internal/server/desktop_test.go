@@ -57,7 +57,7 @@ func (f *fakeDesktop) Terminal(dir string) error {
 func withDesktop(d *fakeDesktop, ws string) http.Handler {
 	agents := &fakeAgents{list: []store.Instance{{ID: "tove@ledger", DeploymentID: "atlas@ledger", SandboxPath: filepath.Join(ws, "agents", "tove")}}}
 	repos := []home.Repo{{ID: "books", Path: filepath.Join(ws, "repos", "books")}, {ID: "my.site", Path: filepath.Join(ws, "repos", "my.site")}}
-	config := fakeConfig{projects: []home.Project{{ID: "ledger", Files: filepath.Join(ws, "files"), Repos: repos}}}
+	config := fakeConfig{projects: []home.Project{{ID: "ledger", Path: filepath.Join(ws, "hq"), Files: filepath.Join(ws, "files"), Repos: repos}}}
 	return New(Options{Guard: openGuard{}, Home: fakeHome("/home/ceo/.foreman"), Agents: agents, Config: config, Desktop: d, UI: builtUI})
 }
 
@@ -73,7 +73,7 @@ func TestDesktopSaysWhetherItCanOpen(t *testing.T) {
 }
 
 // The server opens the folder it works out from an instance, or from a
-// project and one of its file folders, each made first, so it opens before
+// project and one of its file folders (each made first) or its HQ, so it opens before
 // any agent has started; the browser never names a path, so no other folder
 // can be opened.
 func TestOpenFolders(t *testing.T) {
@@ -86,12 +86,13 @@ func TestOpenFolders(t *testing.T) {
 		`{"instance":"tove@ledger"}`,
 		`{"project":"ledger","folder":"inbox"}`,
 		`{"project":"ledger","folder":"shared"}`,
+		`{"project":"ledger","folder":"hq"}`,
 	} {
 		if w := send(h, "POST", "/api/desktop/open", body); w.Code != http.StatusNoContent {
 			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
 		}
 	}
-	want := []string{tove, filepath.Join(files, "inbox"), filepath.Join(files, "shared")}
+	want := []string{tove, filepath.Join(files, "inbox"), filepath.Join(files, "shared"), filepath.Join(ws, "hq")}
 	if !slices.Equal(d.opened, want) {
 		t.Errorf("opened %v, want %v", d.opened, want)
 	}
@@ -102,6 +103,10 @@ func TestOpenFolders(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(files, f)); err != nil {
 			t.Errorf("%s wasn't made: %v", f, err)
 		}
+	}
+	// The HQ is opened where it is and never made. If it is missing, opening it fails.
+	if _, err := os.Stat(filepath.Join(ws, "hq")); !os.IsNotExist(err) {
+		t.Errorf("the HQ was made: %v", err)
 	}
 }
 
@@ -119,6 +124,8 @@ func TestOpenRefuses(t *testing.T) {
 		{"unknown instance", `{"instance":"nope@ledger"}`, &fakeDesktop{can: true}, http.StatusNotFound, "NOT_FOUND"},
 		{"unknown project", `{"project":"nope","folder":"inbox"}`, &fakeDesktop{can: true}, http.StatusNotFound, "NOT_FOUND"},
 		{"another folder", `{"project":"ledger","folder":"../project"}`, &fakeDesktop{can: true}, http.StatusBadRequest, "INVALID"},
+		{"an HQ not on this machine", `{"project":"ledger","folder":"hq"}`, &fakeDesktop{can: true, refuse: filepath.Join(ws, "hq")}, http.StatusConflict, "NOT_A_FOLDER"},
+		{"an unknown project's HQ", `{"project":"nope","folder":"hq"}`, &fakeDesktop{can: true}, http.StatusNotFound, "NOT_FOUND"},
 		{"no folder", `{"project":"ledger"}`, &fakeDesktop{can: true}, http.StatusBadRequest, "INVALID"},
 		{"both", `{"instance":"tove@ledger","project":"ledger","folder":"inbox"}`, &fakeDesktop{can: true}, http.StatusBadRequest, "INVALID"},
 		{"neither", `{}`, &fakeDesktop{can: true}, http.StatusBadRequest, "INVALID"},

@@ -2,7 +2,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect } from "react";
 import { ApiError, type Instance } from "../../api/client";
-import { FilesInbox, FilesShared } from "../../api/types/home";
+import { FilesInbox, FilesShared, FolderHQ } from "../../api/types/home";
 import { repoName } from "../../app/model";
 import {
   shellCopied,
@@ -94,7 +94,8 @@ function AgentActions({ shown, name }: { shown: Instance; name: string }) {
 /** Worktrees ▾: one flat menu (the CEO, 2026-11-30), a group per repo where the shown agent
  * has a branch checked out, its branch being the header's (AgentBranch): the repo's name in the
  * accent's --hueBoxTx (the portal sits under the root's data-accent), then what to do with it,
- * each with its icon, a rule between repos (the CEO, 2026-12-10). Radix's menu gives the keys:
+ * each with its icon, a rule between repos (the CEO, 2026-12-10); last, the project's HQ folder
+ * (the CEO, 2026-12-18). Radix's menu gives the keys:
  * ↑/↓ through the actions, skipping the labels. */
 function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
   const project = useProject();
@@ -167,6 +168,23 @@ function WorktreesMenu({ shown, name }: { shown: Instance; name: string }) {
             <p className="m-0 mt-1.5 w-0 min-w-full border-t border-line px-2 pt-1.5 text-[12px] text-tx3">
               Live worktrees: the agent is actively working on them.
             </p>
+          )}
+          {canOpen && project.here && (
+            // The HQ is one folder per project, shared by its agents: no worktree of its own.
+            // One not on this machine has no folder to open.
+            <Menu.Group aria-label="HQ" className="flex flex-col">
+              <Menu.Separator className="my-1 h-px bg-line" />
+              <Menu.Label className="px-2 pt-0.5 pb-0.5 font-semibold text-[11.5px] text-hueBoxTx">
+                HQ
+              </Menu.Label>
+              <Menu.Item
+                onSelect={() => folder.mutate({ project: project.id, folder: FolderHQ })}
+                className={item}
+              >
+                <FolderIcon open={false} />
+                Open folder
+              </Menu.Item>
+            </Menu.Group>
           )}
         </Menu.Content>
       </Menu.Portal>

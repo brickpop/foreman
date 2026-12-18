@@ -31,13 +31,13 @@ type Desktop interface {
 
 // openRequest is the body of POST /api/desktop/open: an agent's folder
 // (instance), its worktree of a code repo (instance and repo), or one of a
-// project's file folders (project and folder). The server works out the
-// path: the browser never names one.
+// project's file folders or its HQ (project and folder). The server works
+// out the path: the browser never names one.
 type openRequest struct {
 	Instance string `json:"instance"`
 	Repo     string `json:"repo"`
 	Project  string `json:"project"`
-	Folder   string `json:"folder"` // home.FileFolders
+	Folder   string `json:"folder"` // home.FileFolders, or home.FolderHQ
 }
 
 // terminalRequest is the body of POST /api/desktop/terminal: an agent's
@@ -79,8 +79,8 @@ func desktopRoutes(mux *http.ServeMux, d Desktop, agents Agents, config Config) 
 				return
 			}
 		case req.Instance == "" && req.Repo == "" && req.Project != "":
-			if !slices.Contains(home.FileFolders, req.Folder) {
-				writeError(w, http.StatusBadRequest, "INVALID", "Name the folder: inbox or shared.")
+			if req.Folder != home.FolderHQ && !slices.Contains(home.FileFolders, req.Folder) {
+				writeError(w, http.StatusBadRequest, "INVALID", "Name the folder: inbox, shared or hq.")
 				return
 			}
 			p, err := config.Project(req.Project)
@@ -91,6 +91,11 @@ func desktopRoutes(mux *http.ServeMux, d Desktop, agents Agents, config Config) 
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 				return
+			}
+			if req.Folder == home.FolderHQ {
+				// Never made: an HQ not on this machine is NOT_A_FOLDER.
+				dir = p.Path
+				break
 			}
 			// Made on first use too: before any agent has started.
 			if err := p.MakeFiles(); err != nil {

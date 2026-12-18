@@ -11,6 +11,7 @@ import type {
   FilesShared,
   Folder,
   FolderEntry,
+  FolderHQ,
   Instructions,
   Missing,
   Project,
@@ -449,11 +450,11 @@ export type InboxFile = InboxImage;
 /** How an image came: a drop keeps its name; a paste gets one from the server. */
 export type ImageSource = "drop" | "paste";
 
-/** A folder to open on the desktop: an agent's worktree, or one of a project's
- * file folders. */
+/** A folder to open on the desktop: an agent's worktree, one of a project's
+ * file folders, or its HQ. */
 export type OpenTarget =
   | WorktreeTarget
-  | { project: string; folder: typeof FilesInbox | typeof FilesShared };
+  | { project: string; folder: typeof FilesInbox | typeof FilesShared | typeof FolderHQ };
 
 /** Opening folders and terminals on the desktop of Foreman's machine, which is the CEO's. */
 export interface DesktopArea {

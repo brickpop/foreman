@@ -6,9 +6,9 @@ tags: [feature, ui, messaging]
 
 # Topics
 
-Where the CEO follows and writes the team's messages, one topic per card or subject (the CEO's card: Topics, 2026-12-03). The design is Dessy's *Topics: the UI design* (revision 7) and the model and the API are Archy's *Topics ADR*, section 6, both in the project's HQ (`research/`). It replaced the Team section's Activity view.
+Where the CEO follows and writes the team's messages, one topic per card or subject (the CEO's card: Topics, 2026-12-03). It replaced the Team section's Activity view.
 
-**Status:** the UI is built against the API of ADR §6, with the server's types (`internal/messaging/types.go`); the server's routes and events come with the backend slice.
+**Status:** the UI is built against the [API](../architecture/api.md), with the server's types (`internal/messaging/types.go`); the server's routes and events come with the backend slice.
 
 ## Where it lives
 

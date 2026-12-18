@@ -2,6 +2,36 @@
 
 What changed in Foreman, newest first. Each section is a git tag.
 
+## Unreleased
+
+### Added
+- **Choose an agent's profile on the project's Team page.** Each agent's row ends with a profile dropdown: "Project default", then your profiles. One that can't run is greyed out, with the reason. If the agent is up, you confirm first. It stops, and starts on the new profile the next time it's needed. If a switch cuts an agent's turn, the lead is told.
+- **The Deploy dialog lists each agent whose own profile can't run**, and why. It doesn't block Deploy, so you can clear that profile on the Team page.
+- **The HQ's folder in an agent's Worktrees menu,** under **HQ → Open folder**, while the HQ is on this machine.
+- **Each repo's origin URL on its card** in Repos, under its folder. The HQ's card shows its folder and origin too.
+
+### Changed
+- **A whole agent row on the Team page opens its session.** The Session button is gone: click anywhere on the row. The row ends with the profile dropdown instead.
+- **The project's Profile setting is now "Default profile (agents without an override)".** Changing it stops only the agents it affects, and they start on the new profile the next time they're needed. Before, they changed only at their next start.
+- **The team settings page opens on Members**, now its first tab.
+- **API:** `GET /api/projects/:id/repos` returns each repo's `origin` as its URL (`""` when none) instead of a boolean. `POST /api/desktop/open` also takes `{project, folder: "hq"}`. New: `PUT /api/projects/:id/agents/:agent/profile` and `GET /api/deployments/preview`.
+
+### Fixed
+- Stopping, restarting or switching an agent no longer cuts a commit or a merge it is running.
+- Tabs and links on the team settings page showed in link blue instead of their own colours.
+
+## 0.17.0 (2026-12-17)
+
+### Added
+- **Deploy a team when some of the project's repos aren't on this machine.** The deploy dialog names the repos left out, with a link to fix them in Repos. Agents get only the repos they can use, and a tool that needs a left-out one says why. Deploy is refused only when no repo can be used.
+
+### Changed
+- **Agents can post in any card's topic** without being tagged there first.
+- **The README** starts with what Foreman gives you, with screenshots.
+
+### Fixed
+- `just test` on Linux systems whose `sleep` is a multicall binary (uutils, BusyBox).
+
 ## 0.16.0 (2026-12-10)
 
 ### Added

@@ -16,7 +16,7 @@ In Settings, at `/settings/teams/<team>` (the CEO, 2026-11-02), in its frame: ma
 - H1 with the team name; under it, the team's one-line `purpose` (15px `--tx3`), when set ([Team definition](../models/team-definition.md)).
 - Subline: `Deployed on N project(s)`, or `Not deployed`.
 - Buttons: outline **`Hire`** (the [Chief of Staff](./chief-of-staff.md#the-page), to hire for this team) and primary **`Deploy to a project`** ([Deploy a team](./deploy-team.md), this team preset).
-- Tabs (padding `9px 14px`, 500; active `--tx` with a 2px `--acc` bottom border over the 1px `--line` rule, inactive `--tx3`; no badges): `Deployments · Members · Playbook · File`. With no tab in the URL, the page opens on **Deployments** while the team is deployed and on **Members** while it isn't (the CEO, 2026-11-01: nothing to see on an empty Deployments).
+- Tabs (padding `9px 14px`, 500; active `--tx` with a 2px `--acc` bottom border over the 1px `--line` rule, inactive `--tx3`; no badges): `Members · Deployments · Playbook · File`. With no tab in the URL, the page opens on **Members** (the CEO, 2026-12-18).
 
 ## Deployments
 
@@ -32,7 +32,7 @@ One panel per deployment (padding `16px 20px`):
 
 One row per agent (grid `1fr auto`, padding `14px 6px`), lead first; a click opens the [Agent page](./agent-page.md).
 
-- `<Name> · <Role>` (the suffix 400 `--tx4`; no harness: the project's profile says what it runs on), then the personality (13.5px `--tx3`, ellipsis).
+- `<Name> · <Role>` (the suffix 400 `--tx4`; no harness: what it runs on is set per project, on the project's [Team](./project-team.md#changing-an-agents-profile) section), then the personality (13.5px `--tx3`, ellipsis).
 - Right: for each deployment, a 7px status dot and the project's readable name ([Instance](../models/instance.md)).
 
 ## Playbook

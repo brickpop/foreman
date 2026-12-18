@@ -18,53 +18,30 @@ import (
 	"github.com/brickpop/foreman/internal/store"
 )
 
-// runsOn is what a project's agents run on: its profile's harness, its
-// adapter, and the profile's folder (the harness's login).
-type runsOn struct {
-	profile string
-	harness string
-	adapter harness.Adapter
-	login   string
-}
-
-// deployable checks what deploying needs: a valid team and project, and the
-// project's profile, with an adapter for its harness and its credentials. The
-// project comes back as its agents see it (home.Project.Usable).
-func (m *Manager) deployable(ctx context.Context, teamID, projectID string) (home.Team, home.Project, runsOn, error) {
-	var on runsOn
+// deployable checks what deploying needs: a valid team and project. The
+// project comes back as its agents see it (home.Project.Usable). What each
+// agent runs on is runsOn's.
+func (m *Manager) deployable(ctx context.Context, teamID, projectID string) (home.Team, home.Project, error) {
 	team, err := m.Config.Team(teamID)
 	if err != nil {
-		return team, home.Project{}, on, fmt.Errorf("%w: team %s: %v", ErrInvalid, teamID, err)
+		return team, home.Project{}, fmt.Errorf("%w: team %s: %v", ErrInvalid, teamID, err)
 	}
 	project, err := m.Config.Checked(projectID)
 	if err != nil {
-		return team, project, on, fmt.Errorf("%w: project %s: %v", ErrInvalid, projectID, err)
+		return team, project, fmt.Errorf("%w: project %s: %v", ErrInvalid, projectID, err)
 	}
 	if len(team.Problems) > 0 {
-		return team, project, on, fmt.Errorf("%w: team %s has problems: %v", ErrInvalid, teamID, team.Problems)
+		return team, project, fmt.Errorf("%w: team %s has problems: %v", ErrInvalid, teamID, team.Problems)
 	}
 	if len(project.Problems) > 0 {
-		return team, project, on, fmt.Errorf("%w: project %s has problems: %v", ErrInvalid, projectID, project.Problems)
+		return team, project, fmt.Errorf("%w: project %s has problems: %v", ErrInvalid, projectID, project.Problems)
 	}
 	// A repo agents can't use is left out (Usable), unless none is left: the
 	// project would count as gone (ProjectsChanged), its team stopped.
 	if usable := project.Usable(); len(usable.Repos) == 0 && len(project.Repos) > 0 {
-		return team, project, on, fmt.Errorf("%w: none of project %s's code repos can be used here: %s", ErrInvalid, projectID, leftOut(project))
+		return team, project, fmt.Errorf("%w: none of project %s's code repos can be used here: %s", ErrInvalid, projectID, leftOut(project))
 	}
-	project = project.Usable()
-	p, login, err := m.Profile(projectID)
-	if err != nil {
-		return team, project, on, fmt.Errorf("%w: project %s's profile: %v (Settings → Agents → Profiles, and its Project settings)", ErrInvalid, projectID, err)
-	}
-	on = runsOn{profile: p.Name, harness: p.Harness, adapter: m.Adapters[p.Harness], login: login}
-	if on.adapter == nil {
-		return team, project, on, fmt.Errorf("%w: profile %s's harness %q isn't supported yet", ErrInvalid, p.Name, p.Harness)
-	}
-	// Refused here, not when the agent starts, where it would only reach the log.
-	if !on.adapter.Connected(login) {
-		return team, project, on, fmt.Errorf("%w: profile %s isn't connected yet: Connect it under Settings → Agents → Profiles", ErrInvalid, p.Name)
-	}
-	return team, project, on, nil
+	return team, project.Usable(), nil
 }
 
 // leftOut says which of the project's code repos agents can't use, and why.
@@ -80,7 +57,7 @@ func leftOut(p home.Project) string {
 
 // launch does the work of a start: image, worktrees, prompt, harness files,
 // process.
-func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error) {
+func (m *Manager) launch(ctx context.Context, id string, r *run) (runner.Process, error) {
 	inst, err := m.Instances.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -89,14 +66,17 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 	if err != nil {
 		return nil, err
 	}
-	team, project, on, err := m.deployable(ctx, dep.TeamID, dep.ProjectID)
+	team, project, err := m.deployable(ctx, dep.TeamID, dep.ProjectID)
 	if err != nil {
 		return nil, err
 	}
+	// Its profile as it is now: a change reaches the agent here. Another
+	// harness can't continue this one's conversation: the run starts fresh.
+	on := m.runsOn(team, project, inst.AgentID)
+	if !on.ready() {
+		return nil, fmt.Errorf("%w: %s", ErrCantRun, cantRun(on.wanted, on.why))
+	}
 	adapter := on.adapter
-	// The project's profile as it is now: a change reaches the agent here.
-	// Another harness can't continue this one's conversation: the run starts
-	// fresh.
 	switched := inst.Harness != on.harness
 	if switched || inst.Profile != on.profile {
 		inst.Harness, inst.Profile = on.harness, on.profile
@@ -238,6 +218,14 @@ func (m *Manager) launch(ctx context.Context, id string) (runner.Process, error)
 			"FOREMAN_AGENT_URL=" + m.Agent.URL, "FOREMAN_AGENT_TOKEN=" + m.Agent.Token(id),
 		}}
 	}
+	// The sandbox took a while: a stop or a profile switch meanwhile ends
+	// this start here, before a harness runs on what it read at the start.
+	m.mu.Lock()
+	asked := r.ending != notEnding
+	m.mu.Unlock()
+	if asked {
+		return nil, errStopping
+	}
 	l, err := adapter.Launch(session)
 	if err != nil {
 		return nil, err
@@ -314,11 +302,13 @@ func promptHash(text string) string {
 }
 
 // derive fills what is worked out on each list, never stored: each
-// instance's sandbox, where Foreman's folder is now; and Behind, for the
-// live instances whose run started on an older prompt than the one composed
-// now: a team, project or settings change since, which reaches them at their
+// instance's sandbox, where Foreman's folder is now; the profile it runs on
+// and why that one can't run (Wanted, Why); and Behind, for the live
+// instances whose run started on an older prompt than the one composed now:
+// a team, project or settings change since, which reaches them at their
 // next start, or at once on the CEO's Reload
-// (wiki/product/models/team-definition.md#reload). A run with no hash (from
+// (wiki/product/models/team-definition.md#reload). A profile change needs
+// none: it puts the agents it switches to sleep. A run with no hash (from
 // before it was kept) counts: nothing says it is on the current prompt.
 func (m *Manager) derive(dep store.Deployment, insts []store.Instance) {
 	project, err := m.Config.Project(dep.ProjectID)
@@ -332,7 +322,10 @@ func (m *Manager) derive(dep store.Deployment, insts []store.Instance) {
 	if err != nil {
 		return
 	}
+	runnable := m.runnableOnce()
 	for i, inst := range insts {
+		on := m.runsOnBy(runnable, team, project, inst.AgentID)
+		insts[i].Wanted, insts[i].Why = on.wanted, on.why
 		switch inst.Status {
 		case Running, Idle, Awaiting:
 			insts[i].Behind = promptHash(m.compose(inst, dep, team, project)) != inst.PromptHash

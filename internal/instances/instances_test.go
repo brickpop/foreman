@@ -122,7 +122,7 @@ func newFixture(t *testing.T, script string, maxSessions int) *fixture {
 		Home: hm.Root(), Runner: direct.Runner{}, Images: direct.Images{}, Git: git.New(), Config: hm,
 		Deployments: db.Deployments(), Instances: db.Instances(),
 		Adapters: map[string]harness.Adapter{"claude-code": fake.Adapter{Program: program}},
-		Profile:  f.profileOf,
+		Profiles: f.profiles,
 		OpenLog:  func(id string) (terminal.Log, error) { return logs.Open(id) },
 		Publish: func(e events.Event) {
 			f.mu.Lock()
@@ -342,18 +342,18 @@ func TestDeployRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.useProfile("ledger", "nope")
-	if _, err := f.m.Deploy(ctx, "orion", "ledger", false); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "no such profile: nope") {
+	if _, err := f.m.Deploy(ctx, "orion", "ledger", false); !errors.Is(err, ErrCantRun) || !strings.HasSuffix(err.Error(), ": The project's nope profile doesn't exist on this machine (Settings → Agents → Profiles, and its Project settings)") {
 		t.Errorf("an unknown profile: %v", err)
 	}
 	if _, err := f.profiles.Create("other", "codex"); err != nil {
 		t.Fatal(err)
 	}
 	f.useProfile("ledger", "other")
-	if _, err := f.m.Deploy(ctx, "orion", "ledger", false); err == nil || !strings.Contains(err.Error(), `harness "codex" isn't supported yet`) {
+	if _, err := f.m.Deploy(ctx, "orion", "ledger", false); !errors.Is(err, ErrCantRun) || !strings.Contains(err.Error(), "The project's other profile runs a harness that isn't supported yet") {
 		t.Errorf("an unsupported harness: %v", err)
 	}
 	f.m.Adapters["codex"] = needsLogin{f.deps.Adapters["claude-code"].(fake.Adapter)}
-	if _, err := f.m.Deploy(ctx, "orion", "ledger", false); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "profile other isn't connected yet") {
+	if _, err := f.m.Deploy(ctx, "orion", "ledger", false); !errors.Is(err, ErrCantRun) || !strings.Contains(err.Error(), "The project's other profile isn't connected yet") {
 		t.Errorf("a profile without a login: %v", err)
 	}
 	if _, err := f.db.Deployments().Get(ctx, "orion@ledger"); err == nil {
@@ -1351,20 +1351,10 @@ func TestShutdownKeepsWhatItCouldntStop(t *testing.T) {
 	}
 }
 
-// profileOf is the project's profile, as the composition root finds it.
-func (f *fixture) profileOf(project string) (profiles.Profile, string, error) {
-	pr, err := f.hm.Project(project)
-	if err != nil {
-		return profiles.Profile{}, "", err
-	}
-	p, err := f.profiles.Get(pr.Profile)
-	return p, f.profiles.Dir(p.Name), err
-}
-
 // useProfile sets the project's profile.
 func (f *fixture) useProfile(project, profile string) {
 	f.t.Helper()
-	if _, err := f.hm.SetProfile(ctx, project, profile); err != nil {
+	if _, _, err := f.hm.SetProfile(ctx, project, profile, "", nil); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -1470,7 +1460,13 @@ func TestRedeployContinues(t *testing.T) {
 	f.m.Adapters["claude-code"] = recording{f.deps.Adapters["claude-code"].(fake.Adapter), &mu, &sessions}
 	continuing := func(team string, want ...string) {
 		t.Helper()
-		got, err := f.m.Continuing(ctx, team, "ledger")
+		rows, err := f.m.Preview(ctx, team, "ledger", "")
+		var got []string
+		for _, r := range rows {
+			if r.Continues {
+				got = append(got, r.Agent)
+			}
+		}
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s continuing: %v %v, want %v", team, got, err, want)
 		}

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -83,6 +84,10 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		if err != nil {
 			return err
 		}
+		if err := dropIfThere(ctx, tx, dropsOf[path.Base(names[i])]); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("%s: %w", names[i], err)
+		}
 		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
 			_ = tx.Rollback()
 			return fmt.Errorf("%s: %w", names[i], err)
@@ -93,6 +98,40 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 			return err
 		}
 		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// column is a table's column.
+type column struct{ table, name string }
+
+// dropsOf are the columns a migration drops before its SQL runs, each only
+// where it exists, which SQL can't say: an early, unreleased version of per-agent profiles
+// ran 036 in two versions (the earlier without stand_in_for and proposed_for), and
+// the 036 that ships adds nothing.
+// Only for 037: a future migration that needs this is a reason to stop and
+// ask.
+var dropsOf = map[string][]column{
+	"037_agent_profiles.sql": {
+		{"instances", "model"}, {"instances", "stand_in"}, {"instances", "stand_in_for"}, {"instances", "held"},
+		{"requests", "proposed_profile"}, {"requests", "proposed_harness"}, {"requests", "proposed_for"},
+	},
+}
+
+// dropIfThere drops each column its table has.
+func dropIfThere(ctx context.Context, tx *sql.Tx, columns []column) error {
+	for _, c := range columns {
+		var n int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", c.table, c.name).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			continue
+		}
+		// Names from dropsOf above, never from input.
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", c.table, c.name)); err != nil {
 			return err
 		}
 	}

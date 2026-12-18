@@ -66,10 +66,15 @@ describe("httpClient", () => {
     );
   });
 
-  it("asks which agents would continue, escaping the query", async () => {
-    const calls = stubFetch(200, { agents: ["mara"] });
-    expect(await httpClient("http://x").agents.continuing("a&b", "ledger")).toEqual(["mara"]);
-    expect(calls[0].url).toBe("http://x/api/deployments/continuing?team=a%26b&project=ledger");
+  it("asks what each agent would run on, escaping the query", async () => {
+    const preview = { agents: [{ agent: "mara", why: "" }] };
+    const calls = stubFetch(200, preview);
+    expect(await httpClient("http://x").agents.preview("a&b", "ledger")).toEqual(preview);
+    expect(calls[0].url).toBe("http://x/api/deployments/preview?team=a%26b&project=ledger");
+    await httpClient("http://x").agents.preview("atlas", "ledger", "work");
+    expect(calls[1].url).toBe(
+      "http://x/api/deployments/preview?team=atlas&project=ledger&profile=work",
+    );
   });
 
   it("stops with DELETE, escaping the id", async () => {
@@ -252,12 +257,14 @@ describe("httpClient", () => {
     const calls = stubFetch(200, { id: "cal" });
     const client = httpClient("http://x");
     await client.home.setProfile("my project", "work");
+    await client.home.setAgentProfile("my project", "re vy", "");
     await client.home.scaffold("my project");
     await client.home.setHidden("my project", true);
     await client.home.setName("my project", "Ledger · EUR");
     await client.home.setName("my project", "");
     expect(calls.map((c) => [c.method, c.url, c.body && JSON.parse(c.body)])).toEqual([
       ["PUT", "http://x/api/projects/my%20project/profile", { profile: "work" }],
+      ["PUT", "http://x/api/projects/my%20project/agents/re%20vy/profile", { profile: "" }],
       ["POST", "http://x/api/projects/my%20project/scaffold", undefined],
       ["PUT", "http://x/api/projects/my%20project/hidden", { hidden: true }],
       ["PUT", "http://x/api/projects/my%20project/name", { name: "Ledger · EUR" }],

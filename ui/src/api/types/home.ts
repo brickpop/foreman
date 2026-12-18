@@ -167,6 +167,11 @@ export interface Project {
    */
   files: string;
   profile: string; // the profile its agents run on: its own, else the default
+  /**
+   * AgentProfiles are the overrides set on its Team page: by team, by
+   * agent, the profile that agent runs on instead of Profile (ProfileOf).
+   */
+  agentProfiles: { [key: string]: { [key: string]: string}};
   hidden: boolean; // out of the rail's projects (in its More projects menu) and the Dashboard
   config: ProjectConfig;
   repos: Repo[]; // the code repos agents get worktrees of, by name

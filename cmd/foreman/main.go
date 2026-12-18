@@ -138,6 +138,15 @@ func run(args []string, stdout io.Writer) error {
 		active, _ := manager.DeploymentsIn(ctx, store.DeploymentActive)
 		return slices.ContainsFunc(active, func(d store.Deployment) bool { return d.ProjectID == project })
 	}
+	// teamsOn is the team deployed on each project.
+	teamsOn := func(ctx context.Context) map[string]string {
+		active, _ := manager.DeploymentsIn(ctx, store.DeploymentActive)
+		on := map[string]string{}
+		for _, d := range active {
+			on[d.ProjectID] = d.TeamID
+		}
+		return on
+	}
 	// The folder browser opens where Foreman was started.
 	start, _ := os.Getwd()
 	if err := h.Load(ctx, home.Deps{Git: gitCLI, Projects: state.Projects(), Deployed: deployed, Start: start}); err != nil {
@@ -288,7 +297,7 @@ func run(args []string, stdout io.Writer) error {
 	}
 	manager = instances.New(instances.Deps{
 		Home: h.Root(), Runner: engineRunner, Direct: running == "direct", ContainerShell: containerShell, Images: engineImages, Git: gitCLI, Config: h,
-		Deployments: state.Deployments(), Instances: state.Instances(), Adapters: adapters, Profile: login.Of,
+		Deployments: state.Deployments(), Instances: state.Instances(), Adapters: adapters, Profiles: profileStore,
 		OpenLog: openLog, Publish: publish, Agent: agent, URL: address,
 		Blocked: func() error { return checklist.Blocked() }, Requests: state.Requests(),
 		Started: func(ctx context.Context, inst store.Instance, lead bool) {
@@ -297,6 +306,12 @@ func run(args []string, stdout io.Writer) error {
 			}
 		},
 		Drafting: func(id string) bool { return messenger != nil && messenger.Drafting(id) },
+		Notify: func(ctx context.Context, deployment, to, text string) error {
+			if messenger == nil {
+				return nil
+			}
+			return messenger.Notify(ctx, deployment, store.FromForeman, to, "", text)
+		},
 	})
 	// An agent quiet mid-turn for the stuck_after_minutes setting gets a card;
 	// idle agents make room for those waiting for a slot.
@@ -396,7 +411,7 @@ func run(args []string, stdout io.Writer) error {
 	}
 	checklist = setup.New(setup.Deps{
 		Engine: podEngine, Images: engineImages, Config: h, Publish: bus.Publish,
-		Profiles: func() []profiles.Profile { return login.Used(h.Projects()) },
+		Profiles: func() []profiles.Profile { return login.Used(h.Projects(), teamsOn(ctx)) },
 		Ready: func(ctx context.Context) error {
 			if err := manager.Restore(ctx); err != nil {
 				return fmt.Errorf("restoring the instances: %w", err)

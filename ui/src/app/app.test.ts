@@ -345,6 +345,10 @@ describe("onOtherProfile", () => {
     expect(ids({ name: "local-pi", harness: "pi" })).toEqual(["mara@ledger", "lia@ledger"]);
     expect(ids({ name: "default", harness: "claude-code" })).toEqual(["tove@ledger", "zed@ledger"]);
   });
+  it("leaves out an agent with an override: it runs on its own", () => {
+    const list = [{ ...inst("revy@ledger", "running", "codex", "codex"), wanted: "codex" }];
+    expect(onOtherProfile(list, "ledger", { name: "default", harness: "claude-code" })).toEqual([]);
+  });
   it("doesn't take a project for another that ends the same", () => {
     const list = [inst("mara@my-ledger", "running", "default")];
     expect(onOtherProfile(list, "ledger", { name: "pi", harness: "pi" })).toEqual([]);
@@ -408,19 +412,18 @@ describe("reloadOf", () => {
 import { teamTab } from "./model";
 
 describe("teamTab", () => {
-  it("opens a deployed team on Deployments, one not deployed on Members", () => {
-    expect(teamTab(undefined, true)).toBe("deployments");
-    expect(teamTab(undefined, false)).toBe("members");
+  it("opens on Members, deployed or not", () => {
+    expect(teamTab(undefined)).toBe("members");
   });
 
-  it("keeps the tab the URL asks for, even Deployments with none", () => {
-    expect(teamTab("deployments", false)).toBe("deployments");
-    expect(teamTab("file", true)).toBe("file");
+  it("keeps the tab the URL asks for", () => {
+    expect(teamTab("deployments")).toBe("deployments");
+    expect(teamTab("file")).toBe("file");
   });
 
-  it("falls back on an unknown tab", () => {
-    expect(teamTab("nope", false)).toBe("members");
-    expect(teamTab(3, true)).toBe("deployments");
+  it("falls back on Members for an unknown tab", () => {
+    expect(teamTab("nope")).toBe("members");
+    expect(teamTab(3)).toBe("members");
   });
 });
 

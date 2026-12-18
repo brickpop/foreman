@@ -20,6 +20,7 @@ const project: Project = {
   remote: "",
   files: "/projects/ledger/files",
   profile: "",
+  agentProfiles: {},
   hidden: false,
   config: {
     description: "",

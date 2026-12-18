@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { type Project, useClient } from "../../api/client";
+import { overrideOf, projectSwitch } from "../../app/agentProfiles";
 import { harnessLabel, nameRefusal, onOtherProfile, projectName, readable } from "../../app/model";
 import {
   keys,
@@ -12,6 +13,7 @@ import {
   useTeams,
 } from "../../app/queries";
 import { Confirm } from "../../components/Overlays";
+import { useProfileSwitch } from "../../components/ProfileSwitch";
 import { Select } from "../../components/Select";
 import { useToast } from "../../components/Toasts";
 import { Button, GroupCard, ServerError } from "../../components/ui";
@@ -259,27 +261,47 @@ export function ProjectNameField({ project }: { project: Project }) {
   );
 }
 
-/** The profile this project's agents run on, a harness and its login. Kept in
- * Foreman's records, never project.toml, which the lead can write. */
+/** The profile this project's agents run on, a harness and its login, except those with an
+ * override on its Team page. Kept in Foreman's records, never project.toml, which the lead can
+ * write. A switch stops the deployed team's agents it affects: while one is up, the CEO confirms
+ * first. */
 function ProfileChoice({ project }: { project: Project }) {
   const client = useClient();
-  const queries = useQueryClient();
   const profiles = useProfiles();
-  const toast = useToast();
+  const teams = useTeams();
+  const instances = useInstances();
+  const d = useDeployments().data?.find((x) => x.projectId === project.id);
+  const { switchTo, dialog } = useProfileSwitch();
   const current = project.profile;
   const found = profiles.data?.find((p) => p.name === current);
-  const choose = (name: string) =>
-    client.home
-      .setProfile(project.id, name)
-      .then(() => queries.invalidateQueries({ queryKey: keys.projects }))
-      .catch((e: Error) =>
-        toast({ title: "Profile not saved", body: e.message, color: "var(--err)" }),
-      );
+  const lead = teams.data?.find((t) => t.id === d?.teamId)?.config.lead;
+  const agents = d
+    ? (instances.data ?? [])
+        .filter((i) => i.deploymentId === d.id)
+        .map((i) => ({
+          status: i.status,
+          override: overrideOf(project, d.teamId, i.agentId) !== "",
+          lead: i.agentId === lead,
+        }))
+    : [];
+  const choose = (name: string) => {
+    if (name === current) return;
+    const harnessOf = (n: string) => profiles.data?.find((p) => p.name === n)?.harness;
+    const text = projectSwitch({
+      project: projectName([project], project.id),
+      to: name,
+      newHarness: harnessOf(name) !== harnessOf(current),
+      agents,
+    });
+    switchTo(text, () => client.home.setProfile(project.id, name));
+  };
+  const label = "Default profile (agents without an override)";
   return (
-    <Block title="Profile">
+    <Block title={label}>
+      {dialog}
       <span className="flex items-center gap-3">
         <Select
-          label="Profile"
+          label={label}
           mono
           value={current}
           onChange={choose}
@@ -301,8 +323,9 @@ function ProfileChoice({ project }: { project: Project }) {
       </span>
       {found && <StillOnAnother project={project.id} profile={found} />}
       <span className="text-[13.5px] text-tx2">
-        Its agents run on this harness and login, from their next start. Profiles are yours on this
-        machine, in{" "}
+        Its agents run on this harness and login, except those with their own profile, set on its
+        Team page. A switch stops the ones it affects; they start on it the next time they’re
+        needed. Profiles are yours on this machine, in{" "}
         <Link to="/settings/$tab" params={{ tab: "agents" }} className="text-accTx hover:underline">
           Settings → Agents
         </Link>

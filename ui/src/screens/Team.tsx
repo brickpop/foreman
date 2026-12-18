@@ -20,8 +20,8 @@ import { Button, Dot, Empty, Loading, Panel } from "../components/ui";
 import { Crumbs } from "./Settings";
 
 const tabs: { tab: TeamTab; label: string }[] = [
-  { tab: "deployments", label: "Deployments" },
   { tab: "members", label: "Members" },
+  { tab: "deployments", label: "Deployments" },
   { tab: "playbook", label: "Playbook" },
   { tab: "file", label: "File" },
 ];
@@ -39,7 +39,7 @@ export function Team() {
   if (teams.isPending || deployments.isPending) return <Loading rows={5} />;
   if (!team) return <p className="text-tx3">No team {id}.</p>;
   const mine = (deployments.data ?? []).filter((d) => d.teamId === id);
-  const tab = teamTab(asked, mine.length > 0);
+  const tab = teamTab(asked);
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-4">
@@ -69,7 +69,9 @@ export function Team() {
               params={{ team: id }}
               search={{ tab: t.tab }}
               className={`-mb-px border-b-2 px-3.5 py-[9px] font-medium ${
-                t.tab === tab ? "border-acc text-tx" : "border-transparent text-tx3 hover:text-tx2"
+                t.tab === tab
+                  ? "border-acc !text-tx"
+                  : "border-transparent !text-tx3 hover:!text-tx2"
               }`}
             >
               {t.label}
@@ -115,7 +117,7 @@ function Deployments({ team, deployments }: { team: TeamData; deployments: Deplo
                   <Link
                     to="/projects/$project/wiki"
                     params={{ project: d.projectId }}
-                    className="relative z-10 text-[15px] font-semibold text-tx hover:underline"
+                    className="relative z-10 text-[15px] font-semibold !text-tx hover:!underline"
                   >
                     {projectNameOf(d.projectId)}
                   </Link>
@@ -124,7 +126,7 @@ function Deployments({ team, deployments }: { team: TeamData; deployments: Deplo
                     params={{ project: d.projectId }}
                     data-card
                     aria-label={`Open the sessions of ${team.config.name} on ${projectNameOf(d.projectId)}`}
-                    className="text-[13px] text-tx4 outline-none after:absolute after:inset-0"
+                    className="text-[13px] !text-tx4 outline-none after:absolute after:inset-0"
                   >
                     {working} working{waiting > 0 && ` · ${waiting} waiting on you`}
                   </Link>
@@ -168,7 +170,7 @@ function Members({ team, deployments }: { team: TeamData; deployments: Deploymen
             key={agent}
             to="/settings/teams/$team/agents/$agent"
             params={{ team: team.id, agent }}
-            className="grid grid-cols-[1fr_auto] items-center gap-3.5 border-b border-line px-1.5 py-3.5 text-tx hover:bg-hover"
+            className="grid grid-cols-[1fr_auto] items-center gap-3.5 border-b border-line px-1.5 py-3.5 !text-tx hover:bg-hover"
           >
             <span className="flex min-w-0 flex-col">
               <span className="font-semibold">

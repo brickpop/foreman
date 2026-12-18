@@ -16,11 +16,14 @@ import (
 // instance manager).
 type Agents interface {
 	// Deploy deploys team on project; fresh starts every agent on a new
-	// conversation instead of continuing its last one there.
+	// conversation instead of continuing its last one there
+	// (instances.ErrCantRun when the project's profile can't run here).
 	Deploy(ctx context.Context, team, project string, fresh bool) (store.Deployment, error)
-	// Continuing lists the team's agents that would continue an earlier
-	// conversation on project when deployed there.
-	Continuing(ctx context.Context, team, project string) ([]string, error)
+	// Preview is what each agent would run on, deployed there, and whether
+	// it would continue its earlier conversation; profile, when set, stands
+	// for the project's (instances.ErrInvalid for an unknown team or
+	// project, or a profile name that isn't one).
+	Preview(ctx context.Context, team, project, profile string) ([]instances.PreviewAgent, error)
 	Stop(ctx context.Context, deployment string) error
 	List(ctx context.Context) ([]store.Instance, error)
 	// DeploymentsIn lists the deployments with status (active or stopped).
@@ -29,9 +32,16 @@ type Agents interface {
 	Prompt(ctx context.Context, instance string) (string, error)
 	// Wake starts an asleep instance; any other is left as it is.
 	Wake(ctx context.Context, instance string) error
-	// Restart stops a running instance and starts it again, on its project's
-	// profile as it is now; one that isn't up is left as it is.
+	// Restart stops a running instance and starts it again, on its profile
+	// as it is now; one that isn't up is left as it is.
 	Restart(ctx context.Context, instance string) error
+	// Runnable says why a profile can't run here (instances.ErrCantRun), or
+	// nil.
+	Runnable(profile string) error
+	// Switched puts the agents of a deployment that a profile change
+	// switched to sleep, and tells the lead about cut turns
+	// (instances.ErrNotStopped when one couldn't be stopped).
+	Switched(ctx context.Context, deployment string, agents []string) error
 	// Shell is the command for a shell in a live instance's container, in
 	// its sandbox, for the CEO to copy; the server never runs it.
 	Shell(ctx context.Context, instance string) (string, error)
@@ -123,20 +133,20 @@ func agentRoutes(mux *http.ServeMux, a Agents) {
 		}
 		writeJSON(w, http.StatusOK, list)
 	})
-	mux.HandleFunc("GET /api/deployments/continuing", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/deployments/preview", func(w http.ResponseWriter, r *http.Request) {
 		team, project := r.URL.Query().Get("team"), r.URL.Query().Get("project")
 		if team == "" || project == "" {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "expected ?team=&project=")
 			return
 		}
-		agents, err := a.Continuing(r.Context(), team, project)
+		agents, err := a.Preview(r.Context(), team, project, r.URL.Query().Get("profile"))
 		switch {
 		case errors.Is(err, instances.ErrInvalid):
 			writeError(w, http.StatusBadRequest, "INVALID", err.Error())
 		case err != nil:
 			writeError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		default:
-			writeJSON(w, http.StatusOK, map[string][]string{"agents": append([]string{}, agents...)})
+			writeJSON(w, http.StatusOK, map[string][]instances.PreviewAgent{"agents": agents})
 		}
 	})
 	mux.HandleFunc("POST /api/deployments", func(w http.ResponseWriter, r *http.Request) {
@@ -155,6 +165,8 @@ func agentRoutes(mux *http.ServeMux, a Agents) {
 			writeError(w, http.StatusConflict, "ALREADY_DEPLOYED", "This team is already deployed on this project")
 		case errors.Is(err, instances.ErrNotReady):
 			writeError(w, http.StatusConflict, "NOT_READY", err.Error())
+		case errors.Is(err, instances.ErrCantRun):
+			writeError(w, http.StatusBadRequest, "INVALID", err.Error())
 		case errors.Is(err, instances.ErrInvalid):
 			writeError(w, http.StatusBadRequest, "CANT_DEPLOY", err.Error())
 		case err != nil:

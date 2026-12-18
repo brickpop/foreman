@@ -2,14 +2,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useClient } from "../api/client";
+import { cantRun } from "../app/agentProfiles";
 import { hasTeam, leftOut, profileChoices, projectChoices, teamChoices } from "../app/deploy";
 import { harnessLabel, replacingLine } from "../app/model";
 import { sessionOf } from "../app/project";
 import {
   keys,
-  useContinuing,
   useDeployments,
   useInstances,
+  usePreview,
   useProfiles,
   useProjectName,
   useProjects,
@@ -57,14 +58,13 @@ export function DeployDialog({
   const [team, setTeam] = useState(presetTeam ?? initialTeam);
   const [project, setProject] = useState(presetProject);
   const [connecting, setConnecting] = useState<string>();
-  // The project's profile: its agents run on it, so it must be connected first.
+  // The project's profile: agents without their own run on it, so it must be connected first.
   // Another one picked here becomes the project's on Deploy.
   const profiles = useProfiles();
   const chosen = projects.data?.find((p) => p.id === project);
   const [picked, setPicked] = useState<string>();
   const profileName = picked ?? chosen?.profile;
   const profile = profiles.data?.find((p) => p.name === profileName);
-  const profileReady = profile?.connected ?? false;
   // Agents start only once Podman runs (and the instances are restored).
   const running = useSetup().data?.find((s) => s.kind === "running");
   const engineDown = running !== undefined && running.state !== "done";
@@ -75,21 +75,37 @@ export function DeployDialog({
   const teamName = team && nameOf(team);
   const replaced = project && !already(project) ? on(project) : undefined;
   const ending = (instances.data ?? []).filter((i) => i.deploymentId === replaced?.id).length;
-  // Agents that worked here before continue their conversations, unless the
-  // CEO starts fresh; offered only when there are some.
-  // None continues on another harness: its conversations are the old one's.
-  const saved = profiles.data?.find((p) => p.name === chosen?.profile);
-  const sameHarness = !saved || saved.harness === profile?.harness;
-  const known = useContinuing(team, project).data ?? [];
-  const continuing = sameHarness ? known : [];
+  // What each agent would run on here (the preview), as if the profile picked here were the
+  // project's (saved only on Deploy): an agent whose override can't run is listed, and Deploy
+  // still goes (its override is cleared on the Team page); the project's own must run.
+  const preview = usePreview(team, project, picked);
+  const rows = preview.data?.agents ?? [];
+  const wontStart = rows.filter((r) => r.why !== "" && r.wanted !== profileName);
+  const souls = teams.data?.find((t) => t.id === team)?.config.agents ?? {};
+  // Agents that worked here before continue their conversations, unless the CEO starts fresh;
+  // offered only when there are some (the preview says, on the harness each would run on).
+  const continuing = rows.filter((r) => r.continues);
   const [fresh, setFresh] = useState(false);
   const deploy = useMutation({
     mutationFn: async () => {
-      if (picked && picked !== chosen?.profile) {
+      const saving = picked && picked !== chosen?.profile;
+      if (saving) {
         await client.home.setProfile(project ?? "", picked);
         await queries.invalidateQueries({ queryKey: keys.projects });
       }
-      return client.agents.deploy(team ?? "", project ?? "", fresh && continuing.length > 0);
+      try {
+        return await client.agents.deploy(
+          team ?? "",
+          project ?? "",
+          fresh && continuing.length > 0,
+        );
+      } catch (e) {
+        // The pick is saved already: say so, as the dialog now shows it as the project's.
+        if (!saving) throw e;
+        throw new Error(
+          `${picked} is now the project’s profile, but it wasn’t deployed: ${(e as Error).message}`,
+        );
+      }
     },
     onSuccess: async (d) => {
       // Its agents loaded first: until then the Session section doesn't know
@@ -113,7 +129,15 @@ export function DeployDialog({
   });
   // The repos a deploy here would leave out; with none usable, nothing to deploy.
   const left = chosen && !already(chosen.id) ? leftOut(chosen) : undefined;
-  const ready = team && project && !already(project) && profileReady && !engineDown && !left?.all;
+  // The project's profile must run: its agents start on it.
+  const ready =
+    team &&
+    project &&
+    !already(project) &&
+    profile?.connected &&
+    !engineDown &&
+    !left?.all &&
+    preview.isSuccess;
   // Under the profile: what picking it means, or what is missing, and Connect.
   const profileHint = (
     <span className="flex items-center gap-2">
@@ -122,7 +146,7 @@ export function DeployDialog({
         : profile.connected
           ? picked && picked !== chosen?.profile
             ? "It becomes the project’s profile on Deploy."
-            : "The project’s profile: its agents run on it."
+            : "The project’s profile: agents without an override run on it."
           : "Not connected yet, so its agents can’t start."}
       {profile && !profile.connected && (
         <Button variant="small" onClick={() => setConnecting(profile.name)}>
@@ -185,6 +209,15 @@ export function DeployDialog({
             className="rounded-lg border border-attnLine bg-attnSoft px-3 py-2.5 text-[13px] text-attnTx"
           />
         )}
+        {project && !already(project) && wontStart.length > 0 && (
+          <ul className="m-0 flex list-none flex-col gap-1 rounded-lg border border-attnLine bg-attnSoft px-3 py-2.5 text-[13px] text-attnTx">
+            {wontStart.map((r) => (
+              <li key={r.agent}>
+                {souls[r.agent]?.name ?? r.agent} won’t start: {cantRun(r.wanted, r.why)}
+              </li>
+            ))}
+          </ul>
+        )}
         {project && !already(project) && continuing.length > 0 && (
           <label className="flex items-start gap-2 text-[13px] text-tx2">
             <input
@@ -234,7 +267,14 @@ export function DeployDialog({
         </div>
       </div>
       {connecting && (
-        <ConnectDialog profile={connecting} onClose={() => setConnecting(undefined)} />
+        <ConnectDialog
+          profile={connecting}
+          onClose={() => {
+            setConnecting(undefined);
+            // Connected meanwhile, a profile may now run: what each agent runs on changes.
+            preview.refetch();
+          }}
+        />
       )}
     </Modal>
   );

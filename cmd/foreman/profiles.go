@@ -138,23 +138,19 @@ func (p profileLogins) EndLogin(name string) error {
 	return p.terms.stop("connect:" + name)
 }
 
-// Of is the profile a project's agents run on, as its record says now, and
-// its folder.
-func (p profileLogins) Of(project string) (profiles.Profile, string, error) {
-	proj, err := p.project(project)
-	if err != nil {
-		return profiles.Profile{}, "", err
-	}
-	pr, err := p.store.Get(proj.Profile)
-	return pr, p.store.Dir(proj.Profile), err
-}
-
-// Used are the profiles the projects use, by name (the default while there
-// is no project), with their state; one that doesn't exist has no harness.
-func (p profileLogins) Used(projects []home.Project) []profiles.Profile {
+// Used are the profiles the projects use, and the overrides of the team
+// deployed on each (deployed: project → team), by name (the default while
+// there is no project), with their state; one that doesn't exist has no
+// harness.
+func (p profileLogins) Used(projects []home.Project, deployed map[string]string) []profiles.Profile {
 	names := map[string]bool{}
 	for _, pr := range projects {
 		names[pr.Profile] = true
+		if team, ok := deployed[pr.ID]; ok {
+			for _, profile := range pr.AgentProfiles[team] {
+				names[profile] = true
+			}
+		}
 	}
 	if len(projects) == 0 {
 		names[profiles.Default] = true

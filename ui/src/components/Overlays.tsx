@@ -14,6 +14,7 @@ export function Modal({
   children,
   width = 520,
   buttonsOnly = false,
+  initialFocus,
 }: {
   open: boolean;
   onClose: () => void;
@@ -24,6 +25,8 @@ export function Modal({
   /** Closes through its own buttons only: a terminal inside needs Escape, and a
    * stray click outside mustn't end what runs in it. */
   buttonsOnly?: boolean;
+  /** What takes the focus when it opens; else its first control, the close ×. */
+  initialFocus?: RefObject<HTMLElement | null>;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -34,6 +37,11 @@ export function Modal({
         >
           <Dialog.Content
             aria-describedby={undefined}
+            onOpenAutoFocus={(e) => {
+              if (!initialFocus?.current) return;
+              e.preventDefault();
+              initialFocus.current.focus();
+            }}
             onEscapeKeyDown={(e) => buttonsOnly && e.preventDefault()}
             onPointerDownOutside={(e) => buttonsOnly && e.preventDefault()}
             style={{ width: `min(${width}px, 100%)` }}
@@ -156,6 +164,7 @@ export function Confirm({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const cancel = useRef<HTMLButtonElement>(null);
   // Each opening starts afresh.
   useEffect(() => {
     if (open) setError(undefined);
@@ -175,7 +184,7 @@ export function Confirm({
     }
   };
   return (
-    <Modal open={open} onClose={onClose} title={title}>
+    <Modal open={open} onClose={onClose} title={title} initialFocus={cancel}>
       <div className="flex flex-col gap-4">
         <p className="m-0 text-tx2">{body}</p>
         {children}
@@ -186,7 +195,7 @@ export function Confirm({
         )}
         <div className="flex justify-end gap-2">
           {/* The safe choice takes the keyboard first. */}
-          <Button autoFocus onClick={onClose}>
+          <Button ref={cancel} onClick={onClose}>
             Cancel
           </Button>
           <Button variant="danger" busy={busy} onClick={confirm}>

@@ -1,6 +1,6 @@
-/** The project's agents whose run started on another profile than its own
- * now: they switch at their next start. A run from before the profile was
- * kept is judged by its harness (wiki/product/features/project-settings.md). */
+/** The project's agents on its profile (no override: the one each asks for, wanted, is it) whose
+ * run started on another profile: they switch at their next start. A run from before the profile
+ * was kept is judged by its harness (wiki/product/features/project-settings.md). */
 export function onOtherProfile(
   instances: Instance[],
   project: string,
@@ -11,6 +11,7 @@ export function onOtherProfile(
     (i) =>
       i.id.endsWith(`@${project}`) &&
       up.includes(i.status) &&
+      (!i.wanted || i.wanted === profile.name) &&
       (i.profile ? i.profile !== profile.name : i.harness !== profile.harness),
   );
 }
@@ -326,14 +327,12 @@ export function waitingReason(
   }
 }
 
-export type TeamTab = "deployments" | "members" | "playbook" | "file";
-export const teamTabs: TeamTab[] = ["deployments", "members", "playbook", "file"];
+export type TeamTab = "members" | "deployments" | "playbook" | "file";
+export const teamTabs: TeamTab[] = ["members", "deployments", "playbook", "file"];
 
-/** The Team page's tab: the one in the URL, else Deployments while the team is
- * deployed and Members while it isn't (nothing to show on Deployments). */
-export function teamTab(asked: unknown, deployed: boolean): TeamTab {
-  if (teamTabs.includes(asked as TeamTab)) return asked as TeamTab;
-  return deployed ? "deployments" : "members";
+/** The Team page's tab: the one in the URL, else Members. */
+export function teamTab(asked: unknown): TeamTab {
+  return teamTabs.includes(asked as TeamTab) ? (asked as TeamTab) : "members";
 }
 
 /** A project's or repo's name as people read it (the CEO, 2026-11-02):

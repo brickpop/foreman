@@ -67,8 +67,13 @@ type Config interface {
 	Browse(path, project string) (home.Folder, error)
 	// RepoBranches lists a folder's branches, to pick a repo's default branch.
 	RepoBranches(ctx context.Context, path string) (home.Branches, error)
-	// SetProfile names the profile the project's agents run on.
-	SetProfile(ctx context.Context, project, profile string) (home.Project, error)
+	// SetProfile names the profile the project's agents run on; team and
+	// roster are the team deployed on it ("" and nil for none). It returns
+	// the agents whose profile that changed: those without an override.
+	SetProfile(ctx context.Context, project, profile, team string, roster []string) (home.Project, []string, error)
+	// SetAgentProfile sets, or with "" clears, an agent's override on the
+	// project, for team; it returns the agent when its profile changed.
+	SetAgentProfile(ctx context.Context, project, team, agent, profile string) (home.Project, []string, error)
 	// SetName gives the project its display name ("": shown by its id).
 	SetName(ctx context.Context, project, name string) (home.Project, error)
 	// SetHidden hides the project, or shows it again.
@@ -196,17 +201,6 @@ func configRoutes(mux *http.ServeMux, c Config) {
 	})
 	mux.HandleFunc("DELETE /api/projects/{id}/repos/{repo}", func(w http.ResponseWriter, r *http.Request) {
 		p, err := c.RemoveRepo(r.Context(), r.PathValue("id"), r.PathValue("repo"))
-		writeProject(w, p, err)
-	})
-	mux.HandleFunc("PUT /api/projects/{id}/profile", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Profile string `json:"profile"`
-		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "expected {profile}")
-			return
-		}
-		p, err := c.SetProfile(r.Context(), r.PathValue("id"), req.Profile)
 		writeProject(w, p, err)
 	})
 	mux.HandleFunc("PUT /api/projects/{id}/name", func(w http.ResponseWriter, r *http.Request) {

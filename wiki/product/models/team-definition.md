@@ -81,7 +81,7 @@ Each example carries a full roster with job descriptions, a playbook and an esca
 
 - `lead` names an existing agent of the team.
 - Agent display names are unique within the team (compared trimmed), so @-mentions, which only ever name teammates, stay unambiguous.
-- A soul names no harness: the project's [profile](../architecture/session-runner.md#credentials) does. An old file's `harness` and `command` lines load, are ignored, and go with the next save ([Agent soul](./agent-soul.md#what-it-runs-on)).
+- A soul names no harness or profile: the project's [profile](../architecture/session-runner.md#credentials) does, or the project's override for the agent. An old file's `harness` and `command` lines, and the `profile` and `model` of an early, unreleased version of per-agent profiles, load, are ignored, and go with the next save ([Agent soul](./agent-soul.md#what-it-runs-on)).
 - A team file never carries secrets or deployment state.
 - An agent can't be removed, and a team file can't be deleted, while it is deployed: stop the deployments first. Removing an undeployed agent removes its soul and keeps its worktrees and branches on disk.
 

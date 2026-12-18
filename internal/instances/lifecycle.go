@@ -14,14 +14,19 @@ import (
 
 // Deploy deploys team on project and starts its lead; the other
 // members sleep until woken. A project has one team at most: another team
-// deployed on it is stopped first, as by Stop.
+// deployed on it is stopped first, as by Stop. It is refused when the
+// project's profile can't run here (ErrCantRun); an agent whose override
+// can't run is deployed, and its start fails, saying why.
 func (m *Manager) Deploy(ctx context.Context, teamID, projectID string, fresh bool) (store.Deployment, error) {
 	if err := m.blocked(); err != nil {
 		return store.Deployment{}, err
 	}
-	team, _, on, err := m.deployable(ctx, teamID, projectID)
+	team, project, err := m.deployable(ctx, teamID, projectID)
 	if err != nil {
 		return store.Deployment{}, err
+	}
+	if _, why := m.runnable(project.Profile); why != "" {
+		return store.Deployment{}, fmt.Errorf("%w: The project's %s profile %s (Settings → Agents → Profiles, and its Project settings)", ErrCantRun, project.Profile, whyText(why))
 	}
 	// One deploy at a time: two onto one project can't both replace its team.
 	m.deploying.Lock()
@@ -30,9 +35,13 @@ func (m *Manager) Deploy(ctx context.Context, teamID, projectID string, fresh bo
 		return store.Deployment{}, err
 	}
 	// Read before the new rows replace the old ones.
-	continuing, err := m.continuing(ctx, team, projectID, on.harness)
-	if err != nil {
-		return store.Deployment{}, err
+	runs := map[string]runsOn{}
+	continuing := map[string]bool{}
+	for _, agent := range team.Config.Roster() {
+		runs[agent] = m.runsOn(team, project, agent)
+		if continuing[agent], err = m.continues(ctx, team, projectID, agent, runs[agent].harness); err != nil {
+			return store.Deployment{}, err
+		}
 	}
 	dep, err := m.Deployments.Deploy(ctx, teamID, projectID)
 	if err != nil {
@@ -40,10 +49,11 @@ func (m *Manager) Deploy(ctx context.Context, teamID, projectID string, fresh bo
 	}
 	m.publish("deployment.created", dep)
 	for _, agent := range team.Config.Roster() {
+		on := runs[agent]
 		inst := store.Instance{
 			ID: agent + "@" + projectID, DeploymentID: dep.ID, AgentID: agent, Status: Asleep,
 			Harness: on.harness, Profile: on.profile,
-			Fresh: fresh || !slices.Contains(continuing, agent),
+			Fresh: fresh || !continuing[agent],
 		}
 		if err := m.Instances.Put(ctx, inst); err != nil { // a new instance: nothing to change yet
 			return dep, err
@@ -56,48 +66,48 @@ func (m *Manager) Deploy(ctx context.Context, teamID, projectID string, fresh bo
 	return dep, nil
 }
 
-// Continuing lists the team's agents whose first start on project would pick
-// up an earlier conversation, unless deployed fresh: what Deploy's Start fresh
-// is offered for.
-func (m *Manager) Continuing(ctx context.Context, teamID, projectID string) ([]string, error) {
-	team, err := m.Config.Team(teamID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: team %s: %v", ErrInvalid, teamID, err)
-	}
-	p, _, err := m.Profile(projectID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: project %s's profile: %v", ErrInvalid, projectID, err)
-	}
-	return m.continuing(ctx, team, projectID, p.Harness)
+// cantRun says why profile can't run, as a sentence: "The codex profile
+// isn't connected yet".
+func cantRun(profile, why string) string {
+	return fmt.Sprintf("The %s profile %s", profile, whyText(why))
 }
 
-// continuing: an agent's harness folder on a project outlives deployments, so
-// its last conversation there continues when the agent's latest instance on
-// the project (the folder's last user) was of this team, on this harness, and
-// started. Agent ids are unique within a team only: another team's agent of
-// the same id never picks it up.
-func (m *Manager) continuing(ctx context.Context, team home.Team, projectID, harnessName string) ([]string, error) {
-	var agents []string
-	for _, agent := range team.Config.Roster() {
-		last, err := m.Instances.Get(ctx, agent+"@"+projectID)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if last.Fresh || last.Harness != harnessName {
-			continue
-		}
-		dep, err := m.Deployments.Get(ctx, last.DeploymentID)
-		if err != nil {
-			return nil, err
-		}
-		if dep.TeamID == team.ID {
-			agents = append(agents, agent)
-		}
+// whyText is why, as a sentence's end: "isn't connected yet", ….
+func whyText(why string) string {
+	switch why {
+	case whyMissing:
+		return "doesn't exist on this machine"
+	case whyUnsupported:
+		return "runs a harness that isn't supported yet"
+	case whyNotConnected:
+		return "isn't connected yet"
 	}
-	return agents, nil
+	return "can't run"
+}
+
+// continues says whether agent's first start on project, on harnessName,
+// would pick up an earlier conversation unless deployed fresh: what
+// Deploy's Start fresh is offered for. An agent's harness folder on a project
+// outlives deployments, so its last conversation there continues when its
+// latest instance on the project (the folder's last user) was of this team,
+// on this harness, and started. Agent ids are unique within a team only:
+// another team's agent of the same id never picks it up.
+func (m *Manager) continues(ctx context.Context, team home.Team, projectID, agent, harnessName string) (bool, error) {
+	last, err := m.Instances.Get(ctx, agent+"@"+projectID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if last.Fresh || last.Harness != harnessName {
+		return false, nil
+	}
+	dep, err := m.Deployments.Get(ctx, last.DeploymentID)
+	if err != nil {
+		return false, err
+	}
+	return dep.TeamID == team.ID, nil
 }
 
 // replace stops every other team's active deployment on project.
@@ -142,10 +152,10 @@ func (m *Manager) Wake(ctx context.Context, id string) error {
 	return nil
 }
 
-// Restart stops a running instance and starts it again at once, on its
-// project's profile as it is now (Project settings → Profile), continuing
-// its conversation unless the harness changed. One that isn't up is left as
-// it is: it starts on that profile anyway.
+// Restart stops a running instance and starts it again at once (the CEO's
+// Restart, a Reload), on its profile as it is now, continuing its
+// conversation unless the harness changed. One that isn't up is left as it
+// is: it starts on that profile anyway.
 func (m *Manager) Restart(ctx context.Context, id string) error {
 	inst, err := m.Instances.Get(ctx, id)
 	if err != nil {
@@ -159,15 +169,8 @@ func (m *Manager) Restart(ctx context.Context, id string) error {
 	if err := m.blocked(); err != nil {
 		return err
 	}
-	if r := m.end(id); r != nil {
-		if r.proc != nil {
-			if err := r.proc.Stop(stopGrace); err != nil {
-				return err
-			}
-		}
-		// As a stop: the slot is free at once, and a run still starting ends
-		// itself without touching the new one.
-		m.release(id, r)
+	if _, err := m.halt(id); err != nil {
+		return err
 	}
 	if err := m.resetRestarts(ctx, id); err != nil {
 		return err
@@ -175,6 +178,80 @@ func (m *Manager) Restart(ctx context.Context, id string) error {
 	m.enqueue(id)
 	m.startQueued()
 	return nil
+}
+
+// Sleep stops an instance that is at work (AtWork) in one of the statuses
+// from, and puts it to sleep: a delivery or the CEO's Start wakes it, on its
+// profile as it is then. The status is checked again here, under the store's
+// lock, then the run is stopped (halt): two steps, as a stop takes seconds
+// and mustn't hold that lock. For the room, which sleeps from idle, its
+// sealed terminal closes the gap: no input starts a turn in between. For a
+// profile change, any status at work is meant to stop, so a change in
+// between needs nothing. It returns the status it put to
+// sleep from, "" when it did nothing. When its process can't be stopped, it
+// keeps its status and returns the error: a run that may still be up is
+// never marked asleep. It never waits for agents to be able to start
+// (blocked): a stop needs none of that.
+func (m *Manager) Sleep(ctx context.Context, id string, from ...string) (string, error) {
+	var was string
+	err := m.change(ctx, id, func(inst *store.Instance) bool {
+		if slices.Contains(from, inst.Status) && AtWork(inst.Status) {
+			was = inst.Status
+		}
+		return false // a check: the stop comes after, outside the store's lock
+	})
+	if err != nil || was == "" {
+		return "", err
+	}
+	if r, err := m.halt(id); err != nil {
+		// Its process may still run: it stays as it is, and its end is
+		// followed as if nobody had asked.
+		m.mu.Lock()
+		if m.runs[id] == r {
+			r.ending = notEnding
+		}
+		m.mu.Unlock()
+		return "", err
+	}
+	err = m.change(ctx, id, func(inst *store.Instance) bool {
+		m.mu.Lock()
+		_, running := m.runs[id]
+		queued := slices.Contains(m.queue, id)
+		m.mu.Unlock()
+		if running || queued || !AtWork(inst.Status) {
+			return false // started again (a Restart) or stopped meanwhile
+		}
+		inst.Status, inst.Restarts = Asleep, 0
+		return true
+	})
+	if err != nil {
+		return "", err
+	}
+	m.startQueued() // its slot goes to whoever waits
+	return was, nil
+}
+
+// halt ends the instance's run, if any, at someone's request, and takes it
+// out of the queue: whoever asked sets the status that follows, and crash
+// recovery leaves it alone. Its slot is free at once, also mid-start, so a
+// start right after begins a new run; the old run's late end then changes
+// nothing. When its process can't be stopped, halt returns the run and the
+// error, its slot still held.
+func (m *Manager) halt(id string) (*run, error) {
+	m.mu.Lock()
+	m.queue = slices.DeleteFunc(m.queue, func(q string) bool { return q == id })
+	m.mu.Unlock()
+	r := m.end(id)
+	if r == nil {
+		return nil, nil
+	}
+	if r.proc != nil {
+		if err := r.proc.Stop(stopGrace); err != nil {
+			return r, err
+		}
+	}
+	m.release(id, r)
+	return r, nil
 }
 
 // blocked is why agents can't start now, wrapping ErrNotReady, or nil.
@@ -211,18 +288,9 @@ func (m *Manager) stop(ctx context.Context, deploymentID, reason string) error {
 		return err
 	}
 	for _, inst := range insts {
-		m.mu.Lock()
-		m.queue = slices.DeleteFunc(m.queue, func(q string) bool { return q == inst.ID })
-		m.mu.Unlock()
-		if r := m.end(inst.ID); r != nil {
-			if r.proc != nil {
-				if err := r.proc.Stop(stopGrace); err != nil {
-					slog.Warn("stopping an instance", "instance", inst.ID, "err", err)
-				}
-			}
-			// Its slot is free at once, also mid-start, so a redeploy right
-			// after starts a new run; the old run's late end then changes nothing.
-			m.release(inst.ID, r)
+		if r, err := m.halt(inst.ID); err != nil {
+			slog.Warn("stopping an instance", "instance", inst.ID, "err", err)
+			m.release(inst.ID, r) // stopped all the same: its slot is free
 		}
 		m.setStatus(ctx, inst.ID, Stopped)
 	}

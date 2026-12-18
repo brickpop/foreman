@@ -68,12 +68,11 @@ func (m *Manager) MakeRoom(ctx context.Context, now time.Time) {
 	}
 }
 
-// sleep stops an idle instance's process, quiet since since (its watch then
-// puts it to sleep), unless the CEO has a draft in it, something besides
-// foreman-agent runs in it (a dev server, a build), or it stirred meanwhile.
-// Its terminal refuses input from the last check on, so a delivery either
-// came before (and it stays awake) or waits for it to wake. It reports
-// whether the process stopped.
+// sleep puts an idle instance quiet since since to sleep (Sleep), unless the
+// CEO has a draft in it, something besides foreman-agent runs in it (a dev
+// server, a build), or it stirred meanwhile. Its terminal refuses input from
+// the last check on, so a delivery either came before (and it stays awake)
+// or waits for it to wake. It reports whether it went to sleep.
 func (m *Manager) sleep(ctx context.Context, id string, r *run, since time.Time) bool {
 	if m.Drafting != nil && m.Drafting(id) {
 		return false
@@ -94,19 +93,17 @@ func (m *Manager) sleep(ctx context.Context, id string, r *run, since time.Time)
 		defer m.mu.Unlock()
 		sealed = inst.Status == Idle && m.current(id, r) && !r.idleSince.IsZero() &&
 			!r.idleSince.After(since) && r.term.Seal(since)
-		if sealed {
-			r.ending = endSleep
-		}
-		return false // a check: the watch changes it once the process ended
+		return false // a check: Sleep checks again, and stops it
 	})
 	if !sealed {
 		return false
 	}
-	if err := r.proc.Stop(stopGrace); err != nil {
+	// Only from idle: a turn that started since is never cut.
+	was, err := m.Sleep(ctx, id, Idle)
+	if err != nil {
 		slog.Warn("putting an instance to sleep", "instance", id, "err", err)
-		m.mu.Lock()
-		r.ending = notEnding
-		m.mu.Unlock()
+	}
+	if was == "" {
 		r.term.Unseal()
 		return false
 	}

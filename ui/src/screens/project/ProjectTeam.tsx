@@ -1,8 +1,11 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
-import type { Cleaned, Cleanup, Instance, Team } from "../../api/client";
+import { type Cleaned, type Cleanup, type Instance, type Team, useClient } from "../../api/client";
+import { agentSwitch, cantRunShort, overrideOf, whyNot } from "../../app/agentProfiles";
+import { profileChoices } from "../../app/deploy";
 import {
   agentOf,
+  harnessLabel,
   instanceStatusLabel,
   projectName,
   reloadLine,
@@ -14,7 +17,9 @@ import { latestStopped, sessionOf, teamView, teamViews } from "../../app/project
 import {
   useCleanUp,
   useDeployments,
+  useHarnesses,
   useInstances,
+  useProfiles,
   useRepoName,
   useRepos,
   useStoppedDeployments,
@@ -31,8 +36,10 @@ import { rosterOrder } from "../../app/sessions";
 import { DeployDialog } from "../../components/DeployDialog";
 import { StopIcon } from "../../components/icons";
 import { Confirm } from "../../components/Overlays";
+import { useProfileSwitch } from "../../components/ProfileSwitch";
 import { ReloadButton } from "../../components/ReloadButton";
 import { RepoName } from "../../components/RepoName";
+import { Select } from "../../components/Select";
 import { StopDialog } from "../../components/StopDialog";
 import { useToast } from "../../components/Toasts";
 import {
@@ -192,8 +199,9 @@ export function ProjectTeam() {
 
 /** An agent on the project: the team's (its instance), with what it is doing,
  * or an earlier team's, by the worktree it left. Its branches link to their
- * code in Repos; a team member's row opens its session. */
-function AgentRow({
+ * code in Repos; a team member's row opens its session (its name is the link, covering the row),
+ * and its dropdown sets the profile it runs on here. */
+export function AgentRow({
   agent: id,
   instance,
   worktree: w,
@@ -209,11 +217,13 @@ function AgentRow({
   /** Whose team the agent is in (team@project). */
   deployment: string;
 }) {
-  const navigate = useNavigate();
   const repoName = useRepoName(project);
   const agent = agentOf(teams, deployment, id);
+  const name = agent?.soul.name ?? id;
   return (
-    <div className="grid grid-cols-[auto_minmax(140px,220px)_1fr_auto] items-start gap-3 border-b border-line px-4 py-3 last:border-b-0">
+    <div
+      className={`relative grid grid-cols-[auto_minmax(140px,220px)_1fr_auto] items-start gap-3 border-b border-line px-4 py-3 last:border-b-0 ${instance ? "hover:bg-hover" : ""}`}
+    >
       {/* An earlier team's worktree has no instance, so no status. */}
       <span className="mt-[6px] size-2">
         {instance && (
@@ -222,7 +232,16 @@ function AgentRow({
       </span>
       <span className="flex min-w-0 flex-col">
         <span className="flex items-center gap-1.5">
-          <span className="truncate font-medium">{agent?.soul.name ?? id}</span>
+          {instance ? (
+            <Link
+              {...sessionOf(instance.id)}
+              className="truncate font-medium !text-tx after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+            >
+              {name}
+            </Link>
+          ) : (
+            <span className="truncate font-medium">{name}</span>
+          )}
           {agent && agent.team.config.lead === agent.id && <LeadTag name={agent.soul.name} />}
         </span>
         <span className="truncate text-[12.5px] text-tx4">
@@ -242,7 +261,7 @@ function AgentRow({
             params={{ project, repo }}
             search={{ branch: b.name }}
             title={`Read ${b.name} in ${repoName.name(repo)}`}
-            className="flex min-w-0 items-baseline gap-2 rounded-md text-[13px] hover:underline"
+            className="relative z-10 flex min-w-0 items-baseline gap-2 rounded-md text-[13px] hover:underline"
           >
             <span className="max-w-[40%] shrink-0 truncate text-[12px] text-tx4">
               {repoName.name(repo)}
@@ -275,10 +294,8 @@ function AgentRow({
           </span>
         )}
       </span>
-      {instance ? (
-        <Button variant="small" onClick={() => navigate(sessionOf(instance.id))}>
-          Session
-        </Button>
+      {instance && agent ? (
+        <AgentProfile agent={agent.id} team={agent.team} name={name} status={instance.status} />
       ) : (
         <span className="text-xs text-tx4">not on the team</span>
       )}
@@ -453,5 +470,77 @@ function CleanUpResults({ project, done }: { project: string; done: CleanedUp })
         </div>
       )}
     </>
+  );
+}
+
+/** The profile an agent of the deployed team runs on here: Project default (the project's) or
+ * one of this machine's, kept as the project's override for it. One that can't run is greyed;
+ * an override whose profile is gone shows as missing and can't be picked again. */
+function AgentProfile({
+  agent,
+  team,
+  name,
+  status,
+}: {
+  agent: string;
+  team: Team;
+  name: string;
+  status: string;
+}) {
+  const project = useProject();
+  const client = useClient();
+  const loaded = useProfiles().data;
+  const profiles = loaded ?? [];
+  const harnessOf = (profile: string) => profiles.find((p) => p.name === profile)?.harness;
+  const harnesses = useHarnesses().data?.map((h) => h.id);
+  // Each profile with why it can't run here, if it can't: those that can first.
+  const choices = profileChoices(profiles, harnessLabel).map((o) => {
+    const why = cantRunShort(whyNot(o.value, profiles, harnesses));
+    return why
+      ? { ...o, detail: `${harnessLabel(harnessOf(o.value) ?? "")} · ${why}`, disabled: true }
+      : o;
+  });
+  const { switchTo, dialog } = useProfileSwitch();
+  const override = overrideOf(project, team.id, agent);
+  const choose = (next: string) => {
+    if (next === override) return;
+    const to = next || project.profile;
+    const from = override || project.profile;
+    const text = agentSwitch({
+      name,
+      to,
+      from,
+      cleared: next === "",
+      status,
+      newHarness: harnessOf(to) !== harnessOf(from),
+      lead: team.config.lead === agent,
+    });
+    switchTo(text, () => client.home.setAgentProfile(project.id, agent, next));
+  };
+  return (
+    <span className="relative z-10">
+      <Select
+        label={`Profile for ${name}`}
+        value={override}
+        onChange={choose}
+        className="w-52"
+        options={[
+          { value: "", label: `Project default (${project.profile})` },
+          ...choices.filter((o) => !o.disabled),
+          ...choices.filter((o) => o.disabled),
+          ...(loaded && override && !profiles.some((p) => p.name === override)
+            ? [
+                {
+                  value: override,
+                  label: `${override} (missing)`,
+                  detail: cantRunShort("missing"),
+                  disabled: true,
+                },
+              ]
+            : []),
+        ]}
+      />
+      {dialog}
+    </span>
   );
 }

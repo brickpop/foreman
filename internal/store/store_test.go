@@ -1295,6 +1295,151 @@ func TestAProjectFromAnotherMachine(t *testing.T) {
 	}
 }
 
+// An agent's override is kept per project, team and agent, matched in any
+// case; "" removes it. It goes with its project.
+func TestAgentProfiles(t *testing.T) {
+	db := open(t)
+	p := db.Projects()
+	for _, o := range [][4]string{
+		{"ledger", "atlas", "revy", "codex"},
+		{"ledger", "atlas", "tove", "default"},
+		{"ledger", "orion", "revy", "work"},
+		{"ledger", "atlas", "Revy", "work"}, // the same row
+		{"relay", "atlas", "revy", "codex"}, // makes relay's row
+	} {
+		if err := p.SetAgentProfile(ctx, o[0], o[1], o[2], o[3]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := p.List(ctx)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	want := map[string]map[string]string{"atlas": {"Revy": "work", "tove": "default"}, "orion": {"revy": "work"}}
+	if !reflect.DeepEqual(list[0].AgentProfiles, want) || list[1].AgentProfiles["atlas"]["revy"] != "codex" {
+		t.Errorf("overrides %+v", list)
+	}
+	// A case-only change keeps one row, spelled as last saved.
+	if err := p.SetAgentProfile(ctx, "ledger", "Orion", "REVY", "codex"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = p.List(ctx); !reflect.DeepEqual(list[0].AgentProfiles["Orion"], map[string]string{"REVY": "codex"}) || list[0].AgentProfiles["orion"] != nil {
+		t.Errorf("after a case-only change: %+v", list[0].AgentProfiles)
+	}
+	if err := p.SetAgentProfile(ctx, "ledger", "atlas", "REVY", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetAgentProfile(ctx, "nowhere", "atlas", "revy", ""); err != nil {
+		t.Errorf("clearing what isn't there: %v", err)
+	}
+	if list, _ = p.List(ctx); len(list) != 2 || !reflect.DeepEqual(list[0].AgentProfiles["atlas"], map[string]string{"tove": "default"}) {
+		t.Errorf("after a clear: %+v", list)
+	}
+	if err := p.Remove(ctx, "ledger"); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := db.sql.QueryRowContext(ctx, "SELECT COUNT(*) FROM agent_profiles WHERE project_id = 'ledger'").Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d overrides outlived their project (%v)", left, err)
+	}
+}
+
+// earlyUnreleased036 and lastUnreleased036 are 036 as an early, unreleased version of per-agent profiles
+// ran it, first without stand_in_for and proposed_for, then with them.
+const (
+	earlyUnreleased036 = `ALTER TABLE instances ADD COLUMN model TEXT NOT NULL DEFAULT '';
+ALTER TABLE instances ADD COLUMN stand_in TEXT NOT NULL DEFAULT '';
+ALTER TABLE instances ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE requests ADD COLUMN proposed_profile TEXT NOT NULL DEFAULT '';
+ALTER TABLE requests ADD COLUMN proposed_harness TEXT NOT NULL DEFAULT '';`
+	lastUnreleased036 = earlyUnreleased036 + `
+ALTER TABLE instances ADD COLUMN stand_in_for TEXT NOT NULL DEFAULT '';
+ALTER TABLE requests ADD COLUMN proposed_for TEXT NOT NULL DEFAULT '';`
+)
+
+// 037 on a database of an early, unreleased version of per-agent profiles (at either version of
+// 036, with Foreman's question open), on one at the 036 that ships (a
+// comment), and on a fresh one give the same schema: its columns gone, the instances and requests as
+// before, Foreman's questions about a profile removed, the rest kept.
+func TestTheUnreleasedMigrationEndsWhereAFreshOneDoes(t *testing.T) {
+	// upTo migrates db with the files up to last ("" for all), 036 replaced
+	// by early when given.
+	upTo := func(db *sql.DB, last, early string) {
+		t.Helper()
+		fsys := fstest.MapFS{}
+		names, _ := fs.Glob(migrationFiles, "migrations/*.sql")
+		for _, name := range names {
+			if last != "" && filepath.Base(name) > last {
+				break
+			}
+			data, _ := fs.ReadFile(migrationFiles, name)
+			if early != "" && strings.HasPrefix(filepath.Base(name), "036_") {
+				data = []byte(early)
+			}
+			fsys[name] = &fstest.MapFile{Data: data}
+		}
+		if err := migrate(ctx, db, fsys); err != nil {
+			t.Fatal(err)
+		}
+	}
+	schema := func(db *sql.DB, table string) string {
+		t.Helper()
+		q := "SELECT name || ' ' || type FROM pragma_table_info(?) ORDER BY cid"
+		if table == "" {
+			q = "SELECT name || ': ' || sql FROM sqlite_master WHERE sql IS NOT NULL AND ? = '' ORDER BY name"
+		}
+		rows, err := db.QueryContext(ctx, q, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, s)
+		}
+		return strings.Join(out, "\n")
+	}
+	fresh := rawDB(t)
+	upTo(fresh, "", "")
+	before := rawDB(t)
+	upTo(before, "035_z", "")
+	for _, table := range []string{"instances", "requests"} {
+		if a, b := schema(fresh, table), schema(before, table); a != b {
+			t.Errorf("%s now:\n%s\nbefore 036:\n%s", table, a, b)
+		}
+	}
+
+	for name, early := range map[string]string{"the early 036": earlyUnreleased036, "the last 036": lastUnreleased036, "the 036 that ships": ""} {
+		old := rawDB(t)
+		upTo(old, "036_z", early)
+		if early == "" {
+			if a, b := schema(old, ""), schema(before, ""); a != b {
+				t.Errorf("the 036 that ships changed the schema:\n%s", a)
+			}
+		}
+		for _, q := range []string{
+			"INSERT INTO requests (kind, summary, body, options, source, status, created_at, links) VALUES ('question', 'Revy can''t run on codex', '', '[]', 'foreman', 'open', '2026-12-17T10:00:00Z', '[]')",
+			"INSERT INTO requests (kind, summary, body, options, source, status, created_at, links) VALUES ('question', 'EUR or USD?', '', '[]', 'agent', 'open', '2026-12-17T10:00:00Z', '[]')",
+		} {
+			if _, err := old.ExecContext(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		upTo(old, "", "")
+		if a, b := schema(old, ""), schema(fresh, ""); a != b {
+			t.Errorf("after %s, the schema:\n%s\nthe fresh one's:\n%s", name, a, b)
+		}
+		reqs, err := requests{old}.Open(ctx)
+		if err != nil || len(reqs) != 1 || reqs[0].Summary != "EUR or USD?" {
+			t.Errorf("after %s, the requests left: %+v %v", name, reqs, err)
+		}
+	}
+}
+
 // Renaming a repo moves the open merge requests on it; closed ones keep the
 // name they had.
 func TestRenameRepo(t *testing.T) {

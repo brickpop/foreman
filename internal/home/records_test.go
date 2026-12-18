@@ -110,7 +110,7 @@ func TestTheRecordsTravelInProjectsToml(t *testing.T) {
 	if _, err := h.RenameRepo(ctx, "ledger", "api", "Ledger API"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.SetProfile(ctx, "ledger", "work"); err != nil {
+	if _, _, err := h.SetProfile(ctx, "ledger", "work", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	// A project cloned from another's HQ records where it came from.

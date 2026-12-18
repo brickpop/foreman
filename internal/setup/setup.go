@@ -44,8 +44,9 @@ type Config interface {
 type Deps struct {
 	Engine Engine // nil for the Direct engine: no Podman or image steps
 	Images runner.Images
-	// Profiles are the profiles the projects use (the default while there
-	// is no project), with their state; one that doesn't exist has no harness.
+	// Profiles are the profiles the projects and their overrides use (the
+	// default while there is no project), with their state; one that
+	// doesn't exist has no harness.
 	Profiles func() []profiles.Profile
 	Config   Config
 	// Ready runs once, the first time the engine answers: restoring the
@@ -296,7 +297,7 @@ func (s *Setup) Steps(ctx context.Context) []Step {
 		step := Step{Kind: "profile", Subject: p.Name, State: "done"}
 		switch {
 		case p.Harness == "":
-			step.State, step.Detail = "failed", "No such profile: create it under Settings → Agents → Profiles, or pick another in the project's settings"
+			step.State, step.Detail = "failed", "No such profile: create it under Settings → Agents → Profiles, or pick another in the project's settings or on its Team page"
 		case !p.Connected:
 			step.State, step.Detail = "todo", "Not connected yet: its agents can't start"
 		}

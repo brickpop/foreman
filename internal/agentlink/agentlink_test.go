@@ -3,11 +3,13 @@ package agentlink
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeTeam records what reaches it; only mara@ledger and tove@ledger run.
@@ -115,5 +117,69 @@ func TestAnOversizedCallIsRefused(t *testing.T) {
 	}
 	if len(team.calls) != 0 {
 		t.Errorf("it reached the tools: %d", len(team.calls))
+	}
+}
+
+// slowTeam's merge holds a lock until let goes, as a real merge holds its
+// repo's lock, and reports the context it ran on once it finishes.
+type slowTeam struct {
+	fakeTeam
+	lock    sync.Mutex
+	started chan struct{}
+	let     chan struct{}
+	ended   chan error
+}
+
+func (s *slowTeam) Call(ctx context.Context, instance, name string, args json.RawMessage) Result {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	close(s.started)
+	<-s.let
+	_, bounded := ctx.Deadline()
+	if !bounded {
+		s.ended <- errors.New("no time limit")
+	} else {
+		s.ended <- ctx.Err()
+	}
+	return Result{Text: "merged"}
+}
+
+// A tool started finishes when its caller goes away mid-call (the agent's run
+// stopped, by a profile switch say): it is never cut half done, it releases
+// its lock, and its run is still bounded in time.
+func TestAMergeInFlightCompletesWhenItsCallerGoes(t *testing.T) {
+	team := &slowTeam{started: make(chan struct{}), let: make(chan struct{}), ended: make(chan error, 1)}
+	live := func(instance string) bool { return instance == "mara@ledger" }
+	link := New([]byte("secret"), live, team, team)
+	srv := httptest.NewServer(link.Handler())
+	t.Cleanup(srv.Close)
+	c := Client{URL: srv.URL, Token: link.Token("mara@ledger")}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	called := make(chan error, 1)
+	go func() {
+		_, err := c.Call(ctx, "merge", json.RawMessage(`{"branch":"main"}`))
+		called <- err
+	}()
+	<-team.started
+	cancel() // the agent's connection goes
+	if err := <-called; err == nil {
+		t.Fatal("the cancelled call got a reply")
+	}
+	close(team.let)
+	select {
+	case err := <-team.ended:
+		if err != nil {
+			t.Errorf("the merge ran on a cancelled context: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the merge never finished")
+	}
+	if !team.lock.TryLock() {
+		// Call's deferred unlock runs right after it reports: give it a moment.
+		time.Sleep(50 * time.Millisecond)
+		if !team.lock.TryLock() {
+			t.Fatal("the merge kept its lock")
+		}
 	}
 }

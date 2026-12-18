@@ -15,6 +15,8 @@
 //	run.go        one run of an instance: its start, its end, re-attaching one
 //	restore.go    picking up after a Foreman restart
 //	launch.go     what a run is started with: worktrees, mounts, prompt, harness
+//	profile.go    which profile each agent runs on, and the deploy preview
+//	switch.go     a profile change putting the agents it switches to sleep
 //	status.go     the one way an instance is changed in the store
 //	queue.go      the session slots and their queue
 //	room.go       idle agents giving their slot up to one that waits
@@ -35,7 +37,6 @@ import (
 	"github.com/brickpop/foreman/internal/events"
 	"github.com/brickpop/foreman/internal/harness"
 	"github.com/brickpop/foreman/internal/home"
-	"github.com/brickpop/foreman/internal/profiles"
 	"github.com/brickpop/foreman/internal/runner"
 	"github.com/brickpop/foreman/internal/store"
 	"github.com/brickpop/foreman/internal/terminal"
@@ -100,11 +101,11 @@ type Deps struct {
 	Deployments    store.Deployments
 	Instances      store.Instances
 	Adapters       map[string]harness.Adapter // by harness name (claude-code, …)
-	// Profile is the profile a project's agents run on (a harness and its
-	// credentials) and its folder, as it is when asked: a change reaches
-	// each agent at its next start.
-	Profile func(project string) (profiles.Profile, string, error)
-	OpenLog func(instance string) (terminal.Log, error)
+	// Profiles are the CEO's profiles: each agent runs on its project's
+	// override for it, else the project's, as it is when it starts
+	// (profile.go).
+	Profiles Profiles
+	OpenLog  func(instance string) (terminal.Log, error)
 	// Publish hears every event. A status change is published while the
 	// change still holds its lock, so they arrive in order: it must not call
 	// the manager back.
@@ -126,6 +127,10 @@ type Deps struct {
 	// conversation), once its process runs: Workflow tells the agent what its
 	// worktrees hold from before. nil: nobody.
 	Started func(ctx context.Context, inst store.Instance, lead bool)
+	// Notify posts Foreman's notice to an instance (to) of a deployment: the
+	// lead hears that a profile change cut a member's turn (Switched). nil:
+	// nobody is told.
+	Notify func(ctx context.Context, deployment, to, text string) error
 	// Drafting reports whether the CEO has typed into an instance's prompt
 	// without sending it: it keeps the instance awake (MakeRoom). nil: never.
 	Drafting func(id string) bool
@@ -166,6 +171,9 @@ var (
 	ErrNotRunning = errors.New("instances: not running")
 	// ErrInvalid means the team or project can't be deployed as it is.
 	ErrInvalid = errors.New("instances: can't deploy")
+	// ErrCantRun means a profile can't run here: missing, its harness
+	// unsupported, or not connected.
+	ErrCantRun = errors.New("instances: an agent's profile can't run")
 	// ErrNotReady means agents can't start yet (Deps.Blocked).
 	ErrNotReady = errors.New("agents can't start yet")
 	// ErrNoContainer: the engine runs agents without containers (Direct).

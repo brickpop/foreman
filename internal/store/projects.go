@@ -14,7 +14,7 @@ var ErrExists = errors.New("store: already exists")
 
 // Projects is this machine's part of each project
 // (wiki/product/models/project-config.md#the-project-record): its profile,
-// each repo's path, and its history. The rest of its record is in
+// its agents' profiles, each repo's path, and its history. The rest of its record is in
 // projects.toml, in Foreman's HQ, which travels; its rules are in its HQ.
 type Projects interface {
 	// List returns every project this machine has a row for, by id, each
@@ -25,6 +25,10 @@ type Projects interface {
 	// SetProfile names the profile its agents run on ("" for the default),
 	// making its row if this machine has none yet.
 	SetProfile(ctx context.Context, id, profile string) error
+	// SetAgentProfile names the profile an agent of a team runs on when that
+	// team is deployed on the project, its override; "" removes it, so the
+	// agent runs on the project's. Team and agent match in any case.
+	SetAgentProfile(ctx context.Context, project, team, agent, profile string) error
 	// SetRepoPath records where a repo of the project is on this machine
 	// (added, or located), making the project's row if there is none yet.
 	// ErrExists if another repo of the project has that path.
@@ -48,6 +52,8 @@ type ProjectRecord struct {
 	Profile   string
 	CreatedAt time.Time
 	Repos     []RepoRecord
+	// AgentProfiles are its overrides: by team, by agent, the profile.
+	AgentProfiles map[string]map[string]string
 }
 
 // RepoRecord is where one of a project's repos is on this machine.
@@ -90,16 +96,42 @@ func (p projects) List(ctx context.Context) ([]ProjectRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var project string
 		var r RepoRecord
 		if err := rows.Scan(&project, &r.Name, &r.Path); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		if i, ok := byID[strings.ToLower(project)]; ok {
 			list[i].Repos = append(list[i].Repos, r)
 		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = p.db.QueryContext(ctx, "SELECT project_id, team_id, agent, profile FROM agent_profiles")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var project, team, agent, profile string
+		if err := rows.Scan(&project, &team, &agent, &profile); err != nil {
+			return nil, err
+		}
+		i, ok := byID[strings.ToLower(project)]
+		if !ok {
+			continue
+		}
+		if list[i].AgentProfiles == nil {
+			list[i].AgentProfiles = map[string]map[string]string{}
+		}
+		if list[i].AgentProfiles[team] == nil {
+			list[i].AgentProfiles[team] = map[string]string{}
+		}
+		list[i].AgentProfiles[team][agent] = profile
 	}
 	return list, rows.Err()
 }
@@ -122,6 +154,21 @@ func (p projects) SetProfile(ctx context.Context, id, profile string) error {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "UPDATE projects SET profile = ? WHERE id = ?", profile, id)
+		return err
+	})
+}
+
+func (p projects) SetAgentProfile(ctx context.Context, project, team, agent, profile string) error {
+	return p.inTx(ctx, func(tx *sql.Tx) error {
+		if profile == "" {
+			_, err := tx.ExecContext(ctx, "DELETE FROM agent_profiles WHERE project_id = ? AND team_id = ? AND agent = ?", project, team, agent)
+			return err
+		}
+		if err := ensure(ctx, tx, project); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO agent_profiles (project_id, team_id, agent, profile) VALUES (?, ?, ?, ?) ON CONFLICT (project_id, team_id, agent) DO UPDATE SET team_id = excluded.team_id, agent = excluded.agent, profile = excluded.profile",
+			project, team, agent, profile)
 		return err
 	})
 }
@@ -196,6 +243,7 @@ func (p projects) Remove(ctx context.Context, id string) error {
 		"DELETE FROM requests WHERE project_id = ?1 OR deployment_id IN (SELECT id FROM deployments WHERE project_id = ?1)",
 		"DELETE FROM deployments WHERE project_id = ?",
 		"DELETE FROM project_repos WHERE project_id = ?",
+		"DELETE FROM agent_profiles WHERE project_id = ?",
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return err

@@ -702,14 +702,16 @@ export function useSetup() {
   });
 }
 
-/** The team's agents that would continue an earlier conversation on
- * project (Deploy's Start fresh). Under the deployments' key: a stop or a
- * deploy changes it. */
-export function useContinuing(team?: string, project?: string) {
+/** What each of the team's agents would run on, deployed on project, and whether it would continue
+ * its conversation (the Deploy dialog), with the project's profile the dialog picked: an agent's
+ * override that can't run shows there. Under the
+ * deployments' key: a stop or a deploy changes it.
+ * A profile connected meanwhile changes it too: the dialog refetches it then. */
+export function usePreview(team?: string, project?: string, profile?: string) {
   const c = useClient();
   return useQuery({
-    queryKey: [...keys.deployments, "continuing", team, project],
-    queryFn: () => c.agents.continuing(team ?? "", project ?? ""),
+    queryKey: [...keys.deployments, "preview", team, project, profile],
+    queryFn: () => c.agents.preview(team ?? "", project ?? "", profile),
     enabled: !!team && !!project,
   });
 }

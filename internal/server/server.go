@@ -88,6 +88,7 @@ func New(o Options) http.Handler {
 	maintenanceRoutes(mux, o.Maintenance)
 	setupRoutes(mux, o.Setup)
 	configRoutes(mux, o.Config)
+	switchRoutes(mux, o.Config, o.Agents)
 	wikiRoutes(mux, o.Wiki)
 	cosRoutes(mux, o.ChiefOfStaff)
 	desktopRoutes(mux, o.Desktop, o.Agents, o.Config)

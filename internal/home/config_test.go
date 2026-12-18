@@ -134,6 +134,26 @@ func TestAnOldLookLoadsAndGoes(t *testing.T) {
 	}
 }
 
+// A team file from an early, unreleased version of per-agent profiles names a member's profile and
+// model: it loads with no problem, and the next save drops both.
+func TestAnUnreleasedSoulsProfileAndModelLoadAndGo(t *testing.T) {
+	old := strings.Replace(teamExample, "[agents.tove]", "[agents.tove]\nprofile = \"codex\"\nmodel = \"gpt-5-codex\"", 1)
+	c, p := ParseTeam("atlas", []byte(old))
+	if len(p) > 0 {
+		t.Fatalf("an unreleased soul: %v", p)
+	}
+	data, err := encodeTeam(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "codex") {
+		t.Errorf("the save kept the profile or the model:\n%s", data)
+	}
+	if _, p := ParseTeam("atlas", []byte("model = \"x\"\n"+teamExample)); !hasProblem(p, "not a field Foreman knows") {
+		t.Errorf("a model outside a soul passed: %v", p)
+	}
+}
+
 // What the UI saves comes back identical: nothing is lost in a rewrite.
 func TestTeamSurvivesARewrite(t *testing.T) {
 	c, _ := ParseTeam("atlas", []byte(teamExample))

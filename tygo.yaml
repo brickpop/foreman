@@ -46,6 +46,9 @@ packages:
     frontmatter: |
       import type * as git from "./git";
       import type * as wiki from "./wiki";
+  - path: github.com/brickpop/foreman/internal/instances
+    output_path: ui/src/api/types/instances.ts
+    include_files: [types.go]
   - path: github.com/brickpop/foreman/internal/profiles
     output_path: ui/src/api/types/profiles.ts
     include_files: [types.go]

@@ -423,23 +423,69 @@ func (h *Home) SetRepoDefault(ctx context.Context, project, name, branch string)
 }
 
 // SetProfile names the profile a project's agents run on: a profile's name,
-// or the default.
-func (h *Home) SetProfile(ctx context.Context, project, profile string) (Project, error) {
+// or the default. team and roster are the team deployed on it, if any: it
+// returns those of its agents whose profile this changed (those without an
+// override), worked out from what it saved, in the same step.
+func (h *Home) SetProfile(ctx context.Context, project, profile, team string, roster []string) (Project, []string, error) {
 	h.mu.Lock()
 	defer h.unlock()
-	if _, ok := h.snap.projects[project]; !ok {
-		return Project{}, ErrNotFound
+	old, ok := h.snap.projects[project]
+	if !ok {
+		return Project{}, nil, ErrNotFound
 	}
 	if !profiles.Valid(profile) {
-		return Project{}, fmt.Errorf("%w: %q is not a profile name", ErrInvalid, profile)
+		return Project{}, nil, fmt.Errorf("%w: %q is not a profile name", ErrInvalid, profile)
 	}
 	if profile == profiles.Default {
 		profile = ""
 	}
 	if err := h.machine.SetProfile(ctx, project, profile); err != nil {
-		return Project{}, h.recordError(err)
+		return Project{}, nil, h.recordError(err)
 	}
-	return h.rescan(project)
+	p, err := h.rescan(project)
+	if err != nil {
+		return p, nil, err
+	}
+	return p, switched(old, p, team, roster), nil
+}
+
+// SetAgentProfile names the profile agent of team runs on when that team is
+// deployed on project, its override: a profile's name (the default
+// included), or "" for the project's. It returns the agent when this changed
+// its profile, worked out from what it saved, in the same step.
+func (h *Home) SetAgentProfile(ctx context.Context, project, team, agent, profile string) (Project, []string, error) {
+	h.mu.Lock()
+	defer h.unlock()
+	old, ok := h.snap.projects[project]
+	if !ok {
+		return Project{}, nil, ErrNotFound
+	}
+	if team == "" || agent == "" {
+		return Project{}, nil, fmt.Errorf("%w: a team and an agent are needed", ErrInvalid)
+	}
+	if profile != "" && !profiles.Valid(profile) {
+		return Project{}, nil, fmt.Errorf("%w: %q is not a profile name", ErrInvalid, profile)
+	}
+	if err := h.machine.SetAgentProfile(ctx, project, team, agent, profile); err != nil {
+		return Project{}, nil, h.recordError(err)
+	}
+	p, err := h.rescan(project)
+	if err != nil {
+		return p, nil, err
+	}
+	return p, switched(old, p, team, []string{agent}), nil
+}
+
+// switched are the agents of team, among agents, whose profile differs
+// between old and now.
+func switched(old, now Project, team string, agents []string) []string {
+	var out []string
+	for _, a := range agents {
+		if old.ProfileOf(team, a) != now.ProfileOf(team, a) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // SetHidden hides a project, or shows it again: where it is listed, nothing

@@ -36,16 +36,36 @@ type Project struct {
 	Remote string `json:"remote"` // its HQ's origin as projects.toml keeps it, what BringHere clones; "" when it has none
 	// Files is its folder of files for the agents, <folder>/projects/<id>/files:
 	// the CEO's in inbox/, the agents' own in shared/ (FileFolders).
-	Files     string        `json:"files"`
-	Profile   string        `json:"profile"` // the profile its agents run on: its own, else the default
-	Hidden    bool          `json:"hidden"`  // out of the rail's projects (in its More projects menu) and the Dashboard
-	Config    ProjectConfig `json:"config"`
-	Repos     []Repo        `json:"repos"`    // the code repos agents get worktrees of, by name
-	Version   string        `json:"version"`  // of project.toml
-	Problems  []string      `json:"problems"` // what is wrong with project.toml; Config is then the last good one. A repo's problem is on the repo (Repo.Problem)
-	Source    string        `json:"source"`   // project.toml as it is on disk, shown read-only
-	worktrees string        // its agents' worktrees, one folder each (Sandbox)
-	harness   string        // its agents' harness folders, one each (HarnessDir)
+	Files   string `json:"files"`
+	Profile string `json:"profile"` // the profile its agents run on: its own, else the default
+	// AgentProfiles are the overrides set on its Team page: by team, by
+	// agent, the profile that agent runs on instead of Profile (ProfileOf).
+	AgentProfiles map[string]map[string]string `json:"agentProfiles"`
+	Hidden        bool                         `json:"hidden"` // out of the rail's projects (in its More projects menu) and the Dashboard
+	Config        ProjectConfig                `json:"config"`
+	Repos         []Repo                       `json:"repos"`    // the code repos agents get worktrees of, by name
+	Version       string                       `json:"version"`  // of project.toml
+	Problems      []string                     `json:"problems"` // what is wrong with project.toml; Config is then the last good one. A repo's problem is on the repo (Repo.Problem)
+	Source        string                       `json:"source"`   // project.toml as it is on disk, shown read-only
+	worktrees     string                       // its agents' worktrees, one folder each (Sandbox)
+	harness       string                       // its agents' harness folders, one each (HarnessDir)
+}
+
+// ProfileOf is the profile an agent of team runs on here: its override,
+// else the project's.
+// Team and agent match in any case, as the database's key does.
+func (p Project) ProfileOf(team, agent string) string {
+	for t, agents := range p.AgentProfiles {
+		if !strings.EqualFold(t, team) {
+			continue
+		}
+		for a, profile := range agents {
+			if strings.EqualFold(a, agent) {
+				return profile
+			}
+		}
+	}
+	return p.Profile
 }
 
 // Shown is how the project reads: its display name, else its id made readable.
@@ -347,12 +367,15 @@ func (h *Home) scan(prev snapshot) snapshot {
 // checked.
 func (h *Home) project(ctx context.Context, id string, r Record, here store.ProjectRecord) Project {
 	p := Project{
-		ID: id, Name: r.DisplayName, Profile: here.Profile, Hidden: r.Hidden, Remote: r.HQ, Repos: []Repo{},
+		ID: id, Name: r.DisplayName, Profile: here.Profile, AgentProfiles: here.AgentProfiles, Hidden: r.Hidden, Remote: r.HQ, Repos: []Repo{},
 		Path: filepath.Join(h.projectDir(id), hqDir), Files: filepath.Join(h.projectDir(id), filesDir),
 		worktrees: h.worktrees(id), harness: h.Path(harnessDir, id),
 	}
 	if p.Profile == "" {
 		p.Profile = profiles.Default
+	}
+	if p.AgentProfiles == nil {
+		p.AgentProfiles = map[string]map[string]string{}
 	}
 	p.Here = exists(p.Path)
 	// The lead writes the HQ: read inside it, never through a symlink out or from a FIFO.
@@ -646,7 +669,7 @@ func diff(old, cur snapshot) []Change {
 		o, inOld := old.projects[id]
 		c, inCur := cur.projects[id]
 		switch {
-		case inOld != inCur || !reflect.DeepEqual(o.Repos, c.Repos) || o.Profile != c.Profile || o.Hidden != c.Hidden || o.Name != c.Name:
+		case inOld != inCur || !reflect.DeepEqual(o.Repos, c.Repos) || o.Profile != c.Profile || !reflect.DeepEqual(o.AgentProfiles, c.AgentProfiles) || o.Hidden != c.Hidden || o.Name != c.Name:
 			projectsChanged = true
 			if inOld && inCur && o.Version != c.Version {
 				changes = append(changes, Change{Kind: "project", ID: id, Version: c.Version, Problems: c.Problems})

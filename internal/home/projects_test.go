@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/brickpop/foreman/internal/profiles"
@@ -397,7 +398,7 @@ func TestSetProfile(t *testing.T) {
 	}
 	var changes []Change
 	h.notify = func(c Change) { changes = append(changes, c) }
-	if p, err := h.SetProfile(ctx, "ledger", "work"); err != nil || p.Profile != "work" {
+	if p, _, err := h.SetProfile(ctx, "ledger", "work", "", nil); err != nil || p.Profile != "work" {
 		t.Errorf("%+v %v", p, err)
 	}
 	if len(changes) != 1 || changes[0].Kind != "projects" {
@@ -407,16 +408,109 @@ func TestSetProfile(t *testing.T) {
 	if p, _ := h.Project("ledger"); p.Profile != "work" {
 		t.Errorf("after a restart: %q", p.Profile)
 	}
-	if p, err := h.SetProfile(ctx, "ledger", "default"); err != nil || p.Profile != "default" {
+	if p, _, err := h.SetProfile(ctx, "ledger", "default", "", nil); err != nil || p.Profile != "default" {
 		t.Errorf("back to the default: %+v %v", p, err)
 	}
 	for _, bad := range []string{"../../etc", "Work", ""} {
-		if _, err := h.SetProfile(ctx, "ledger", bad); !errors.Is(err, ErrInvalid) {
+		if _, _, err := h.SetProfile(ctx, "ledger", bad, "", nil); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
-	if _, err := h.SetProfile(ctx, "nope", "work"); !errors.Is(err, ErrNotFound) {
+	if _, _, err := h.SetProfile(ctx, "nope", "work", "", nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("no such project: %v", err)
+	}
+}
+
+// An agent's override is kept per project, team and agent: "" clears it,
+// "default" is one. Each change returns the agents whose profile it changed,
+// worked out from what it saved: none when nothing changed. A project's
+// change switches only the roster's agents without an override.
+func TestAgentProfilesAndWhoTheySwitch(t *testing.T) {
+	h := loaded(t, nil)
+	if _, _, err := h.NewProject(ctx, "ledger", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	set := func(team, agent, profile string, want ...string) Project {
+		t.Helper()
+		p, switched, err := h.SetAgentProfile(ctx, "ledger", team, agent, profile)
+		if err != nil || !slices.Equal(switched, want) {
+			t.Fatalf("%s/%s → %q: switched %v %v, want %v", team, agent, profile, switched, err, want)
+		}
+		return p
+	}
+	p := set("atlas", "revy", "codex", "revy")
+	if got := p.ProfileOf("atlas", "revy"); got != "codex" {
+		t.Errorf("revy runs on %q", got)
+	}
+	if got := p.ProfileOf("ATLAS", "Revy"); got != "codex" {
+		t.Errorf("revy, asked in another case, runs on %q: names match in any case", got)
+	}
+	if got := p.ProfileOf("other", "revy"); got != "default" {
+		t.Errorf("another team's revy runs on %q: the project's", got)
+	}
+	set("atlas", "revy", "codex") // unchanged
+	set("atlas", "tove", "default")
+	p = set("atlas", "revy", "", "revy")
+	if _, ok := p.AgentProfiles["atlas"]["revy"]; ok || p.AgentProfiles["atlas"]["tove"] != "default" {
+		t.Errorf("overrides %v", p.AgentProfiles)
+	}
+	set("atlas", "revy", "") // nothing to clear
+	set("atlas", "revy", "codex", "revy")
+
+	roster := []string{"mara", "revy", "tove"}
+	p, switched, err := h.SetProfile(ctx, "ledger", "work", "atlas", roster)
+	if err != nil || !slices.Equal(switched, []string{"mara"}) {
+		t.Errorf("the project's switch: %v %v; only mara has no override", switched, err)
+	}
+	if p, switched, err = h.SetProfile(ctx, "ledger", "work", "atlas", roster); err != nil || len(switched) != 0 {
+		t.Errorf("unchanged: %v %v", switched, err)
+	}
+	reload(t, h)
+	if p, _ = h.Project("ledger"); p.ProfileOf("atlas", "revy") != "codex" || p.ProfileOf("atlas", "tove") != "default" || p.ProfileOf("atlas", "mara") != "work" {
+		t.Errorf("after a restart: %v, project %s", p.AgentProfiles, p.Profile)
+	}
+	for _, bad := range []string{"../x", "Codex"} {
+		if _, _, err := h.SetAgentProfile(ctx, "ledger", "atlas", "revy", bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if _, _, err := h.SetAgentProfile(ctx, "nope", "atlas", "revy", "codex"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no such project: %v", err)
+	}
+	if err := h.RemoveProject(ctx, "ledger", false, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h.NewProject(ctx, "ledger", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := h.Project("ledger"); len(p.AgentProfiles) != 0 {
+		t.Errorf("the overrides outlived their project: %v", p.AgentProfiles)
+	}
+}
+
+// A project's switch and the clearing of an override, at once: whichever
+// saves first, the agent whose profile ends up changed is in one of the
+// two switched sets, so it is stopped.
+func TestAConcurrentClearStillSwitchesTheAgent(t *testing.T) {
+	h := loaded(t, nil)
+	if _, _, err := h.NewProject(ctx, "ledger", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	for range 20 {
+		if _, _, err := h.SetProfile(ctx, "ledger", "default", "", nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := h.SetAgentProfile(ctx, "ledger", "atlas", "revy", "codex"); err != nil {
+			t.Fatal(err)
+		}
+		var project, agent []string
+		var wg sync.WaitGroup
+		wg.Go(func() { _, project, _ = h.SetProfile(ctx, "ledger", "work", "atlas", []string{"mara", "revy"}) })
+		wg.Go(func() { _, agent, _ = h.SetAgentProfile(ctx, "ledger", "atlas", "revy", "") })
+		wg.Wait()
+		if !slices.Contains(project, "revy") && !slices.Contains(agent, "revy") {
+			t.Fatalf("revy went from codex to work, switched by neither: %v %v", project, agent)
+		}
 	}
 }
 

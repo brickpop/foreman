@@ -30,19 +30,30 @@ func (f *fakeAgents) Deploy(_ context.Context, team, project string, fresh bool)
 		return store.Deployment{}, fmt.Errorf("%w: project broken has problems", instances.ErrInvalid)
 	case "early":
 		return store.Deployment{}, fmt.Errorf("%w: podman isn't running", instances.ErrNotReady)
+	case "elsewhere":
+		return store.Deployment{}, fmt.Errorf("%w: The project's codex profile isn't connected yet", instances.ErrCantRun)
 	}
 	f.deployed = append(f.deployed, deployRequest{team, project, fresh})
 	return store.Deployment{ID: team + "@" + project, Status: store.DeploymentActive}, nil
 }
 
-func (f *fakeAgents) Continuing(_ context.Context, team, project string) ([]string, error) {
+// Preview: on ledger, revy's override codex isn't connected; mara runs on
+// the project's and continues.
+func (f *fakeAgents) Preview(_ context.Context, team, project, profile string) ([]instances.PreviewAgent, error) {
 	switch {
 	case team == "nope":
 		return nil, fmt.Errorf("%w: team nope: no such team", instances.ErrInvalid)
+	case profile == "../x":
+		return nil, fmt.Errorf("%w: %q isn't a profile name", instances.ErrInvalid, profile)
+	case profile == "spare":
+		return []instances.PreviewAgent{{Agent: "mara", Wanted: "spare", Harness: "codex"}}, nil
 	case project == "ledger":
-		return []string{"mara", "tove"}, nil
+		return []instances.PreviewAgent{
+			{Agent: "mara", Wanted: "default", Harness: "claude-code", Continues: true},
+			{Agent: "revy", Wanted: "codex", Harness: "codex", Why: "not-connected"},
+		}, nil
 	}
-	return nil, nil
+	return []instances.PreviewAgent{}, nil
 }
 
 func (f *fakeAgents) Stop(_ context.Context, id string) error {
@@ -54,6 +65,11 @@ func (f *fakeAgents) Stop(_ context.Context, id string) error {
 }
 
 func (f *fakeAgents) List(context.Context) ([]store.Instance, error) { return f.list, nil }
+
+func (f *fakeAgents) Runnable(string) error { return nil }
+func (f *fakeAgents) Switched(context.Context, string, []string) error {
+	return nil
+}
 
 func withAgents(a Agents) http.Handler {
 	return New(Options{Guard: openGuard{}, Home: fakeHome("/home/ceo/.foreman"), Agents: a, UI: builtUI})
@@ -112,8 +128,9 @@ func TestDeployErrors(t *testing.T) {
 		{"POST", "/api/deployments", `{"team":"atlas","project":"early"}`, 409, "NOT_READY"},
 		{"POST", "/api/instances/early@ledger/wake", ``, 409, "NOT_READY"},
 		{"DELETE", "/api/deployments/nope@x", ``, 404, "NOT_FOUND"},
-		{"GET", "/api/deployments/continuing?team=atlas", ``, 400, "BAD_REQUEST"},
-		{"GET", "/api/deployments/continuing?team=nope&project=ledger", ``, 400, "INVALID"},
+		{"POST", "/api/deployments", `{"team":"atlas","project":"elsewhere"}`, 400, "INVALID"},
+		{"GET", "/api/deployments/preview?team=atlas", ``, 400, "BAD_REQUEST"},
+		{"GET", "/api/deployments/preview?team=nope&project=ledger", ``, 400, "INVALID"},
 	} {
 		w := send(h, tc.method, tc.path, tc.body)
 		var body map[string]string
@@ -258,16 +275,28 @@ func TestRestart(t *testing.T) {
 	}
 }
 
-func TestContinuing(t *testing.T) {
+// The preview is one row per agent, exactly the contract's fields, and no
+// path or URL; none is an empty list, never null.
+func TestPreview(t *testing.T) {
 	h := withAgents(&fakeAgents{})
-	for _, tc := range []struct{ query, want string }{
-		{"team=atlas&project=ledger", `{"agents":["mara","tove"]}`},
-		// None is an empty list, never null: the dialog reads its length.
-		{"team=atlas&project=fresh", `{"agents":[]}`},
-	} {
-		w := get(t, h, "/api/deployments/continuing?"+tc.query)
-		if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != tc.want {
-			t.Errorf("%s: %d %s", tc.query, w.Code, w.Body)
-		}
+	w := get(t, h, "/api/deployments/preview?team=atlas&project=ledger")
+	want := `{"agents":[` +
+		`{"agent":"mara","wanted":"default","harness":"claude-code","why":"","continues":true},` +
+		`{"agent":"revy","wanted":"codex","harness":"codex","why":"not-connected","continues":false}]}`
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != want {
+		t.Errorf("preview: %d %s", w.Code, w.Body)
+	}
+	// The profile the dialog picked stands for the project's.
+	if w := get(t, h, "/api/deployments/preview?team=atlas&project=ledger&profile=spare"); !strings.Contains(w.Body.String(), `"wanted":"spare"`) {
+		t.Errorf("with a profile: %s", w.Body)
+	}
+	if w := get(t, h, "/api/deployments/preview?team=atlas&project=ledger&profile=..%2Fx"); w.Code != http.StatusBadRequest {
+		t.Errorf("a profile that isn't a name: %d", w.Code)
+	}
+	if w := get(t, h, "/api/deployments/preview?team=atlas&project=fresh"); strings.TrimSpace(w.Body.String()) != `{"agents":[]}` {
+		t.Errorf("none: %s", w.Body)
+	}
+	if w := get(t, h, "/api/deployments/continuing?team=atlas&project=ledger"); w.Code == http.StatusOK && strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+		t.Errorf("the continuing route still answers: %s", w.Body)
 	}
 }

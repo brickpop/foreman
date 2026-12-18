@@ -20,6 +20,7 @@ import type {
   Team,
 } from "./types/home";
 import type { Image as InboxImage } from "./types/inbox";
+import type { PreviewAgent } from "./types/instances";
 import type {
   Draft,
   NewTopic,
@@ -96,6 +97,7 @@ export type {
   Post,
   PostsPage,
   PostTag,
+  PreviewAgent,
   Profile,
   Project,
   Proposal,
@@ -203,6 +205,9 @@ export interface HomeArea {
   branches(path: string): Promise<Branches>;
   /** Sets the profile a project's agents run on, from their next start. */
   setProfile(project: string, profile: string): Promise<Project>;
+  /** Sets the profile an agent of the team deployed on project runs on there, "" for the
+   * project's; the server stops it if it is up. */
+  setAgentProfile(project: string, agent: string, profile: string): Promise<Project>;
   /** Gives a project its display name ("": shown by its id). Its id stays. */
   setName(project: string, name: string): Promise<Project>;
   /** Hides a project (out of the rail's projects and the Dashboard), or shows it again. */
@@ -229,8 +234,10 @@ export interface AgentsArea {
   shell(instance: string): Promise<string>;
   /** Deploys team on project; fresh starts every agent on a new conversation. */
   deploy(team: string, project: string, fresh?: boolean): Promise<Deployment>;
-  /** The team's agents that would continue an earlier conversation on project. */
-  continuing(team: string, project: string): Promise<string[]>;
+  /** What each of the team's agents would run on if deployed on project, and whether it would
+   * continue its earlier conversation (wiki/product/features/deploy-team.md); with profile, as if
+   * that were the project's profile (the Deploy dialog's pick, saved only on Deploy). */
+  preview(team: string, project: string, profile?: string): Promise<{ agents: PreviewAgent[] }>;
   stop(deployment: string): Promise<void>;
   /** Starts an asleep instance; any other is left as it is. */
   wake(instance: string): Promise<void>;
@@ -599,6 +606,12 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
         (
           await request("PUT", `/api/projects/${id(project)}/profile`, { profile })
         ).json() as Promise<Project>,
+      setAgentProfile: async (project, agent, profile) =>
+        (
+          await request("PUT", `/api/projects/${id(project)}/agents/${id(agent)}/profile`, {
+            profile,
+          })
+        ).json() as Promise<Project>,
       setName: async (project, name) =>
         (
           await request("PUT", `/api/projects/${id(project)}/name`, { name })
@@ -632,12 +645,10 @@ export function httpClient(origin: string = window.location.origin): ForemanClie
         (
           await request("POST", "/api/deployments", { team, project, fresh })
         ).json() as Promise<Deployment>,
-      continuing: async (team, project) =>
-        (
-          await getJSON<{ agents: string[] }>(
-            `/api/deployments/continuing?${new URLSearchParams({ team, project })}`,
-          )
-        ).agents,
+      preview: (team, project, profile) =>
+        getJSON(
+          `/api/deployments/preview?${new URLSearchParams({ team, project, ...(profile ? { profile } : {}) })}`,
+        ),
       stop: (deployment) => send("DELETE", `/api/deployments/${id(deployment)}`),
       wake: (instance) => send("POST", `/api/instances/${id(instance)}/wake`),
       restart: (instance) => send("POST", `/api/instances/${id(instance)}/restart`),

@@ -87,31 +87,24 @@ func TestProfilesAndTheirState(t *testing.T) {
 	}
 }
 
-// A project runs on its profile (the default unless set); the checklist asks
-// for the profiles the projects use, one that doesn't exist included.
-func TestTheProfileAProjectRunsOn(t *testing.T) {
-	projects := []home.Project{{ID: "ledger", Profile: "work"}, {ID: "relay", Profile: "gone"}, {ID: "web", Profile: "default"}}
+// The checklist asks for the profiles the projects use, one that doesn't
+// exist included, and those the overrides of the team deployed on each use:
+// never another team's.
+func TestTheProfilesInUse(t *testing.T) {
+	projects := []home.Project{
+		{ID: "ledger", Profile: "work", AgentProfiles: map[string]map[string]string{"atlas": {"revy": "codex"}, "other": {"tove": "unused"}}},
+		{ID: "relay", Profile: "gone"}, {ID: "web", Profile: "default"},
+	}
+	deployed := map[string]string{"ledger": "atlas"}
 	p := testProfiles(t, projects...)
 	if _, err := p.Create("work", "fake"); err != nil {
 		t.Fatal(err)
 	}
-	if pr, dir, err := p.Of("ledger"); err != nil || pr.Name != "work" || dir != p.store.Dir("work") {
-		t.Errorf("ledger: %+v %s %v", pr, dir, err)
-	}
-	if pr, _, err := p.Of("web"); err != nil || pr.Name != "default" {
-		t.Errorf("web: %+v %v", pr, err)
-	}
-	if _, _, err := p.Of("relay"); !errors.Is(err, profiles.ErrNotFound) {
-		t.Errorf("relay: %v", err)
-	}
-	if _, _, err := p.Of("nowhere"); !errors.Is(err, home.ErrNotFound) {
-		t.Errorf("no such project: %v", err)
-	}
-	used := p.Used(projects)
-	if want := []profiles.Profile{{Name: "default", Harness: "fake"}, {Name: "gone"}, {Name: "work", Harness: "fake"}}; !slices.Equal(used, want) {
+	used := p.Used(projects, deployed)
+	if want := []profiles.Profile{{Name: "codex"}, {Name: "default", Harness: "fake"}, {Name: "gone"}, {Name: "work", Harness: "fake"}}; !slices.Equal(used, want) {
 		t.Errorf("used %+v", used)
 	}
-	if used := p.Used(nil); len(used) != 1 || used[0].Name != "default" {
+	if used := p.Used(nil, nil); len(used) != 1 || used[0].Name != "default" {
 		t.Errorf("no project: %+v", used)
 	}
 }

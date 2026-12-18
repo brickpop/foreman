@@ -193,7 +193,7 @@ func ParseProject(data []byte) (ProjectConfig, []string) {
 // and names unique across teams) are checked when the home loads.
 func ParseTeam(id string, data []byte) (TeamConfig, []string) {
 	var c TeamConfig
-	md, p := decode(data, &c, retiredLook)
+	md, p := decode(data, &c, retiredLook, retiredRunsOn)
 	c.Order = agentOrder(md)
 	c.Playbook, c.Escalate = normalize(c.Playbook), normalize(c.Escalate)
 	if c.Agents == nil {
@@ -210,6 +210,13 @@ func ParseTeam(id string, data []byte) (TeamConfig, []string) {
 // retiredLook is a soul's look: its avatar, removed on 2026-11-02 (the CEO:
 // "it only makes things ugly, and complex").
 func retiredLook(k toml.Key) bool { return len(k) >= 3 && k[0] == "agents" && k[2] == "look" }
+
+// retiredRunsOn is a soul's profile and model, from an early, unreleased version of per-agent profiles
+// (2026-12): an agent's profile is now its project's override for it,
+// set on the project's Team page, and the model is its profile's.
+func retiredRunsOn(k toml.Key) bool {
+	return len(k) == 3 && k[0] == "agents" && (k[2] == "profile" || k[2] == "model")
+}
 
 func (c TeamConfig) validate(id string) problems {
 	var p problems

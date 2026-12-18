@@ -39,6 +39,14 @@ export interface Instance {
    */
   profile: string;
   /**
+   * Wanted is the profile it runs on (its project's override for it, else
+   * its project's), and Why why that one can't run here ("" when it can;
+   * missing, unsupported or not-connected): the instance manager works
+   * both out on each list, never stored.
+   */
+  wanted: string;
+  why: string;
+  /**
    * Behind says its run started on an older prompt than its team, project
    * and settings compose now: the instance manager works it out on each
    * list, never stored.

@@ -18,7 +18,7 @@ epic: install-first-run
 
 **An idea (the CEO, 2026-10-18), on the radar, not decided:** a profile holds several named presets (name to find: modes, presets…), each a model, an effort and a threshold, and an agent picks one. For Pi, a preset could also carry the `models.json` the CEO templates from their own providers and URLs ([Pi harness](./pi-harness.md)).
 
-Close to [Profiles per agent](./profiles-per-agent.md) (another harness or account per agent): decide both together, since a model only makes sense for its harness.
+A model only makes sense for its harness, and an agent's profile is now set per project ([A profile per agent](./archive/profiles-per-agent.md)): decide where a model goes with that in mind.
 
 - [ ] decide the questions above with the CEO
 - [ ] the fields, the adapters passing them, the UI, tests

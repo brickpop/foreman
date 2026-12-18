@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Tool is one team tool as foreman-agent offers it to the harness.
@@ -89,6 +90,10 @@ func (l *Link) caller(r *http.Request) (string, bool) {
 	return instance, true
 }
 
+// toolTimeout bounds a team tool's call: a generous upper bound for a slow
+// fetch or merge, not a measurement.
+const toolTimeout = 10 * time.Minute
+
 // maxBody caps what an agent may send in one request.
 const maxBody = 1 << 20
 
@@ -107,7 +112,13 @@ func (l *Link) Handler() http.Handler {
 			http.Error(w, "body too large", http.StatusRequestEntityTooLarge)
 			return
 		}
-		writeJSON(w, l.tools.Call(r.Context(), instance, r.PathValue("name"), args))
+		// A tool started finishes even when the agent's run ends meanwhile (a
+		// stop, a profile switch): a commit or a merge half done would leave
+		// its repo locked or its worktree mid-merge. Its reply then goes
+		// nowhere, and the agent finds the result in git.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), toolTimeout)
+		defer cancel()
+		writeJSON(w, l.tools.Call(ctx, instance, r.PathValue("name"), args))
 	})
 	mux.HandleFunc("POST /hooks/{event}", func(w http.ResponseWriter, r *http.Request) {
 		instance, _ := r.Context().Value(callerKey{}).(string)

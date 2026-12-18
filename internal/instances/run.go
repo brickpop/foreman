@@ -28,16 +28,18 @@ type run struct {
 	idleSince time.Time      // when it went idle; zero unless idle (MakeRoom)
 }
 
+// errStopping: the run was asked to end while it started; nothing was
+// launched.
+var errStopping = errors.New("stopped while starting")
+
 // ending is why a run's process ends, when it was asked to.
 type ending int
 
 const (
 	notEnding ending = iota
-	// endAsked: a stop, a restart, Foreman exiting. Whoever asked sets what
-	// follows; its end is not a crash.
+	// endAsked: a stop, a restart, a sleep, Foreman exiting. Whoever asked
+	// sets what follows; its end is not a crash.
 	endAsked
-	// endSleep: MakeRoom put it to sleep. Its watch makes it asleep.
-	endSleep
 )
 
 // current reports whether r is still the instance's run, and not ending.
@@ -76,7 +78,7 @@ func (m *Manager) release(id string, r *run) bool {
 func (m *Manager) start(id string, r *run) {
 	ctx := context.Background()
 	m.setStatusIfCurrent(ctx, id, r, Starting)
-	proc, err := m.launch(ctx, id)
+	proc, err := m.launch(ctx, id, r)
 	var log terminal.Log
 	if err == nil {
 		if log, err = m.OpenLog(id); err != nil {
@@ -96,7 +98,7 @@ func (m *Manager) start(id string, r *run) {
 		if asked {
 			_ = proc.Stop(stopGrace)
 			_ = log.Close()
-			err = errors.New("stopped while starting")
+			err = errStopping
 		}
 	}
 	if err != nil {
@@ -175,7 +177,7 @@ func (m *Manager) adopt(ctx context.Context, id string, p runner.Process) error 
 }
 
 // watch waits for the run's process to end. One asked to end is left to
-// whoever asked; one put to sleep goes asleep; otherwise a clean exit sleeps,
+// whoever asked; otherwise a clean exit sleeps,
 // and a crash restarts once (continuing its conversation) and stops at the
 // second.
 func (m *Manager) watch(id string, r *run) {
@@ -187,18 +189,8 @@ func (m *Manager) watch(id string, r *run) {
 	m.mu.Unlock()
 	m.resolveCard(ctx, stuck, "its run ended")
 	m.resolveCard(ctx, waiting, "its run ended")
-	released := m.release(id, r)
-	switch {
-	case ending == endSleep && released:
-		_ = m.change(ctx, id, func(inst *store.Instance) bool {
-			if inst.Status != Idle {
-				return false // a stop or a restart took it meanwhile
-			}
-			inst.Status = Asleep
-			return true
-		})
-	case ending != notEnding:
-	default:
+	m.release(id, r)
+	if ending == notEnding {
 		m.exited(ctx, id, r)
 	}
 	m.startQueued()

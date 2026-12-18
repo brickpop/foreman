@@ -120,8 +120,13 @@ func (f fakeConfig) LocateRepo(_ context.Context, project, name, path string) (h
 func (f fakeConfig) RemoveRepo(_ context.Context, project, name string) (home.Project, error) {
 	return f.changed("RemoveRepo", project, name, "")
 }
-func (f fakeConfig) SetProfile(_ context.Context, project, profile string) (home.Project, error) {
-	return f.changed("SetProfile", project, profile, "")
+func (f fakeConfig) SetProfile(_ context.Context, project, profile, _ string, _ []string) (home.Project, []string, error) {
+	p, err := f.changed("SetProfile", project, profile, "")
+	return p, nil, err
+}
+func (f fakeConfig) SetAgentProfile(_ context.Context, project, _, agent, profile string) (home.Project, []string, error) {
+	p, err := f.changed("SetAgentProfile", project, profile, agent)
+	return p, nil, err
 }
 func (f fakeConfig) SetName(_ context.Context, project, name string) (home.Project, error) {
 	return f.changed("SetName", project, name, "")
@@ -459,7 +464,6 @@ func TestProjectRoutes(t *testing.T) {
 		{http.MethodPut, "/api/projects/ledger/repos/web", `{"clone":true}`, []string{"CloneMissingRepo", "web", ""}},
 		{http.MethodPost, "/api/projects/ledger/bring", ``, []string{"BringHere", "", ""}},
 		{http.MethodDelete, "/api/projects/ledger/repos/web", ``, []string{"RemoveRepo", "web", ""}},
-		{http.MethodPut, "/api/projects/ledger/profile", `{"profile":"work"}`, []string{"SetProfile", "work", ""}},
 		{http.MethodPut, "/api/projects/ledger/name", `{"name":"Ledger v2"}`, []string{"SetName", "Ledger v2", ""}},
 		{http.MethodPut, "/api/projects/ledger/name", `{"name":""}`, []string{"SetName", "", ""}},
 		{http.MethodPut, "/api/projects/ledger/hidden", `{"hidden":true}`, []string{"SetHidden", "true", ""}},
@@ -502,7 +506,6 @@ func TestProjectRoutes(t *testing.T) {
 		{http.MethodPost, "/api/projects/ledger/repos", `{"name":"taken","path":"/x"}`, http.StatusConflict, `{"code":"EXISTS","error":"ledger has a repo taken already"}`},
 		{http.MethodDelete, "/api/projects/ledger/repos/busy", ``, http.StatusConflict, `{"code":"DEPLOYED","error":"stop the team on ledger before removing busy"}`},
 		{http.MethodPost, "/api/projects/nope/repos", `{"name":"x","path":"/x"}`, http.StatusNotFound, `"NOT_FOUND"`},
-		{http.MethodPut, "/api/projects/nope/profile", `{"profile":"work"}`, http.StatusNotFound, `"NOT_FOUND"`},
 		{http.MethodPost, "/api/projects/nope/bring", ``, http.StatusNotFound, `"NOT_FOUND"`},
 		{http.MethodPost, "/api/projects", `not json`, http.StatusBadRequest, `"BAD_REQUEST"`},
 		{http.MethodPut, "/api/projects/ledger/repos/web", `{"path":`, http.StatusBadRequest, `"BAD_REQUEST"`},

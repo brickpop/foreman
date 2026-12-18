@@ -80,14 +80,14 @@ ARG PI_VERSION=latest
 RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@${PI_VERSION} \
   && rm -rf ~/.npm
 
-# Codex CLI, the third harness (internal/harness/codex). Its voice host (no
-# audio in a container) and its code-mode host (a feature Foreman doesn't
-# enable) are ~125 MB of helpers, removed (wiki/technical-debt.md).
+# Codex CLI, the third harness (internal/harness/codex). Its voice host
+# (~54 MB, no audio in a container) is removed (wiki/technical-debt.md). Its
+# code-mode host stays: Codex runs every tool call through it.
 ARG CODEX_VERSION=latest
 RUN npm install -g @openai/codex@${CODEX_VERSION} \
   && rm -rf ~/.npm \
   && cd "$(npm root -g)/@openai/codex/node_modules/@openai" \
-  && rm -rf codex-linux-*/vendor/*/codex-resources/voice codex-linux-*/vendor/*/bin/codex-code-mode-host
+  && rm -rf codex-linux-*/vendor/*/codex-resources/voice
 
 # A throwaway HOME, so whatever the harnesses write when they first run isn't
 # baked into the image.
